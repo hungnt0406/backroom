@@ -50,4 +50,16 @@ has profiles/developer/SOUL.md 'failed twice: '
 has profiles/developer/SOUL.md 'kanban_heartbeat'
 has profiles/developer/SOUL.md 'You do not write code yourself'
 
+# Task 5
+has profiles/reviewer/SOUL.md 'sdlc-review'
+has profiles/reviewer/SOUL.md 'git diff dev...HEAD'
+has profiles/reviewer/SOUL.md 'introduced by this change'
+has profiles/reviewer/SOUL.md 'shown it can happen'
+has profiles/reviewer/SOUL.md 'A claim is not evidence'
+has profiles/reviewer/SOUL.md 'rejected three times: '
+has profiles/reviewer/SOUL.md 'deviation: '
+has profiles/reviewer/SOUL.md 'merge --no-ff'
+has profiles/reviewer/SOUL.md 'reset --hard ORIG_HEAD'
+has profiles/reviewer/SOUL.md 'Never push'
+
 exit "$fail"
