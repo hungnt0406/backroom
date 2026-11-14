@@ -45,7 +45,9 @@
   FR-053, the plan's Task 8 Step 1 and `tests/check_install.sh` were
   changed to match. Restarting the default gateway interrupts the default
   profile's own bots for a moment.
-- **Next steps** — Owner: run `install.sh`, then `hermes gateway restart`,
+- **Next steps** — Owner: run `install.sh`, then
+  `hermes -p default gateway restart` (naming `default`, because a bare
+  `hermes gateway restart` acts on whichever profile is active),
   then Task 8 Step 2 (say hello to the bot). If the PM does not answer,
   read the gateway log before anything else.
 - **Why this needs review** — Approved verbally, logged for re-review. It
