@@ -64,4 +64,21 @@ has profiles/reviewer/SOUL.md 'Never push'
 has profiles/reviewer/SOUL.md 'backroom-merge.lock'
 has profiles/reviewer/SOUL.md 'no longer your merge commit'
 
+# Task 6
+has profiles/pm/SOUL.md '[SILENT]'
+has profiles/pm/SOUL.md 'at most 10 questions'
+has profiles/pm/SOUL.md 'templates/spec-template.md'
+has profiles/pm/SOUL.md 'NEEDS CLARIFICATION'
+has profiles/pm/SOUL.md '5 tasks or fewer'
+has profiles/pm/SOUL.md '180'
+has profiles/pm/SOUL.md 'cliproxy/claude-sonnet-5-5'
+has profiles/pm/SOUL.md 'gpt-6.1-sol'
+has profiles/pm/SOUL.md 'developer_model:'
+has profiles/pm/SOUL.md '--delivery-mode wake'
+has profiles/pm/SOUL.md 'deviation: '
+has profiles/pm/SOUL.md 'Never ask for plan approval'
+has profiles/pm/SOUL.md 'BACKROOM_REPO'
+has profiles/pm/SOUL.md 'Do not unblock'
+has profiles/pm/SOUL.md 'backroom-merge.lock'
+
 exit "$fail"
