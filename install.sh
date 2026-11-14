@@ -153,6 +153,6 @@ fi
 
 finished=1
 printf '\n%s✓ Installed.%s The default gateway serves the PM. Restart it to load the settings:\n' "$green$bold" "$off"
-echo "  hermes gateway restart"
-printf '%s  If it is not installed yet: hermes gateway install && hermes gateway start%s\n' "$dim" "$off"
+echo "  hermes -p default gateway restart"
+printf '%s  If it is not installed yet: hermes -p default gateway install && hermes -p default gateway start%s\n' "$dim" "$off"
 printf '%s  Check the install with: bash tests/check_install.sh%s\n' "$dim" "$off"

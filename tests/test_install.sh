@@ -73,7 +73,7 @@ done
 for setting in 'agent.clarify_timeout 180' 'kanban.auto_subscribe_on_create false'; do
   if grep -Fxq -- "-p pm config set $setting" "$tmp/log"; then ok "pm gets $setting"; else bad "pm gets $setting"; fi
 done
-if printf '%s' "$out" | grep -q 'hermes gateway restart' && ! printf '%s' "$out" | grep -q -- '-p pm gateway'; then
+if printf '%s' "$out" | grep -q 'hermes -p default gateway restart' && ! printf '%s' "$out" | grep -q -- '-p pm gateway'; then
   ok "says to restart the default gateway"
 else
   bad "says to restart the default gateway"

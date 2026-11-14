@@ -277,7 +277,7 @@ plan starts with a trial of each. The fallback applies if the trial fails.
 | The clarify tool's 180-second timeout returns control to the PM on Telegram. | The PM sends the question as a chat message and a 3-minute timer job applies the defaults. |
 | Board events can wake the PM without sending the owner a message (a `wake` subscription, and a `[SILENT]` reply for routine events). | A job every 2 minutes has the PM read the board. |
 | A board task can use a worktree at `<repo>/.worktrees/<branch>`, started from `dev`. | The PM creates the branch from `dev` itself before creating the task; the worktree goes wherever Hermes puts it. |
-| Only one gateway dispatches board tasks when both `default` and `pm` gateways run. | Turn dispatching off for `default` and record that change. |
+| The `default` profile's gateway serves `pm` and is the only dispatcher (read from Hermes source; a named profile gets no gateway of its own). | If `pm` is not served, or a task runs twice at once, read the gateway log and `hermes kanban diag`, record what they show, and stop for the owner. Do not force a second gateway. |
 | The Telegram bot works from the Mac without a public address. | Use Discord. |
 | opencode's config accepts the deny rules in FR-024 and `--auto` respects them. | The rules are stated in the prompt only, and the risk record is updated to say so. |
 | Hermes can run the `reviewer` profile on `gpt-6.1-sol` (listed in the Hermes config, not yet called). | The reviewer runs in opencode with the same rules and reports through a `VERDICT:` line. |
