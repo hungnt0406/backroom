@@ -27,7 +27,7 @@ case "$*" in
   "profile create "*) mkdir -p "$HERMES_HOME/profiles/$3" ;;
   "kanban boards list") cat "$STUB_BOARDS" 2>/dev/null ;;
   "kanban boards create "*) echo "    $4    Backroom    (empty)" >> "$STUB_BOARDS" ;;
-  "kanban boards set-default-workdir "*) [ -z "${STUB_FAIL:-}" ] || { echo "boom from hermes"; exit 1; } ;;
+  "kanban boards set-default-workdir "*) [ -z "${STUB_FAIL:-}" ] || { echo "boom from hermes"; exit 37; } ;;
 esac
 exit 0
 EOF
@@ -99,10 +99,10 @@ if [ "$(grep -c '^kanban boards create ' "$tmp/log")" = 1 ]; then ok "board is c
 
 # A failing hermes command stops the install, names the step and shows the error.
 out=$(install_out STUB_FAIL=1); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'Stopped at: 6/7' && printf '%s' "$out" | grep -q 'boom from hermes'; then
-  ok "a failed step is named and its error shown"
+if [ "$rc" -eq 37 ] && printf '%s' "$out" | grep -q 'Stopped at: 6/7' && printf '%s' "$out" | grep -q 'boom from hermes'; then
+  ok "a failed step is named, its error shown and its exit status kept"
 else
-  bad "a failed step is named and its error shown"
+  bad "a failed step is named, its error shown and its exit status kept (got $rc)"
 fi
 
 # Bad inputs must fail before anything installed is touched.

@@ -13,7 +13,7 @@ INSTR="${OPENCODE_INSTRUCTIONS:-$HOME/.config/opencode/instructions.md}"
 : "${TELEGRAM_OWNER_ID:?set TELEGRAM_OWNER_ID (your numeric Telegram user ID)}"
 
 # Output. Colour only on a terminal, and never when NO_COLOR is set.
-if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+if [ -t 1 ] && [ -z "${NO_COLOR+x}" ]; then
   bold=$(printf '\033[1m'); dim=$(printf '\033[2m'); green=$(printf '\033[32m')
   red=$(printf '\033[31m'); cyan=$(printf '\033[36m'); off=$(printf '\033[0m')
 else
@@ -24,8 +24,8 @@ finished=0
 step() { current="$1"; printf '\n%s%s%s\n' "$bold$cyan" "$1" "$off"; } # step "<n>/7 <title>"
 did() { printf '  %s✓%s %s\n' "$green" "$off" "$1"; }
 quiet() { # quiet <command...>: show the command's output only if it fails
-  local out
-  out=$("$@" 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+  local out rc
+  out=$("$@" 2>&1) || { rc=$?; printf '%s\n' "$out" >&2; return "$rc"; }
 }
 on_exit() {
   [ "$finished" -eq 1 ] && return
@@ -129,12 +129,9 @@ done
 
 step "6/7 board and dev branch"
 # The slug is the first column; a board whose display name is "backroom" must not match.
-if hermes kanban boards list | grep -qE '^[^[:alnum:]]*backroom([[:space:]]|$)'; then
-  did "board backroom (exists)"
-else
-  quiet hermes kanban boards create backroom --name Backroom
-  did "board backroom (created)"
-fi
+hermes kanban boards list | grep -qE '^[^[:alnum:]]*backroom([[:space:]]|$)' \
+  || quiet hermes kanban boards create backroom --name Backroom
+did "board backroom"
 quiet hermes kanban boards set-default-workdir backroom "$REPO"
 git -C "$REPO" show-ref --verify --quiet refs/heads/dev || git -C "$REPO" branch dev "$REF"
 [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$REPO" checkout dev
