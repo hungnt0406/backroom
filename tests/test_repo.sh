@@ -61,5 +61,7 @@ has profiles/reviewer/SOUL.md 'deviation: '
 has profiles/reviewer/SOUL.md 'merge --no-ff'
 has profiles/reviewer/SOUL.md 'reset --hard ORIG_HEAD'
 has profiles/reviewer/SOUL.md 'Never push'
+has profiles/reviewer/SOUL.md 'backroom-merge.lock'
+has profiles/reviewer/SOUL.md 'no longer your merge commit'
 
 exit "$fail"

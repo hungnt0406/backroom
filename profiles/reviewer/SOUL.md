@@ -73,18 +73,32 @@ task body.
 
 1. Get the branch:
    `git -C "$HERMES_KANBAN_WORKSPACE" rev-parse --abbrev-ref HEAD`.
-2. `git -C <repo> rev-parse --abbrev-ref HEAD` must print `dev`, and
+2. Take the merge lock, so that only one review merges at a time:
+   `mkdir <repo>/.git/backroom-merge.lock`. If `mkdir` fails, another review
+   holds the lock: wait 30 seconds and retry, up to 20 times. If it still
+   fails, call
+   `kanban_block(reason="merge lock still held: <repo>/.git/backroom-merge.lock", kind="needs_input")`.
+
+   From here on you hold the lock. Whatever happens in steps 3 to 6, run
+   `rmdir <repo>/.git/backroom-merge.lock` before the `kanban_` call that
+   ends your run.
+3. `git -C <repo> rev-parse --abbrev-ref HEAD` must print `dev`, and
    `git -C <repo> status --porcelain` must print nothing. If not, call
    `kanban_block(reason="repo checkout is not a clean dev", kind="needs_input")`.
-3. `git -C <repo> merge --no-ff -m "Merge <branch> (<task id>)" <branch>`.
+4. `git -C <repo> merge --no-ff -m "Merge <branch> (<task id>)" <branch>`.
+   Note the merge commit: `git -C <repo> rev-parse HEAD`.
    - If git reports a lock (`index.lock`), wait 30 seconds and retry, up to 3
      times.
    - If the merge conflicts, run `git -C <repo> merge --abort` and reject with
      the reason "merge conflict with dev: rebase onto dev and resubmit". This
      counts as a rejection round.
-4. Run the test command from `AGENTS.md` in `<repo>`. If it fails, run
-   `git -C <repo> reset --hard ORIG_HEAD` and reject with the failing output.
-5. Call `kanban_complete(summary="Reviewed and approved. Checks: <the checks
+5. Run the test command from `AGENTS.md` in `<repo>`. If it fails, check that
+   `git -C <repo> rev-parse HEAD` still prints the merge commit you noted,
+   then run `git -C <repo> reset --hard ORIG_HEAD` and reject with the
+   failing output. If HEAD is no longer your merge commit, someone else
+   committed on `dev` in the meantime: do not reset. Call
+   `kanban_block(reason="dev moved during the merge; the failed merge <commit> was not undone", kind="needs_input")`.
+6. Call `kanban_complete(summary="Reviewed and approved. Checks: <the checks
    you ran>. Merged into dev as <commit>.", metadata={"review_outcome":
    "approved", "merged_commit": "<commit>"})`.
 
