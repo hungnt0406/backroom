@@ -85,4 +85,19 @@ has profiles/pm/SOUL.md '--branch <branch>'
 has profiles/pm/SOUL.md '--chat-id "$BACKROOM_OWNER_CHAT_ID"'
 has profiles/pm/SOUL.md 'kanban --board backroom archive'
 
+# Task 7
+has install.sh 'TELEGRAM_BOT_TOKEN:?'
+has install.sh 'TELEGRAM_OWNER_ID:?'
+has install.sh 'BACKROOM_REF:-main'
+has install.sh 'BACKROOM_HEADLESS_START'
+has install.sh 'BACKROOM_OWNER_CHAT_ID'
+has tests/check_install.sh 'BACKROOM_OWNER_CHAT_ID'
+if bash -n install.sh 2>/dev/null; then echo "ok   install.sh parses"; else echo "FAIL install.sh parses"; fail=1; fi
+if bash -n tests/check_install.sh 2>/dev/null; then echo "ok   check_install.sh parses"; else echo "FAIL check_install.sh parses"; fail=1; fi
+if grep -rIE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' --exclude-dir=.git . >/dev/null; then
+  echo "FAIL a Telegram bot token is in the repo"; fail=1
+else
+  echo "ok   no Telegram bot token in the repo"
+fi
+
 exit "$fail"
