@@ -22,4 +22,21 @@ has templates/spec-template.md '**Given**'
 has templates/spec-template.md 'Independent test'
 has templates/spec-template.md 'Out of scope'
 
+# Task 3
+has opencode/headless-exception.md '<!-- BACKROOM_HEADLESS_START -->'
+has opencode/headless-exception.md '<!-- BACKROOM_HEADLESS_END -->'
+has opencode/headless-exception.md 'BACKROOM HEADLESS RUN'
+has opencode/headless-exception.md 'Do not ask which models to use'
+has opencode/headless-exception.md 'Do not brainstorm'
+has opencode/headless-exception.md 'OUTCOME: DONE'
+has opencode.json 'sudo *'
+has opencode.json 'git push*'
+has opencode.json '~/.ssh/*'
+has opencode.json '~/.hermes/*'
+if python3 -c 'import json,sys; json.load(open("opencode.json"))' 2>/dev/null; then
+  echo "ok   opencode.json is valid JSON"
+else
+  echo "FAIL opencode.json is valid JSON"; fail=1
+fi
+
 exit "$fail"
