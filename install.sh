@@ -14,6 +14,16 @@ INSTR="${OPENCODE_INSTRUCTIONS:-$HOME/.config/opencode/instructions.md}"
 
 from_ref() { git -C "$REPO" show "$REF:$1"; }
 
+# Check every source before changing anything, so that a wrong ref or a
+# missing skills folder cannot leave a half-written install.
+for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
+  bin/run-opencode.sh opencode/headless-exception.md; do
+  git -C "$REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
+done
+for s in brainstorming writing-plans; do
+  [ -f "$SUPERPOWERS/skills/$s/SKILL.md" ] || { echo "install.sh: no $s skill in $SUPERPOWERS/skills" >&2; exit 1; }
+done
+
 set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   local file=$1 key=$2 value=$3 tmp
   touch "$file"
@@ -58,6 +68,8 @@ hermes -p pm tools enable kanban --platform telegram
 pm_env="$H/profiles/pm/.env"
 set_env "$pm_env" TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
 set_env "$pm_env" TELEGRAM_ALLOWED_USERS "$TELEGRAM_OWNER_ID"
+# Hermes lets everyone in when this is true, whatever the list above says.
+set_env "$pm_env" TELEGRAM_ALLOW_ALL_USERS false
 set_env "$pm_env" HERMES_KANBAN_BOARD backroom
 set_env "$pm_env" BACKROOM_REPO "$REPO"
 # Hermes hides TELEGRAM_* from commands the agent runs, so the PM gets the
@@ -72,7 +84,7 @@ for s in brainstorming writing-plans; do
 done
 
 echo "6/7 board and dev branch"
-hermes kanban boards list | grep -qw backroom || hermes kanban boards create backroom --name Backroom
+hermes kanban boards list | grep -qE '(^|[[:space:]])backroom([[:space:]]|$)' || hermes kanban boards create backroom --name Backroom
 hermes kanban boards set-default-workdir backroom "$REPO"
 git -C "$REPO" show-ref --verify --quiet refs/heads/dev || git -C "$REPO" branch dev "$REF"
 [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev ] || git -C "$REPO" checkout dev

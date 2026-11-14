@@ -31,7 +31,8 @@ check "pm has a Telegram token" grep -q '^TELEGRAM_BOT_TOKEN=.' "$H/profiles/pm/
 check "pm is locked to one user" grep -qE '^TELEGRAM_ALLOWED_USERS=[0-9]+$' "$H/profiles/pm/.env"
 check "pm knows the owner's chat id" grep -qE '^BACKROOM_OWNER_CHAT_ID=[0-9]+$' "$H/profiles/pm/.env"
 check "pm uses the backroom board" grep -q '^HERMES_KANBAN_BOARD=backroom$' "$H/profiles/pm/.env"
-check "pm knows the repo" grep -q "^BACKROOM_REPO=$REPO\$" "$H/profiles/pm/.env"
+check "pm does not let everyone in" grep -Fxq 'TELEGRAM_ALLOW_ALL_USERS=false' "$H/profiles/pm/.env"
+check "pm knows the repo" grep -Fxq -- "BACKROOM_REPO=$REPO" "$H/profiles/pm/.env"
 for p in developer reviewer; do
   if grep -q '^TELEGRAM_' "$H/profiles/$p/.env" 2>/dev/null; then
     bad "$p has no Telegram settings"
@@ -50,14 +51,15 @@ check "reviewer model is gpt-6.1-sol" cfg_is reviewer model.default gpt-6.1-sol
 for s in brainstorming writing-plans; do
   check "pm has the $s skill" test -f "$H/profiles/pm/skills/$s/SKILL.md"
 done
-check "backroom board exists" sh -c 'hermes kanban boards list | grep -qw backroom'
+check "backroom board exists" sh -c 'hermes kanban boards list | grep -qE "(^|[[:space:]])backroom([[:space:]]|\$)"'
 check "dev branch exists" git -C "$REPO" show-ref --verify --quiet refs/heads/dev
 check "checkout is on dev" test "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev
 check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_START "$INSTR")" = 1
 
 if [ "${1:-}" = "--rerun" ]; then
   snapshot() {
-    for f in "$INSTR" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml}; do
+    for f in "$INSTR" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
+      "$H/profiles/developer/bin/run-opencode.sh" "$H"/profiles/pm/skills/*/SKILL.md; do
       [ -f "$f" ] && shasum "$f"
     done
   }
