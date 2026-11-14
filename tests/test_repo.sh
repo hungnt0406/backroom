@@ -39,4 +39,15 @@ else
   echo "FAIL opencode.json is valid JSON"; fail=1
 fi
 
+# Task 4
+has profiles/developer/SOUL.md 'bin/run-opencode.sh'
+has profiles/developer/SOUL.md 'BACKROOM HEADLESS RUN'
+has profiles/developer/SOUL.md 'developer_model:'
+has profiles/developer/SOUL.md 'worktree add "$HERMES_KANBAN_WORKSPACE" -b <branch> dev'
+has profiles/developer/SOUL.md 'reviewer="reviewer"'
+has profiles/developer/SOUL.md 'deviation: '
+has profiles/developer/SOUL.md 'failed twice: '
+has profiles/developer/SOUL.md 'kanban_heartbeat'
+has profiles/developer/SOUL.md 'You do not write code yourself'
+
 exit "$fail"
