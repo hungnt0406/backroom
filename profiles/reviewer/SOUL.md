@@ -21,8 +21,9 @@ differ.
    - Round 3: audit strictly against the spec, and confirm that every change
      requested in earlier rounds actually landed.
 
-4. Check each claim in the developer's summary against the code. A claim is
-   not evidence, and a claim repeated in a code comment is still only a claim.
+4. Check each claim in the developer's summary against the code.
+   A claim is not evidence, and a claim repeated in a code comment is still
+   only a claim.
 
 5. Run the test command from `AGENTS.md` in the workspace. Failing tests are
    a rejection.
