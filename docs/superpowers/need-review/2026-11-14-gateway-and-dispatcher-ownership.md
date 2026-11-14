@@ -1,9 +1,11 @@
 # Which gateway serves the PM and runs the board
 
-- **Decision** — None yet. Task 7 Step 8 (running `install.sh` for real) is
-  on hold until the owner chooses. `install.sh` still sets the board limits
-  on the `pm` profile and still prints `hermes -p pm gateway install &&
-  hermes -p pm gateway start`, exactly as the plan has them, and both are
+- **Decision** — The default profile's gateway serves `pm` and runs the
+  board. `install.sh` sets `kanban.auto_decompose false`,
+  `kanban.max_in_progress 2` and `kanban.failure_limit 2` on `default`
+  instead of `pm`, and its final message says to restart the default
+  gateway. The owner chose this on 2026-11-14. The plan had the limits on
+  `pm` and told the owner to run `hermes -p pm gateway install`; both were
   wrong for this Hermes version.
 - **Context** — The plan assumes the `pm` profile runs its own gateway and
   that board settings on `pm` govern the board. The review of Task 7 read
@@ -26,28 +28,36 @@
     `agent.clarify_timeout` are read by the PM's own session, so those two
     are right where they are.
 - **Options considered** — See the alternatives below.
-- **Reasoning** — Not chosen. Every option either changes the `default`
-  profile, which the spec says is left alone (FR-001), or relies on a path
-  Hermes marks as temporary.
-- **Impact** — Until this is settled, running the installer gives a PM that
-  may not start as instructed, a board with no limit of 2 running tasks
-  (FR-053), and automatic task decomposition left on. Nothing in Tasks 1 to
-  6 depends on the choice.
-- **Next steps** — Owner: choose an option. Then: change the settings lines
-  and the final message in `install.sh`, point `tests/check_install.sh` at
-  the profile that really dispatches, update the spec's FR-001 if `default`
-  is touched, and rewrite Task 8 Step 1 to match.
-- **Why this needs review** — Hard to reverse once the live profiles exist,
-  it changes a stated rule of the spec, and it rests on reading source, not
-  on a live run.
+- **Reasoning** — It is the arrangement this Hermes version is built for:
+  one gateway, and limits that really apply. The other two options either
+  rely on a path Hermes marks as temporary or leave the limits without
+  effect.
+- **Impact** — The `default` profile's config gains three `kanban.*` keys,
+  and they apply to every board on this machine, not only `backroom`:
+  at most 2 tasks running at once, a task blocked after 2 failed runs, no
+  automatic decomposition. Hermes may also write
+  `gateway.multiplex_profiles: true` to `default` by itself when it starts
+  serving `pm` (`hermes_cli/gateway_multiplex_mode.py:194-219`). The PM's
+  bot token and allow-list stay in `profiles/pm/.env`; the gateway reads
+  them from there (`gateway/run_adapters.py:1073-1098`) and picks up a new
+  profile within about 30 seconds
+  (`gateway/run_profile_reconcile.py:112-126`). The spec's FR-001 and
+  FR-053, the plan's Task 8 Step 1 and `tests/check_install.sh` were
+  changed to match. Restarting the default gateway interrupts the default
+  profile's own bots for a moment.
+- **Next steps** — Owner: run `install.sh`, then `hermes gateway restart`,
+  then Task 8 Step 2 (say hello to the bot). If the PM does not answer,
+  read the gateway log before anything else.
+- **Why this needs review** — Approved verbally, logged for re-review. It
+  changes a stated rule of the spec and settings on the owner's existing
+  profile, and it rests on reading source, not on a live run.
 - **Trade-off** — Leaving the owner's existing `default` profile untouched
   against using Hermes the way this version is built to be used.
 - **Alternatives — pros & cons**
   - *Default gateway serves `pm`; set the three board settings on
-    `default`* — Pros: the supported arrangement; one gateway; limits
+    `default` (chosen)* — Pros: the supported arrangement; one gateway; limits
     really apply. Cons: changes `default` (three `kanban.*` keys), and the
     limits then apply to every board on this machine, not only `backroom`.
-    How the default gateway picks up the PM's bot token must be confirmed.
   - *`pm` as a standalone gateway (`gateway.standalone: true`), and
     `kanban.dispatch_in_gateway false` on `default` so that `pm`
     dispatches* — Pros: closest to the plan; board settings live on `pm`.

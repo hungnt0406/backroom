@@ -78,7 +78,10 @@ as specified. Expect one message for each.
 ### Roles
 
 - **FR-001** Three Hermes profiles exist: `pm`, `developer`, `reviewer`. The
-  existing `default` profile is left unchanged.
+  existing `default` profile keeps its role, and its gateway also serves
+  `pm` and runs the board. The installer changes only three board settings
+  on `default` (see FR-053); Hermes may itself record that the gateway
+  serves several profiles.
 - **FR-002** Only `pm` has a messaging platform (Telegram). `developer` and
   `reviewer` have none.
 - **FR-003** The Telegram bot accepts messages only from the owner's Telegram
@@ -231,7 +234,9 @@ Hermes default model. It takes only a few turns per task.
   `main` branch, so a change made by the agents reaches the live profiles only
   after the owner promotes it and runs `install.sh` again.
 - **FR-053** The board runs at most 2 tasks at once and blocks a task after 2
-  failed runs.
+  failed runs. Hermes has one dispatcher for every board on the machine, run
+  by the `default` profile's gateway, so these limits and "no automatic
+  decomposition" are set on `default` and apply to all boards.
 
 ## Failure handling
 

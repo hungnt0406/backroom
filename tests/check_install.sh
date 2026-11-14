@@ -43,9 +43,15 @@ done
 
 check "pm clarify timeout is 180" cfg_is pm agent.clarify_timeout 180
 check "pm auto-subscribe is off" cfg_is pm kanban.auto_subscribe_on_create false
-check "pm auto-decompose is off" cfg_is pm kanban.auto_decompose false
-check "pm runs 2 tasks at once" cfg_is pm kanban.max_in_progress 2
-check "pm failure limit is 2" cfg_is pm kanban.failure_limit 2
+# The dispatcher runs in the default profile's gateway and reads these there.
+check "default auto-decompose is off" cfg_is default kanban.auto_decompose false
+check "default runs 2 tasks at once" cfg_is default kanban.max_in_progress 2
+check "default failure limit is 2" cfg_is default kanban.failure_limit 2
+if hermes -p pm config get gateway.standalone 2>/dev/null | grep -qiw true; then
+  bad "pm is served by the default gateway (gateway.standalone is true)"
+else
+  ok "pm is served by the default gateway"
+fi
 check "reviewer model is gpt-6.1-sol" cfg_is reviewer model.default gpt-6.1-sol
 
 for s in brainstorming writing-plans; do
@@ -58,7 +64,7 @@ check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_STA
 
 if [ "${1:-}" = "--rerun" ]; then
   snapshot() {
-    for f in "$INSTR" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
+    for f in "$INSTR" "$H/config.yaml" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
       "$H/profiles/developer/bin/run-opencode.sh"; do
       [ -f "$f" ] && shasum "$f"
     done

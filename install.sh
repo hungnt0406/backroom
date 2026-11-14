@@ -102,11 +102,15 @@ quiet hermes -p reviewer config set model.default gpt-6.1-sol
 did "reviewer model gpt-6.1-sol"
 quiet hermes -p pm config set agent.clarify_timeout 180
 quiet hermes -p pm config set kanban.auto_subscribe_on_create false
-quiet hermes -p pm config set kanban.auto_decompose false
-quiet hermes -p pm config set kanban.max_in_progress 2
-quiet hermes -p pm config set kanban.failure_limit 2
 quiet hermes -p pm tools enable kanban --platform telegram
-did "pm timeouts, board limits and kanban tools"
+did "pm question timeout and kanban tools"
+# One dispatcher works every board on this machine. It runs in the default
+# profile's gateway and reads these three from the default profile, so they
+# go there and apply to every board, not only backroom.
+quiet hermes -p default config set kanban.auto_decompose false
+quiet hermes -p default config set kanban.max_in_progress 2
+quiet hermes -p default config set kanban.failure_limit 2
+did "default profile: board limits (2 running, 2 failures, no auto-decompose)"
 pm_env="$H/profiles/pm/.env"
 set_env "$pm_env" TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
 set_env "$pm_env" TELEGRAM_ALLOWED_USERS "$TELEGRAM_OWNER_ID"
@@ -148,6 +152,7 @@ else
 fi
 
 finished=1
-printf '\n%s✓ Installed.%s Start the PM'"'"'s gateway with:\n' "$green$bold" "$off"
-echo "  hermes -p pm gateway install && hermes -p pm gateway start"
+printf '\n%s✓ Installed.%s The default gateway serves the PM. Restart it to load the settings:\n' "$green$bold" "$off"
+echo "  hermes gateway restart"
+printf '%s  If it is not installed yet: hermes gateway install && hermes gateway start%s\n' "$dim" "$off"
 printf '%s  Check the install with: bash tests/check_install.sh%s\n' "$dim" "$off"

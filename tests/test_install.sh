@@ -61,6 +61,23 @@ else
   ok "no colour codes when output is not a terminal"
 fi
 if printf '%s' "$out" | grep -q 'fake-token'; then bad "the token is not printed"; else ok "the token is not printed"; fi
+# The default profile's gateway runs the board and serves the pm, so the
+# board limits belong to default, and pm must not get a gateway of its own.
+for setting in 'kanban.max_in_progress 2' 'kanban.auto_decompose false' 'kanban.failure_limit 2'; do
+  if grep -Fxq -- "-p default config set $setting" "$tmp/log" && ! grep -Fq -- "-p pm config set $setting" "$tmp/log"; then
+    ok "default gets $setting"
+  else
+    bad "default gets $setting"
+  fi
+done
+for setting in 'agent.clarify_timeout 180' 'kanban.auto_subscribe_on_create false'; do
+  if grep -Fxq -- "-p pm config set $setting" "$tmp/log"; then ok "pm gets $setting"; else bad "pm gets $setting"; fi
+done
+if printf '%s' "$out" | grep -q 'hermes gateway restart' && ! printf '%s' "$out" | grep -q -- '-p pm gateway'; then
+  ok "says to restart the default gateway"
+else
+  bad "says to restart the default gateway"
+fi
 for p in pm developer reviewer; do
   if cmp -s "profiles/$p/SOUL.md" "$tmp/h/profiles/$p/SOUL.md"; then
     ok "$p SOUL.md is installed"
