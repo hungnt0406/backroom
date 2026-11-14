@@ -1,0 +1,54 @@
+# Backroom
+
+Backroom is a three-role coding team run by Hermes Agent. A PM talks to the
+owner on Telegram, a developer runs opencode on each task, and a reviewer
+checks the work and merges it into `dev`. The design is in
+`docs/superpowers/specs/2026-11-14-backroom-design.md`.
+
+## Tests
+
+Run `bash tests/run.sh` from the repo root. It must print `ALL PASSED`.
+
+`tests/check_install.sh` checks the live Hermes install on the owner's
+machine. The owner runs it. Agents do not.
+
+## Branches
+
+- Work happens on task branches created from `dev`.
+- The reviewer merges approved task branches into `dev`.
+- Agents never commit to `main` and never push. The owner promotes `dev` to
+  `main` and pushes.
+
+## Conventions
+
+- Shell scripts are bash, use `set -u` and `pipefail`, and must run on the
+  bash 3.2 that ships with macOS.
+- No new dependencies without the owner's approval.
+- Secrets (bot tokens, API keys, user IDs) never go in the repo.
+- Stay inside the repo. Do not read or write `~/.ssh` or `~/.hermes`.
+
+## Records
+
+Specs go in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`.
+
+Decisions are one file each, named `YYYY-MM-DD-<slug>.md`:
+
+- `docs/superpowers/decisions/` for choices made without asking (naming,
+  structure, small trade-offs).
+- `docs/superpowers/need-review/` for anything the owner should look at.
+
+Every decision file has these entries, in this order:
+
+- **Decision** — exactly what was decided.
+- **Context** — the situation or problem.
+- **Options considered** — the main alternatives.
+- **Reasoning** — why this option.
+- **Impact** — benefits, risks, cost.
+- **Next steps** — what happens next and who does it.
+
+Files in `need-review/` add three more:
+
+- **Why this needs review** — uncertainty, cost, hard to reverse, security or
+  data risk, or "approved verbally, logged for re-review".
+- **Trade-off** — the core tension.
+- **Alternatives — pros & cons** — each alternative's pros and cons.
