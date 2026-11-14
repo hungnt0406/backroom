@@ -12,6 +12,36 @@ INSTR="${OPENCODE_INSTRUCTIONS:-$HOME/.config/opencode/instructions.md}"
 : "${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN (from @BotFather)}"
 : "${TELEGRAM_OWNER_ID:?set TELEGRAM_OWNER_ID (your numeric Telegram user ID)}"
 
+# Output. Colour only on a terminal, and never when NO_COLOR is set.
+if [ -t 1 ] && [ -z "${NO_COLOR:-}" ]; then
+  bold=$(printf '\033[1m'); dim=$(printf '\033[2m'); green=$(printf '\033[32m')
+  red=$(printf '\033[31m'); cyan=$(printf '\033[36m'); off=$(printf '\033[0m')
+else
+  bold=''; dim=''; green=''; red=''; cyan=''; off=''
+fi
+current=''
+finished=0
+step() { current="$1"; printf '\n%s%s%s\n' "$bold$cyan" "$1" "$off"; } # step "<n>/7 <title>"
+did() { printf '  %s✓%s %s\n' "$green" "$off" "$1"; }
+quiet() { # quiet <command...>: show the command's output only if it fails
+  local out
+  out=$("$@" 2>&1) || { printf '%s\n' "$out" >&2; return 1; }
+}
+on_exit() {
+  [ "$finished" -eq 1 ] && return
+  if [ -z "$current" ]; then
+    printf '\n%s✗ Not installed.%s Nothing was changed.\n' "$red$bold" "$off" >&2
+  else
+    printf '\n%s✗ Stopped at: %s%s\n' "$red$bold" "$current" "$off" >&2
+    echo "  Earlier steps are done. Fix the error above and run install.sh again." >&2
+  fi
+}
+trap on_exit EXIT
+
+printf '%sBackroom installer%s\n' "$bold" "$off"
+printf '  %srepo%s    %s (%s)\n' "$dim" "$off" "$REPO" "$REF"
+printf '  %shermes%s  %s\n' "$dim" "$off" "$H"
+
 from_ref() { git -C "$REPO" show "$REF:$1"; }
 
 # Check every source before changing anything, so that a wrong ref or a
@@ -35,18 +65,25 @@ set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   rm -f "$tmp"
 }
 
-echo "1/7 profiles"
+step "1/7 profiles"
 for p in pm developer reviewer; do
-  [ -d "$H/profiles/$p" ] || hermes profile create "$p" --clone-from default --no-alias
+  if [ -d "$H/profiles/$p" ]; then
+    note=updated
+  else
+    quiet hermes profile create "$p" --clone-from default --no-alias
+    note=created
+  fi
   from_ref "profiles/$p/SOUL.md" > "$H/profiles/$p/SOUL.md"
+  did "$p ($note)"
 done
 
-echo "2/7 developer runner"
+step "2/7 developer runner"
 mkdir -p "$H/profiles/developer/bin"
 from_ref bin/run-opencode.sh > "$H/profiles/developer/bin/run-opencode.sh"
 chmod +x "$H/profiles/developer/bin/run-opencode.sh"
+did "bin/run-opencode.sh"
 
-echo "3/7 only pm may have Telegram"
+step "3/7 only pm may have Telegram"
 for p in developer reviewer; do
   f="$H/profiles/$p/.env"
   if [ -f "$f" ] && grep -q '^TELEGRAM_' "$f"; then
@@ -54,17 +91,22 @@ for p in developer reviewer; do
     grep -v '^TELEGRAM_' "$f" > "$tmp" || true
     cat "$tmp" > "$f"
     rm -f "$tmp"
+    did "$p: Telegram settings removed"
+  else
+    did "$p: none"
   fi
 done
 
-echo "4/7 settings"
-hermes -p reviewer config set model.default gpt-6.1-sol
-hermes -p pm config set agent.clarify_timeout 180
-hermes -p pm config set kanban.auto_subscribe_on_create false
-hermes -p pm config set kanban.auto_decompose false
-hermes -p pm config set kanban.max_in_progress 2
-hermes -p pm config set kanban.failure_limit 2
-hermes -p pm tools enable kanban --platform telegram
+step "4/7 settings"
+quiet hermes -p reviewer config set model.default gpt-6.1-sol
+did "reviewer model gpt-6.1-sol"
+quiet hermes -p pm config set agent.clarify_timeout 180
+quiet hermes -p pm config set kanban.auto_subscribe_on_create false
+quiet hermes -p pm config set kanban.auto_decompose false
+quiet hermes -p pm config set kanban.max_in_progress 2
+quiet hermes -p pm config set kanban.failure_limit 2
+quiet hermes -p pm tools enable kanban --platform telegram
+did "pm timeouts, board limits and kanban tools"
 pm_env="$H/profiles/pm/.env"
 set_env "$pm_env" TELEGRAM_BOT_TOKEN "$TELEGRAM_BOT_TOKEN"
 set_env "$pm_env" TELEGRAM_ALLOWED_USERS "$TELEGRAM_OWNER_ID"
@@ -75,26 +117,40 @@ set_env "$pm_env" BACKROOM_REPO "$REPO"
 # Hermes hides TELEGRAM_* from commands the agent runs, so the PM gets the
 # owner's chat id under a name of our own.
 set_env "$pm_env" BACKROOM_OWNER_CHAT_ID "$TELEGRAM_OWNER_ID"
+did "pm Telegram bot, locked to user $TELEGRAM_OWNER_ID"
 
-echo "5/7 pm skills"
+step "5/7 pm skills"
 mkdir -p "$H/profiles/pm/skills"
 for s in brainstorming writing-plans; do
   rm -rf "$H/profiles/pm/skills/$s"
   cp -R "$SUPERPOWERS/skills/$s" "$H/profiles/pm/skills/$s"
+  did "$s"
 done
 
-echo "6/7 board and dev branch"
-hermes kanban boards list | grep -qE '(^|[[:space:]])backroom([[:space:]]|$)' || hermes kanban boards create backroom --name Backroom
-hermes kanban boards set-default-workdir backroom "$REPO"
+step "6/7 board and dev branch"
+# The slug is the first column; a board whose display name is "backroom" must not match.
+if hermes kanban boards list | grep -qE '^[^[:alnum:]]*backroom([[:space:]]|$)'; then
+  did "board backroom (exists)"
+else
+  quiet hermes kanban boards create backroom --name Backroom
+  did "board backroom (created)"
+fi
+quiet hermes kanban boards set-default-workdir backroom "$REPO"
 git -C "$REPO" show-ref --verify --quiet refs/heads/dev || git -C "$REPO" branch dev "$REF"
-[ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev ] || git -C "$REPO" checkout dev
+[ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$REPO" checkout dev
+did "repo checkout on dev"
 
-echo "7/7 opencode headless exception"
+step "7/7 opencode headless exception"
 # shortcut: an existing block is left as it is; delete it by hand to refresh it.
-if ! grep -q 'BACKROOM_HEADLESS_START' "$INSTR"; then
+if grep -q 'BACKROOM_HEADLESS_START' "$INSTR"; then
+  did "already in $INSTR"
+else
   printf '\n' >> "$INSTR"
   from_ref opencode/headless-exception.md >> "$INSTR"
+  did "added to $INSTR"
 fi
 
-echo "Installed. Start the PM's gateway with:"
+finished=1
+printf '\n%s✓ Installed.%s Start the PM'"'"'s gateway with:\n' "$green$bold" "$off"
 echo "  hermes -p pm gateway install && hermes -p pm gateway start"
+printf '%s  Check the install with: bash tests/check_install.sh%s\n' "$dim" "$off"

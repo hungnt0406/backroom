@@ -51,7 +51,7 @@ check "reviewer model is gpt-6.1-sol" cfg_is reviewer model.default gpt-6.1-sol
 for s in brainstorming writing-plans; do
   check "pm has the $s skill" test -f "$H/profiles/pm/skills/$s/SKILL.md"
 done
-check "backroom board exists" sh -c 'hermes kanban boards list | grep -qE "(^|[[:space:]])backroom([[:space:]]|\$)"'
+check "backroom board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*backroom([[:space:]]|\$)"'
 check "dev branch exists" git -C "$REPO" show-ref --verify --quiet refs/heads/dev
 check "checkout is on dev" test "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev
 check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_START "$INSTR")" = 1
@@ -59,9 +59,11 @@ check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_STA
 if [ "${1:-}" = "--rerun" ]; then
   snapshot() {
     for f in "$INSTR" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
-      "$H/profiles/developer/bin/run-opencode.sh" "$H"/profiles/pm/skills/*/SKILL.md; do
+      "$H/profiles/developer/bin/run-opencode.sh"; do
       [ -f "$f" ] && shasum "$f"
     done
+    find "$H/profiles/pm/skills/brainstorming" "$H/profiles/pm/skills/writing-plans" \
+      -type f -exec shasum {} + 2>/dev/null | sort
   }
   before=$(snapshot)
   TELEGRAM_BOT_TOKEN=$(grep '^TELEGRAM_BOT_TOKEN=' "$H/profiles/pm/.env" | cut -d= -f2-) \

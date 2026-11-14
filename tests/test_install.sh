@@ -27,25 +27,40 @@ case "$*" in
   "profile create "*) mkdir -p "$HERMES_HOME/profiles/$3" ;;
   "kanban boards list") cat "$STUB_BOARDS" 2>/dev/null ;;
   "kanban boards create "*) echo "    $4    Backroom    (empty)" >> "$STUB_BOARDS" ;;
+  "kanban boards set-default-workdir "*) [ -z "${STUB_FAIL:-}" ] || { echo "boom from hermes"; exit 1; } ;;
 esac
 exit 0
 EOF
 chmod +x "$tmp/stub/hermes"
 
-install() { # install [VAR=value ...]: run the sandboxed installer
+install_out() { # install_out [VAR=value ...]: run the sandboxed installer
   env PATH="$tmp/stub:$PATH" HERMES_HOME="$tmp/h" SUPERPOWERS_DIR="$tmp/sp" \
     OPENCODE_INSTRUCTIONS="$tmp/instr.md" STUB_LOG="$tmp/log" STUB_BOARDS="$tmp/boards" \
     TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_OWNER_ID=12345 BACKROOM_REF=main "$@" \
-    bash "$tmp/repo/install.sh" >/dev/null 2>&1
+    bash "$tmp/repo/install.sh" 2>&1
 }
+install() { install_out "$@" >/dev/null; }
 pm="$tmp/h/profiles/pm"
 
 # A profile that already lets everyone in, and a board with a similar name.
 mkdir -p "$pm"
 echo "TELEGRAM_ALLOW_ALL_USERS=true" > "$pm/.env"
 echo "    backroom-old    Old    (empty)" > "$tmp/boards"
+echo "    other    backroom    (empty)" >> "$tmp/boards"
 
-if install; then ok "first install exits 0"; else bad "first install exits 0"; fi
+out=$(install_out); rc=$?
+if [ "$rc" -eq 0 ]; then ok "first install exits 0"; else bad "first install exits 0"; fi
+if printf '%s\n' "$out" | grep -q '7/7' && printf '%s\n' "$out" | grep -q 'Installed'; then
+  ok "output shows all seven steps and the result"
+else
+  bad "output shows all seven steps and the result"
+fi
+if printf '%s' "$out" | grep -q "$(printf '\033')"; then
+  bad "no colour codes when output is not a terminal"
+else
+  ok "no colour codes when output is not a terminal"
+fi
+if printf '%s' "$out" | grep -q 'fake-token'; then bad "the token is not printed"; else ok "the token is not printed"; fi
 for p in pm developer reviewer; do
   if cmp -s "profiles/$p/SOUL.md" "$tmp/h/profiles/$p/SOUL.md"; then
     ok "$p SOUL.md is installed"
@@ -82,8 +97,21 @@ else
 fi
 if [ "$(grep -c '^kanban boards create ' "$tmp/log")" = 1 ]; then ok "board is created once"; else bad "board is created once"; fi
 
+# A failing hermes command stops the install, names the step and shows the error.
+out=$(install_out STUB_FAIL=1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'Stopped at: 6/7' && printf '%s' "$out" | grep -q 'boom from hermes'; then
+  ok "a failed step is named and its error shown"
+else
+  bad "a failed step is named and its error shown"
+fi
+
 # Bad inputs must fail before anything installed is touched.
-if install BACKROOM_REF=no-such-ref; then bad "a missing ref fails"; else ok "a missing ref fails"; fi
+out=$(install_out BACKROOM_REF=no-such-ref); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'Nothing was changed'; then
+  ok "a missing ref fails"
+else
+  bad "a missing ref fails"
+fi
 if cmp -s profiles/pm/SOUL.md "$pm/SOUL.md"; then
   ok "a missing ref leaves SOUL.md alone"
 else
