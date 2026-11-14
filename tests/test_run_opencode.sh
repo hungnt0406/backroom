@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Behaviour tests for bin/run-opencode.sh, using a fake opencode.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fail=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+mkdir "$tmp/work"
+echo "do the task" > "$tmp/prompt.txt"
+
+cat > "$tmp/fake-opencode" <<'EOF'
+#!/usr/bin/env bash
+printf '%s\n' "$@" > "$FAKE_ARGS"
+printf '%b\n' "$FAKE_OUT"
+exit "${FAKE_RC:-0}"
+EOF
+chmod +x "$tmp/fake-opencode"
+export OPENCODE_BIN="$tmp/fake-opencode" BACKROOM_LOG_DIR="$tmp/logs" FAKE_ARGS="$tmp/args"
+
+check() { # check <name> <expected stdout> <fake output> [fake exit status]
+  local got
+  got=$(FAKE_OUT="$3" FAKE_RC="${4:-0}" bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/prompt.txt" 2>/dev/null)
+  if [ "$got" = "$2" ]; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: expected '$2', got '$got'"; fail=1
+  fi
+}
+
+check "done passes through" "OUTCOME: DONE" "working...\nOUTCOME: DONE"
+check "deviation keeps its reason" "OUTCOME: DEVIATION needs a new dependency" "OUTCOME: DEVIATION needs a new dependency"
+check "missing line is a failure" "OUTCOME: FAILED no outcome line" "all finished, I think"
+check "nonzero exit is a failure" "OUTCOME: FAILED opencode exited with status 3" "OUTCOME: DONE" 3
+check "last outcome line wins" "OUTCOME: FAILED tests red" "OUTCOME: DONE\nOUTCOME: FAILED tests red"
+check "colour codes are ignored" "OUTCOME: DONE" "\033[32mOUTCOME: DONE\033[0m"
+check "indented line is accepted" "OUTCOME: DONE" "  OUTCOME: DONE  "
+check "done with trailing words is rejected" "OUTCOME: FAILED no outcome line" "OUTCOME: DONE probably"
+
+FAKE_OUT="OUTCOME: DONE" bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/prompt.txt" >/dev/null 2>&1
+expected=$(printf '%s\n' run --dir "$tmp/work" -m test/model --auto "do the task")
+if [ "$(cat "$tmp/args")" = "$expected" ]; then
+  echo "ok   passes the right arguments"
+else
+  echo "FAIL passes the right arguments: got '$(cat "$tmp/args")'"; fail=1
+fi
+
+bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/missing.txt" >/dev/null 2>&1
+if [ "$?" -eq 2 ]; then
+  echo "ok   missing prompt file exits 2"
+else
+  echo "FAIL missing prompt file exits 2"; fail=1
+fi
+
+log_line=$(FAKE_OUT="OUTCOME: DONE" bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/prompt.txt" 2>&1 >/dev/null)
+log_path=${log_line#LOG: }
+if [ -f "$log_path" ] && grep -qF "OUTCOME: DONE" "$log_path"; then
+  echo "ok   full output is kept in the log"
+else
+  echo "FAIL full output is kept in the log: '$log_line'"; fail=1
+fi
+
+exit "$fail"

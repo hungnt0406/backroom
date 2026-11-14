@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Runs one headless opencode task and prints exactly one OUTCOME line on stdout.
+# Usage: run-opencode.sh <workdir> <model> <prompt-file>
+set -uo pipefail
+
+if [ "$#" -ne 3 ] || [ ! -d "$1" ] || [ ! -f "$3" ]; then
+  echo "usage: run-opencode.sh <workdir> <model> <prompt-file>" >&2
+  exit 2
+fi
+workdir=$1
+model=$2
+prompt_file=$3
+bin=${OPENCODE_BIN:-opencode}
+log_dir=${BACKROOM_LOG_DIR:-${TMPDIR:-/tmp}/backroom-logs}
+mkdir -p "$log_dir"
+log="$log_dir/run-$(date +%Y%m%d-%H%M%S)-$$.log"
+echo "LOG: $log" >&2
+
+"$bin" run --dir "$workdir" -m "$model" --auto "$(cat "$prompt_file")" >"$log" 2>&1
+rc=$?
+
+# A crashed run is a failure even if it printed DONE before dying.
+if [ "$rc" -ne 0 ]; then
+  echo "OUTCOME: FAILED opencode exited with status $rc"
+  exit 0
+fi
+
+esc=$(printf '\033')
+line=$(sed "s/${esc}\[[0-9;]*[a-zA-Z]//g" "$log" \
+  | grep -E '^[[:space:]]*OUTCOME: (DONE[[:space:]]*$|DEVIATION .+|FAILED .+)' \
+  | tail -n 1 \
+  | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+echo "${line:-OUTCOME: FAILED no outcome line}"
