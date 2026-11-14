@@ -3,8 +3,9 @@
 - **Decision** — Two things, both approved by the owner on 2026-11-14 while
   the v1 plan was being built:
   1. After a deviation is settled, the PM does not unblock the blocked task.
-     It creates replacement tasks on new branches (`-r2`, `-r3`). This
-     changes one sentence of the plan's PM text (section 6).
+     It archives that task and every unfinished task that depends on it,
+     and creates replacements on new branches (`-r2`, `-r3`). This replaces
+     one sentence of the plan's PM text (section 6).
   2. Step 3 of the developer text (create the worktree from `dev`) is kept
      as written in the plan, although it never runs.
 - **Context** — The plan assumed the developer creates each task worktree.
@@ -30,11 +31,12 @@
   when the checkout is not a clean `dev`.
 - **Impact** — A settled deviation costs a fresh run instead of resuming the
   old branch; work already committed on the blocked branch is not carried
-  over. The blocked task stays on the board as blocked. If the checkout is
+  over. Dependants are archived before the blocked task, because Hermes
+  treats an archived parent as finished and would otherwise start them
+  (`hermes_cli/kanban_db.py:2062-2067`). If the checkout is
   ever moved off `dev`, new task branches start from the wrong commit until
   it is moved back; the reviewer then blocks at merge time, after the
-  developer run has been spent. The PM text still says "the developer
-  creates the worktree from `dev`", which is not how it happens.
+  developer run has been spent.
 - **Next steps** — Owner: Task 8 Step 5 checks the worktree location and
   base on a live run; confirm it there. Task 9 Step 4 ends with "drop the
   task", so the replacement path is not exercised by the plan; answer with a
@@ -45,8 +47,8 @@
   away partial work on the blocked branch.
 - **Alternatives — pros & cons**
   - *Replace the task (chosen)* — Pros: always sees the settled spec; one
-    sentence of PM text. Cons: reruns from scratch; leaves a blocked task on
-    the board.
+    short list of PM steps. Cons: reruns from scratch; the PM must get the
+    archive order and the new parent ids right.
   - *Unblock as the plan says* — Pros: matches the plan. Cons: the developer
     reruns against the old spec and plan.
   - *Developer merges `dev` on resume* — Pros: keeps partial work; also

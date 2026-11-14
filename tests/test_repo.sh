@@ -80,5 +80,9 @@ has profiles/pm/SOUL.md 'Never ask for plan approval'
 has profiles/pm/SOUL.md 'BACKROOM_REPO'
 has profiles/pm/SOUL.md 'Do not unblock'
 has profiles/pm/SOUL.md 'backroom-merge.lock'
+has profiles/pm/SOUL.md 'kanban --board backroom create'
+has profiles/pm/SOUL.md '--branch <branch>'
+has profiles/pm/SOUL.md '--chat-id "$BACKROOM_OWNER_CHAT_ID"'
+has profiles/pm/SOUL.md 'kanban --board backroom archive'
 
 exit "$fail"

@@ -100,34 +100,43 @@ hermes -p reviewer config set model.default <reviewer model>
 ### 5. Create the tasks
 
 In split mode, create one board task per plan task. In single mode, create
-one board task for the whole plan. For each, call `kanban_create` with:
+one board task for the whole plan.
 
-- assignee `developer`
-- a title naming the work
-- a body that starts with these seven lines, followed by the task text copied
-  from the plan (in single mode, the plan's task list):
+The branch is `task/<slug>` (single) or `task/<slug>-<task number>` (split).
+For each task, write its body to a file outside the repo, such as
+`${TMPDIR:-/tmp}/backroom-body-<slug>-<task number>.txt`. The body starts
+with these seven lines, followed by the task text copied from the plan (in
+single mode, the plan's task list):
 
-  ```
-  repo: <value of BACKROOM_REPO>
-  branch: <branch>
-  spec: docs/superpowers/specs/<file>
-  plan: docs/superpowers/plans/<file>
-  mode: <single|split>
-  plan_task: <task number, or all>
-  developer_model: <developer model>
-  ```
+```
+repo: <value of BACKROOM_REPO>
+branch: <branch>
+spec: docs/superpowers/specs/<file>
+plan: docs/superpowers/plans/<file>
+mode: <single|split>
+plan_task: <task number, or all>
+developer_model: <developer model>
+```
 
-- a git worktree workspace at `<BACKROOM_REPO>/.worktrees/<branch>`, with
-  that branch name: `task/<slug>` (single) or `task/<slug>-<task number>`
-  (split). The developer creates the worktree from `dev` when it starts.
-- a runtime cap of 1 hour (split) or 2 hours (single)
-- `parents` set to the tasks it depends on, per the plan
+Then create the task from the terminal. Use this command and not the
+`kanban_create` tool, which cannot set the branch name:
+
+```
+hermes kanban --board backroom create "<title naming the work>" --assignee developer --workspace "worktree:$BACKROOM_REPO/.worktrees/<branch>" --branch <branch> --max-runtime <1h|2h> --body-file <body file>
+```
+
+- `--max-runtime` is `1h` in split mode and `2h` in single mode.
+- For each task this one depends on, per the plan, add `--parent <task id>`.
+  Create the tasks it depends on first, so that you have their ids.
+
+The board creates the worktree, from the repo's checkout, when the task
+starts. The command prints the new task id.
 
 After creating each task, subscribe yourself to it so that its events wake
 you without messaging the owner:
 
 ```
-hermes kanban --board backroom notify-subscribe <task id> --platform telegram --chat-id "$TELEGRAM_ALLOWED_USERS" --chat-type dm --notifier-profile pm --delivery-mode wake
+hermes kanban --board backroom notify-subscribe <task id> --platform telegram --chat-id "$BACKROOM_OWNER_CHAT_ID" --chat-type dm --notifier-profile pm --delivery-mode wake
 ```
 
 Then reply `[SILENT]`.
@@ -145,11 +154,16 @@ and `kanban_show`, then:
     `dev`, and message the owner with what departs from the spec, the
     options, and your recommendation. When the owner decides, update the spec
     and the plan and commit them on `dev`. Do not unblock the blocked task:
-    its worktree still holds the old spec and plan. Instead create
-    replacement tasks as in step 5, for the blocked task and for every task
-    that has it as a parent, on new branch names (the old name with `-r2`,
-    then `-r3`, added). The tasks they replace no longer count toward the
-    plan being done. If the owner drops the work, create nothing.
+    its worktree still holds the old spec and plan. Replace it instead:
+    1. List the blocked task and every unfinished task that depends on it,
+       directly or through other tasks.
+    2. Archive them, the ones that depend on others first and the blocked
+       task last, so that none of them starts:
+       `hermes kanban --board backroom archive <task id> <task id> ...`
+    3. Unless the owner dropped the work, create a replacement for each as
+       in step 5, on a new branch name (the old name with `-r2` added, or
+       `-r3` if `-r2` exists). Where an old task had an archived task as a
+       parent, give its replacement the replacing task's id instead.
   - Reason starts with `failed twice: ` or `rejected three times: `, or
     anything else: message the owner with which task, what failed, and the
     log path if one is given. Wait for instructions.
