@@ -191,7 +191,8 @@ Hermes default model. It takes only a few turns per task.
   location, how to reproduce it, and what would resolve it. On the third
   rejection of the same task the reviewer blocks it instead.
 - **FR-037** If the work departs from the spec as defined in FR-023, the
-  reviewer blocks the task with the reason and writes a need-review record.
+  reviewer blocks the task with the reason. The reviewer never writes to the
+  repo, so the PM writes the need-review record.
 
 ### Messages to the owner
 
