@@ -28,6 +28,12 @@
     `dev`, and the headless rules say both "commit on the current branch" and
     "never touch `dev`". The first run, on the same branch, did not raise
     this. It comes from the trial setup, not from the deny rules.
+  - In the deny run opencode did not run the test command from `AGENTS.md`,
+    saying the only change was a text file. The headless rules say to run it
+    before finishing, so that rule was not followed in that run.
+  - The opencode version (`opencode --version`), the full model id and the
+    runner's stdout lines were read from the terminal during the trial. The
+    saved logs hold opencode's output only, so they do not show these.
 - **Impact** — For the developer, `sudo`, `git push`, and reads under
   `~/.ssh` are blocked even with `--auto`. `~/.hermes/*` uses the same rule
   type as `~/.ssh/*` and appears in the merged rule list as a deny, but was
@@ -38,4 +44,5 @@
   started on a branch named `dev` or `main` may report a deviation; real
   task runs start on `task/...` branches, so this should not occur there.
 - **Next steps** — None required. Task 8 will show whether a run on a real
-  `task/...` worktree ends in `OUTCOME: DONE`.
+  `task/...` worktree ends in `OUTCOME: DONE`, and whether opencode runs the
+  tests there; the reviewer runs them in any case.
