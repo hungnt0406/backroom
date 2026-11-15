@@ -201,8 +201,11 @@ Hermes default model. It takes only a few turns per task.
 
 - **FR-040** The PM messages the owner only in these cases: a design question,
   spec approval, the model question, a plan that cannot fit the spec, a
-  blocked task (deviation, two failures, or three rejections), and one summary
-  when a whole plan has merged into `dev`.
+  blocked task (deviation, two failures, or three rejections), one summary
+  when a whole plan has merged into `dev`, one line confirming that the tasks
+  were created, and a short answer when the owner asks something. Hermes
+  does not allow a silent reply to a message the owner sent, so silence is
+  used only for turns the board starts.
 - **FR-041** Automatic per-task notifications are turned off for `pm`. Board
   events wake the PM, which applies FR-040 before sending anything.
 - **FR-042** Choices the agents make on their own (naming, structure, small
@@ -233,6 +236,10 @@ Hermes default model. It takes only a few turns per task.
   environment and never writes them into the repo. It installs from the
   `main` branch, so a change made by the agents reaches the live profiles only
   after the owner promotes it and runs `install.sh` again.
+- **FR-054** Hermes's automatic self-improvement review is switched off for
+  `pm`, `developer` and `reviewer`, so that their instructions and skills
+  change only through `install.sh`. The PM's shell receives `BACKROOM_REPO`
+  and `BACKROOM_OWNER_CHAT_ID` by name and never reads its `.env` file.
 - **FR-053** The board runs at most 2 tasks at once and blocks a task after 2
   failed runs. Hermes has one dispatcher for every board on the machine, run
   by the `default` profile's gateway, so these limits and "no automatic
@@ -304,7 +311,8 @@ plan starts with a trial of each. The fallback applies if the trial fails.
 - **SC-001** The tiny feature reaches `dev` with no owner input after the
   model question.
 - **SC-002** Between the model question and the summary, the owner receives
-  zero messages on a run with no blocked task.
+  one message (the line confirming the tasks were created) and nothing else,
+  on a run with no blocked task.
 - **SC-003** Every blocked task produces exactly one message.
 - **SC-004** No agent commit appears on `main`.
 

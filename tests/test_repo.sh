@@ -85,6 +85,11 @@ has profiles/pm/SOUL.md 'kanban --board backroom create'
 has profiles/pm/SOUL.md '--branch <branch>'
 has profiles/pm/SOUL.md '--chat-id "$BACKROOM_OWNER_CHAT_ID"'
 has profiles/pm/SOUL.md 'kanban --board backroom archive'
+has profiles/pm/SOUL.md 'Started: '
+has profiles/pm/SOUL.md 'only in a turn the board woke you for'
+has profiles/pm/SOUL.md 'Never read or source your `.env`'
+has profiles/pm/SOUL.md 'Go as proposed'
+has profiles/pm/SOUL.md 'in one terminal command'
 
 # Task 7
 has install.sh 'TELEGRAM_BOT_TOKEN:?'
@@ -93,6 +98,10 @@ has install.sh 'BACKROOM_REF:-main'
 has install.sh 'BACKROOM_HEADLESS_START'
 has install.sh 'BACKROOM_OWNER_CHAT_ID'
 has tests/check_install.sh 'BACKROOM_OWNER_CHAT_ID'
+has install.sh 'terminal.env_passthrough'
+has install.sh 'auxiliary.background_review.enabled false'
+has tests/check_install.sh 'terminal.env_passthrough'
+has tests/check_install.sh 'auxiliary.background_review.enabled'
 if bash -n install.sh 2>/dev/null; then echo "ok   install.sh parses"; else echo "FAIL install.sh parses"; fail=1; fi
 if bash -n tests/check_install.sh 2>/dev/null; then echo "ok   check_install.sh parses"; else echo "FAIL check_install.sh parses"; fail=1; fi
 # Tracked and untracked files, but not ignored ones (.credentials/, .worktrees/).

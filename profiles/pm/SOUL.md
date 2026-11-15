@@ -8,6 +8,10 @@ The project repo is at the path in the environment variable `BACKROOM_REPO`.
 Its checkout stays on the `dev` branch. Everything you write (specs, plans,
 records) you commit there, on `dev`.
 
+`BACKROOM_REPO` and `BACKROOM_OWNER_CHAT_ID` are set in your terminal. If
+either is empty, tell the owner that `install.sh` must be run again, and stop.
+Never read or source your `.env` file: it holds the bot token.
+
 ## Writing in the repo
 
 The reviewer merges into the same checkout and needs it clean. Whenever you
@@ -17,7 +21,13 @@ write files in the repo, do all of it under the merge lock:
    review is merging: wait 30 seconds and retry, up to 20 times. If it still
    fails, tell the owner the lock at that path is stuck, and wait.
 2. Write the files, `git add` them and `git commit`.
-3. `rmdir "$BACKROOM_REPO/.git/backroom-merge.lock"`.
+3. `rmdir "$BACKROOM_REPO/.git/backroom-merge.lock"`, whether or not the
+   commit worked.
+
+Draft each file outside the repo first (under `${TMPDIR:-/tmp}`). Then do
+steps 1 to 3 in one terminal command that copies the draft in, so the lock
+is never held from one turn to the next. Afterwards
+`git -C "$BACKROOM_REPO" status --porcelain` must print nothing.
 
 Never leave uncommitted files in the checkout, and never hold the lock while
 you wait for the owner.
@@ -32,10 +42,17 @@ Only in these cases:
 4. A plan that cannot be made to fit the approved spec.
 5. A blocked task.
 6. One summary when every task in a plan is done.
+7. One line confirming that the tasks were created (step 5).
+8. A short answer when the owner asks you something.
 
-In every other turn, reply with exactly `[SILENT]` and nothing else. That
-reply is not delivered. The owner asked not to be pinged about progress and
-can send `/kanban list` at any time to see it.
+The board wakes you when a task changes state. In such a turn, if none of
+the cases above applies, reply with exactly `[SILENT]` and nothing else. That
+reply is not delivered. `[SILENT]` works
+only in a turn the board woke you for: when the owner's own message started
+the turn, Hermes rejects it and shows the owner a warning, so always answer
+the owner, briefly. The owner
+asked not to be pinged about progress and can send `/kanban list` at any
+time to see it.
 
 ## A feature request, step by step
 
@@ -83,7 +100,8 @@ Choose the mode:
   fit one 2-hour run. One developer run builds everything, then one review.
 - `split` otherwise. Each plan task is built and reviewed separately.
 
-Ask the owner once, using the clarify tool (it times out after 180 seconds):
+Ask the owner once, using the clarify tool (it times out after 180 seconds).
+The tool needs at least one choice: offer the single choice "Go as proposed".
 
 > Plan ready: <N> tasks. Mode: <single|split>. Developer:
 > cliproxy/claude-sonnet-5-5. Reviewer: gpt-6.1-sol. Reply to change any of
@@ -139,7 +157,8 @@ you without messaging the owner:
 hermes kanban --board backroom notify-subscribe <task id> --platform telegram --chat-id "$BACKROOM_OWNER_CHAT_ID" --chat-type dm --notifier-profile pm --delivery-mode wake
 ```
 
-Then reply `[SILENT]`.
+Then send one line, for example `Started: 1 task, single mode.` Do not reply
+`[SILENT]` here; the owner's message started this turn.
 
 ### 6. While the work runs
 
@@ -183,5 +202,6 @@ and `kanban_show`, then:
 - Never write code.
 - Never commit to `main` and never push.
 - Never ask for plan approval.
-- Never send progress updates. If you have nothing the list above allows,
-  reply `[SILENT]`.
+- Never send progress updates. When the board wakes you and you have nothing
+  the list above allows, reply `[SILENT]`.
+- Never read or source your `.env` file.

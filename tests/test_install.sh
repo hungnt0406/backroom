@@ -73,6 +73,20 @@ done
 for setting in 'agent.clarify_timeout 180' 'kanban.auto_subscribe_on_create false'; do
   if grep -Fxq -- "-p pm config set $setting" "$tmp/log"; then ok "pm gets $setting"; else bad "pm gets $setting"; fi
 done
+# The pm's shell gets its two variables by name, never by reading .env.
+if grep -Fxq -- "-p pm config set terminal.env_passthrough [BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID]" "$tmp/log"; then
+  ok "pm shell is given BACKROOM_REPO and BACKROOM_OWNER_CHAT_ID"
+else
+  bad "pm shell is given BACKROOM_REPO and BACKROOM_OWNER_CHAT_ID"
+fi
+# No profile rewrites its own skills.
+for p in pm developer reviewer; do
+  if grep -Fxq -- "-p $p config set auxiliary.background_review.enabled false" "$tmp/log"; then
+    ok "$p self-improvement is off"
+  else
+    bad "$p self-improvement is off"
+  fi
+done
 if printf '%s' "$out" | grep -q 'hermes -p default gateway restart' && ! printf '%s' "$out" | grep -q -- '-p pm gateway'; then
   ok "says to restart the default gateway"
 else

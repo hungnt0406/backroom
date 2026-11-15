@@ -104,6 +104,16 @@ quiet hermes -p pm config set agent.clarify_timeout 180
 quiet hermes -p pm config set kanban.auto_subscribe_on_create false
 quiet hermes -p pm tools enable kanban --platform telegram
 did "pm question timeout and kanban tools"
+# The gateway serves several profiles, so a profile's .env never reaches its
+# shell. This forwards these two names, and nothing else, from the pm's .env.
+quiet hermes -p pm config set terminal.env_passthrough '[BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID]'
+did "pm shell gets BACKROOM_REPO and BACKROOM_OWNER_CHAT_ID"
+# Hermes would otherwise let each agent rewrite its own skills after a turn,
+# so the live profiles would drift from what main installs.
+for p in pm developer reviewer; do
+  quiet hermes -p "$p" config set auxiliary.background_review.enabled false
+done
+did "self-improvement off for pm, developer and reviewer"
 # One dispatcher works every board on this machine. It runs in the default
 # profile's gateway and reads these three from the default profile, so they
 # go there and apply to every board, not only backroom.
