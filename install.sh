@@ -80,8 +80,11 @@ for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.m
   git -C "$REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
 # A fork folder that exists is used as it is. A missing one is cloned at the
-# pinned commit; a failed clone is removed so the next run clones again.
-if [ ! -d "$SUPERPOWERS" ]; then
+# pinned commit; a failed clone is removed so the next run clones again. Any
+# other existing path (a file, a dangling link) is never cloned over or removed.
+if [ -e "$SUPERPOWERS" ] || [ -L "$SUPERPOWERS" ]; then
+  [ -d "$SUPERPOWERS" ] || stop "$SUPERPOWERS exists and is not a folder" "Move it aside or point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
+else
   sp_url=$(from_ref superpowers.pin | sed -n 1p); sp_rev=$(from_ref superpowers.pin | sed -n 2p)
   echo "  cloning superpowers at ${sp_rev:0:7}"
   { git clone -q "$sp_url" "$SUPERPOWERS" && git -C "$SUPERPOWERS" -c advice.detachedHead=false checkout -q "$sp_rev"; } \

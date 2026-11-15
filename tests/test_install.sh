@@ -407,6 +407,24 @@ if [ "$rc" -ne 0 ] && last "$out" | grep -q '^install\.sh: could not clone super
 else
   bad "a failed clone stops, removes the folder and changes nothing (got $rc)"
 fi
+# A path that exists but is not a folder is never cloned over and never removed.
+echo "user data" > "$tmp/file-sp"
+out=$(install_out HERMES_HOME="$tmp/h10" SUPERPOWERS_DIR="$tmp/file-sp"); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -Fq "$tmp/file-sp" && last "$out" | grep -q '^install\.sh: ' \
+  && [ "$(cat "$tmp/file-sp")" = "user data" ] && empty "$tmp/h10"; then
+  ok "a file at the fork path stops and is left alone"
+else
+  bad "a file at the fork path stops and is left alone (got $rc)"
+fi
+ln -s "$tmp/no-such-target" "$tmp/dangling-sp"
+out=$(install_out HERMES_HOME="$tmp/h11" SUPERPOWERS_DIR="$tmp/dangling-sp"); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -Fq "$tmp/dangling-sp" && last "$out" | grep -q '^install\.sh: ' \
+  && [ -L "$tmp/dangling-sp" ] && [ "$(readlink "$tmp/dangling-sp")" = "$tmp/no-such-target" ] \
+  && [ ! -e "$tmp/no-such-target" ] && empty "$tmp/h11"; then
+  ok "a dangling link at the fork path stops and is left alone"
+else
+  bad "a dangling link at the fork path stops and is left alone (got $rc)"
+fi
 out=$(install_out HERMES_HOME="$tmp/h9" BACKROOM_REF=noplugin SUPERPOWERS_DIR="$tmp/np-sp"); rc=$?
 if [ "$rc" -ne 0 ] && last "$out" | grep -Fq '.opencode/plugins/superpowers.js' && last "$out" | grep -q '^install\.sh: ' \
   && empty "$tmp/h9"; then
