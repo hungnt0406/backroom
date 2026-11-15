@@ -47,6 +47,30 @@ printf '%sBackroom installer%s\n' "$bold" "$off"
 printf '  %srepo%s    %s (%s)\n' "$dim" "$off" "$REPO" "$REF"
 printf '  %shermes%s  %s\n' "$dim" "$off" "$H"
 
+# Every stop ends with this one line, so a person or an agent reads one cause
+# and one action. Phases 1 and 2 stop before any Backroom setting changes.
+stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit 1; }
+
+# Phase 1: programs. The official installers put their commands here.
+PATH="$PATH:$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.hermes/bin"; export PATH
+for c in git curl; do
+  command -v "$c" >/dev/null 2>&1 || stop "$c is not installed" "Install $c with your system's package manager, then run install.sh again"
+done
+get_program() { # get_program <name> <url> [installer args...]: install <name> if missing
+  local name=$1 url=$2 script rc=0; shift 2
+  command -v "$name" >/dev/null 2>&1 && return 0
+  echo "  installing $name"
+  script=$(mktemp)
+  curl -fsSL "$url" -o "$script" || { rm -f "$script"; stop "could not download the $name installer from $url" "Check the network, then run install.sh again"; }
+  bash "$script" "$@" </dev/null || rc=$?
+  rm -f "$script"
+  [ "$rc" -eq 0 ] || stop "the $name installer failed with status $rc" "Fix the error above, then run install.sh again"
+  hash -r
+  command -v "$name" >/dev/null 2>&1 || stop "$name was installed but is not on the PATH" "Open a new shell, then run install.sh again"
+}
+get_program hermes https://hermes-agent.nousresearch.com/install.sh --skip-setup
+get_program opencode https://opencode.ai/install
+
 from_ref() { git -C "$REPO" show "$REF:$1"; }
 
 # Check every source before changing anything, so that a wrong ref or a
@@ -58,6 +82,16 @@ done
 for s in brainstorming writing-plans; do
   [ -f "$SUPERPOWERS/skills/$s/SKILL.md" ] || { echo "install.sh: no $s skill in $SUPERPOWERS/skills" >&2; exit 1; }
 done
+
+# Phase 2: models. A value given now wins, then the one the pm already has.
+kept() { [ -f "$H/profiles/pm/.env" ] && grep "^$1=" "$H/profiles/pm/.env" | tail -n 1 | cut -d= -f2- || true; }
+DEV_MODEL=${BACKROOM_DEVELOPER_MODEL:-$(kept BACKROOM_DEVELOPER_MODEL)}; DEV_MODEL=${DEV_MODEL:-cliproxy/claude-sonnet-5-5}
+REV_MODEL=${BACKROOM_REVIEWER_MODEL:-$(kept BACKROOM_REVIEWER_MODEL)}; REV_MODEL=${REV_MODEL:-gpt-6.1-sol}
+# Hermes prints "not set" on stderr, so only stdout is read.
+m=$(hermes -p default config get model.default 2>/dev/null | tr -d '[:space:]') || m=''
+[ -n "$m" ] || stop "Hermes has no model" "Run hermes setup, then run install.sh again"
+opencode models 2>/dev/null | grep -Fxq -- "$DEV_MODEL" \
+  || stop "opencode does not list the developer model $DEV_MODEL" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again"
 
 set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   local file=$1 key=$2 value=$3 tmp
@@ -103,16 +137,16 @@ for p in developer reviewer; do
 done
 
 step "4/7 settings"
-quiet hermes -p reviewer config set model.default gpt-6.1-sol
-did "reviewer model gpt-6.1-sol"
+quiet hermes -p reviewer config set model.default "$REV_MODEL"
+did "reviewer model $REV_MODEL"
 quiet hermes -p pm config set agent.clarify_timeout 180
 quiet hermes -p pm config set kanban.auto_subscribe_on_create false
 quiet hermes -p pm tools enable kanban --platform telegram
 did "pm question timeout and kanban tools"
 # The gateway serves several profiles, so a profile's .env never reaches its
-# shell. This forwards these two names, and nothing else, from the pm's .env.
-quiet hermes -p pm config set terminal.env_passthrough '[BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID]'
-did "pm shell gets BACKROOM_REPO and BACKROOM_OWNER_CHAT_ID"
+# shell. This forwards these names, and nothing else, from the pm's .env.
+quiet hermes -p pm config set terminal.env_passthrough '[BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID, BACKROOM_DEVELOPER_MODEL, BACKROOM_REVIEWER_MODEL]'
+did "pm shell gets the repo, the owner chat id and both models"
 # Hermes would otherwise let each agent rewrite its own skills after a turn,
 # so the live profiles would drift from what main installs.
 for p in pm developer reviewer; do
@@ -136,6 +170,8 @@ set_env "$pm_env" BACKROOM_REPO "$REPO"
 # Hermes hides TELEGRAM_* from commands the agent runs, so the PM gets the
 # owner's chat id under a name of our own.
 set_env "$pm_env" BACKROOM_OWNER_CHAT_ID "$TELEGRAM_OWNER_ID"
+set_env "$pm_env" BACKROOM_DEVELOPER_MODEL "$DEV_MODEL"
+set_env "$pm_env" BACKROOM_REVIEWER_MODEL "$REV_MODEL"
 did "pm Telegram bot, locked to user $TELEGRAM_OWNER_ID"
 
 step "5/7 pm skills"

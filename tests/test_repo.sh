@@ -118,6 +118,8 @@ has install.sh 'BACKROOM_OWNER_CHAT_ID'
 has tests/check_install.sh 'BACKROOM_OWNER_CHAT_ID'
 has install.sh 'terminal.env_passthrough'
 has install.sh 'auxiliary.background_review.enabled false'
+has install.sh 'BACKROOM_DEVELOPER_MODEL'
+has install.sh 'hermes setup'
 has tests/check_install.sh 'terminal.env_passthrough'
 has tests/check_install.sh 'auxiliary.background_review.enabled'
 if bash -n install.sh 2>/dev/null; then echo "ok   install.sh parses"; else echo "FAIL install.sh parses"; fail=1; fi
