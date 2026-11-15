@@ -24,7 +24,7 @@ The block reason starts with `failed twice:`.
 
 **Cause:** The developer's opencode run failed two times: it exited with an error, ended with `OUTCOME: FAILED`, printed no outcome line, or finished without committing its work. A common cause is a developer model that does not exist.
 
-**Fix:** The reason says what failed and names the log path, which starts with `LOG:` in the runner's output. By default the runner writes logs under `${TMPDIR:-/tmp}/backroom-logs`, or `$BACKROOM_LOG_DIR` if set. Read the log, fix the cause, then tell the PM what to do; it creates a replacement task rather than retrying the blocked one.
+**Fix:** The reason says what failed and names the log path, which starts with `LOG:` in the runner's output. Read the log at that path, fix the cause, then tell the PM what to do; it creates a replacement task rather than retrying the blocked one.
 
 ### A task was "rejected three times"
 

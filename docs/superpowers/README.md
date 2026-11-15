@@ -34,7 +34,7 @@ Choices the agents made without asking.
 - [2026-11-14 — opencode headless trial results](decisions/2026-11-14-opencode-headless-trial.md) — the headless exception and deny rules work as designed.
 - [2026-11-14 — PM skills copied, not the plugin](decisions/2026-11-14-pm-skills-copied-not-plugin.md) — the PM gets two superpowers skills by copy.
 - [2026-11-15 — Hermes trial results](decisions/2026-11-15-hermes-trial-results.md) — the Hermes side works end to end, with four corrections.
-- [2026-11-15 — Wording choices in the repo docs](decisions/2026-11-15-docs-wording-choices.md) — log folder, quick-start exports and the 1.0 changelog date.
+- [2026-11-15 — Wording choices in the repo docs](decisions/2026-11-15-docs-wording-choices.md) — quick-start exports, the 1.0 changelog date and why no log folder is named.
 
 ## Need review
 
