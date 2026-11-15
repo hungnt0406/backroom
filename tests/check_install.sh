@@ -66,7 +66,8 @@ fi
 dev=$(grep '^BACKROOM_DEVELOPER_MODEL=' "$H/profiles/pm/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)
 rev=$(grep '^BACKROOM_REVIEWER_MODEL=' "$H/profiles/pm/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)
 check "pm has the developer and reviewer models" test -n "$dev" -a -n "$rev"
-rev_matches() { [ -n "$rev" ] && cfg_is reviewer model.default "$rev"; }
+# Model names are compared whole, literally and case-sensitively (cfg_is is a regex word match).
+rev_matches() { [ -n "$rev" ] && [ "$(hermes -p reviewer config get model.default 2>/dev/null | tr -d '[:space:]')" = "$rev" ]; }
 check "reviewer model is the pm's reviewer model ($rev)" rev_matches
 # No grep -q: it would end the listing early and pipefail would call that a failure.
 check "opencode lists the developer model ($dev)" sh -c 'opencode models 2>/dev/null | grep -Fx -- "$1" >/dev/null' _ "$dev"
