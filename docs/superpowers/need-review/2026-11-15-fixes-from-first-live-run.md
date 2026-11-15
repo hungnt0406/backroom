@@ -11,8 +11,11 @@
   3. `install.sh` sets `auxiliary.background_review.enabled false` on
      `pm`, `developer` and `reviewer` (new FR-054).
   4. The PM text gains two things it worked out for itself on the run: the
-     clarify tool needs one choice ("Go as proposed"), and a file is
+     mode question offers one choice ("Go as proposed"), and a file is
      drafted outside the repo and committed under the lock in one command.
+     The PM's wait for the lock is cut to 4 tries per command, because its
+     terminal stops a command after 180 seconds
+     (`tools/terminal_tool.py:854`).
 - **Context** — The first run through the live team (task `t_d59e0c22`)
   showed:
   - Hermes rejects `[SILENT]` when the owner's message started the turn and
@@ -46,6 +49,10 @@
     does not remove it. The patch to `writing-plans` is overwritten by the
     next install.
   - Finished task worktrees are not removed.
+  - A PM or reviewer command that is killed after taking the lock leaves
+    the lock behind; the next writer then reports the stuck lock's path.
+  - Hermes's curator may archive the created skill after 30 unused days.
+    It does not touch the two copied skills.
   - Developer and reviewer may have the same empty-variable problem for
     names of their own; they use only `HERMES_KANBAN_*`, which Hermes sets.
 - **Next steps** — Owner: delete the created skill

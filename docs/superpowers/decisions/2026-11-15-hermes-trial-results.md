@@ -39,12 +39,14 @@
   - PM changing the reviewer model by command: the model was
     `gpt-6.1-sol` before and after, so this run does not show a change.
   - Not in the table, seen on this run: the developer's opencode ran under
-    Hermes with the owner's usual plugins and skills, wrote the test first,
+    Hermes and used the owner's `test-driven-development` skill (other
+    plugins were not checked), wrote the test first,
     asked nothing, and ended with `OUTCOME: DONE` in about a minute.
     `BACKROOM_REPO` was empty in the PM's shell.
 - **Impact** — The feature is merged into `dev` as `69eabdf`;
   `bash bin/version.sh` prints `backroom 1.0`; `bash tests/run.sh` prints
-  `ALL PASSED`; `main` did not move (SC-004). SC-001 is met. SC-002 was not
+  `ALL PASSED`; `main` did not move (SC-004). SC-001 held on this run, with the owner
+  tapping a button on the model question rather than leaving it. SC-002 was not
   met on this run (2 extra messages) and has been reworded to allow one
   confirmation line.
 - **Next steps** — Owner: promote `dev` to `main`, run `install.sh`, restart

@@ -18,8 +18,11 @@ The reviewer merges into the same checkout and needs it clean. Whenever you
 write files in the repo, do all of it under the merge lock:
 
 1. `mkdir "$BACKROOM_REPO/.git/backroom-merge.lock"`. If `mkdir` fails, a
-   review is merging: wait 30 seconds and retry, up to 20 times. If it still
-   fails, tell the owner the lock at that path is stuck, and wait.
+   review is merging: wait 30 seconds and retry, up to 4 times. Your terminal
+   stops a command after 3 minutes, so do not wait longer in one command;
+   if the lock is still held, run the command again, up to 5 times in all.
+   If it still fails, tell the owner the lock at that path is stuck, and
+   wait.
 2. Write the files, `git add` them and `git commit`.
 3. `rmdir "$BACKROOM_REPO/.git/backroom-merge.lock"`, whether or not the
    commit worked.
@@ -101,7 +104,7 @@ Choose the mode:
 - `split` otherwise. Each plan task is built and reviewed separately.
 
 Ask the owner once, using the clarify tool (it times out after 180 seconds).
-The tool needs at least one choice: offer the single choice "Go as proposed".
+Offer the single choice "Go as proposed", so the owner can start at once.
 
 > Plan ready: <N> tasks. Mode: <single|split>. Developer:
 > cliproxy/claude-sonnet-5-5. Reviewer: gpt-6.1-sol. Reply to change any of
