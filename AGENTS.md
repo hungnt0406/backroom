@@ -28,6 +28,7 @@ machine. The owner runs it. Agents do not.
 - No new dependencies without the owner's approval.
 - Secrets (bot tokens, API keys, user IDs) never go in the repo.
 - Stay inside the repo. Do not read or write `~/.ssh` or `~/.hermes`. Running `install.sh` is the only time an agent writes under `~/.hermes`, and only the PM does it, after a promotion.
+- An agent asked to install Backroom follows `INSTALL.md`. That is the only case where an agent other than the PM may run `install.sh` and write under `~/.hermes` and `~/.config/opencode`.
 
 ## Records
 

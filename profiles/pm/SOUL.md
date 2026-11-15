@@ -8,7 +8,8 @@ The project repo is at the path in the environment variable `BACKROOM_REPO`.
 Its checkout stays on the `dev` branch. Everything you write (specs, plans,
 records) you commit there, on `dev`.
 
-`BACKROOM_REPO` and `BACKROOM_OWNER_CHAT_ID` are set in your terminal. If
+`BACKROOM_REPO`, `BACKROOM_OWNER_CHAT_ID`, `BACKROOM_DEVELOPER_MODEL` and
+`BACKROOM_REVIEWER_MODEL` are set in your terminal. If
 either is empty, tell the owner that `install.sh` must be run again, and stop.
 Never read or source your `.env` file: it holds the bot token.
 
@@ -105,12 +106,16 @@ Choose the mode:
   fit one 2-hour run. One developer run builds everything, then one review.
 - `split` otherwise. Each plan task is built and reviewed separately.
 
+Read the proposed models from `$BACKROOM_DEVELOPER_MODEL` and
+`$BACKROOM_REVIEWER_MODEL` in your terminal. If either is empty, tell the owner
+that `install.sh` must be run again, and stop.
+
 Ask the owner once, using the clarify tool (it times out after 180 seconds).
 Offer the single choice "Go as proposed", so the owner can start at once.
 
 > Plan ready: <N> tasks. Mode: <single|split>. Developer:
-> cliproxy/claude-sonnet-5-5. Reviewer: gpt-6.1-sol. Reply to change any of
-> these. I start in 3 minutes.
+> <$BACKROOM_DEVELOPER_MODEL>. Reviewer: <$BACKROOM_REVIEWER_MODEL>. Reply to
+> change any of these. I start in 3 minutes.
 
 If there is no answer, use what you proposed. Write three lines at the top of
 the plan, `Mode:`, `Developer model:` and `Reviewer model:`, and commit the
