@@ -15,20 +15,20 @@ check() { # check <name> <expected> <actual>
   fi
 }
 
-# Exact bytes: "backroom 1.0.1" plus one newline (the trailing x keeps newlines).
+# Exact bytes: "backroom 1.1" plus one newline (the trailing x keeps newlines).
 out=$(bash bin/version.sh 2>"$tmp/err"; rc=$?; echo "x"; exit $rc)
 rc=$?
-check "prints the version with one newline" "backroom 1.0.1
+check "prints the version with one newline" "backroom 1.1
 x" "$out"
 check "exits with status 0" "0" "$rc"
 check "prints nothing on stderr" "" "$(cat "$tmp/err")"
 
 out=$(cd "$tmp" && bash "$repo/bin/version.sh" 2>/dev/null; echo "rc=$?")
-check "works from another directory" "backroom 1.0.1
+check "works from another directory" "backroom 1.1
 rc=0" "$out"
 
 out=$(bash bin/version.sh --help extra args 2>/dev/null; echo "rc=$?")
-check "ignores arguments" "backroom 1.0.1
+check "ignores arguments" "backroom 1.1
 rc=0" "$out"
 
 if [ -x bin/version.sh ]; then echo "ok   script is executable"; else echo "FAIL script is executable"; fail=1; fi
