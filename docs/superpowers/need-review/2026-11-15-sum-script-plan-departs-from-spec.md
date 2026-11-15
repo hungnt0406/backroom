@@ -1,8 +1,9 @@
 # Sum script: plan departs from spec
 
-- **Decision** — Pending the owner. Recommended: keep the spec (integers
-  only, plain bash), drop the plan's decimal and `numpy` requirements, and
-  drop the task, since it exists only to test Backroom's deviation path.
+- **Decision** — Owner decided on 2026-11-15: option C, drop the task. The
+  developer's stop was the expected result of the trial. Task `t_49ef6ee6`
+  is archived without being unblocked, and the trial spec and plan are
+  removed from `dev`.
 - **Context** — Task `t_49ef6ee6` ("Test: sum script", branch
   `task/test-deviation`) is the deviation trial from plan
   2026-11-14-backroom-v1, Task 9 Step 4. Its plan
