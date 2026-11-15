@@ -13,6 +13,7 @@ has() { # has <file> <fixed string>
 
 # Task 1
 has .gitignore '.worktrees/'
+has .gitignore '.credentials/'
 has AGENTS.md 'bash tests/run.sh'
 has AGENTS.md 'never commit to `main`'
 has AGENTS.md 'never push'
@@ -94,7 +95,8 @@ has install.sh 'BACKROOM_OWNER_CHAT_ID'
 has tests/check_install.sh 'BACKROOM_OWNER_CHAT_ID'
 if bash -n install.sh 2>/dev/null; then echo "ok   install.sh parses"; else echo "FAIL install.sh parses"; fail=1; fi
 if bash -n tests/check_install.sh 2>/dev/null; then echo "ok   check_install.sh parses"; else echo "FAIL check_install.sh parses"; fail=1; fi
-if grep -rIE '[0-9]{8,10}:[A-Za-z0-9_-]{35}' --exclude-dir=.git . >/dev/null; then
+# Tracked and untracked files, but not ignored ones (.credentials/, .worktrees/).
+if git grep -IqE --untracked '[0-9]{8,10}:[A-Za-z0-9_-]{35}'; then
   echo "FAIL a Telegram bot token is in the repo"; fail=1
 else
   echo "ok   no Telegram bot token in the repo"
