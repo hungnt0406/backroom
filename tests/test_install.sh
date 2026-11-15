@@ -124,6 +124,9 @@ install_out() { # install_out [VAR=value ...]: run the sandboxed installer
     bash "$tmp/repo/install.sh" 2>&1
 }
 install() { install_out "$@" >/dev/null; }
+# No OPENCODE_INSTRUCTIONS: the installer picks the file itself. An empty value
+# counts as unset for it.
+install_bare_out() { install_out OPENCODE_INSTRUCTIONS= "$@"; }
 pm="$tmp/h/profiles/pm"
 
 # A profile that already lets everyone in, and a board with a similar name.
@@ -134,10 +137,10 @@ echo "    other    backroom    (empty)" >> "$tmp/boards"
 
 out=$(install_out); rc=$?
 if [ "$rc" -eq 0 ]; then ok "first install exits 0"; else bad "first install exits 0"; fi
-if printf '%s\n' "$out" | grep -q '7/7' && printf '%s\n' "$out" | grep -q 'Installed'; then
-  ok "output shows all seven steps and the result"
+if printf '%s\n' "$out" | grep -q '9/9' && printf '%s\n' "$out" | grep -q 'Installed'; then
+  ok "output shows all nine steps and the result"
 else
-  bad "output shows all seven steps and the result"
+  bad "output shows all nine steps and the result"
 fi
 if printf '%s' "$out" | grep -q "$(printf '\033')"; then
   bad "no colour codes when output is not a terminal"
@@ -236,7 +239,7 @@ fi
 
 # A failing hermes command stops the install, names the step and shows the error.
 out=$(install_out STUB_FAIL=1); rc=$?
-if [ "$rc" -eq 37 ] && printf '%s' "$out" | grep -q 'Stopped at: 6/7' && printf '%s' "$out" | grep -q 'boom from hermes'; then
+if [ "$rc" -eq 37 ] && printf '%s' "$out" | grep -q 'Stopped at: 6/9' && printf '%s' "$out" | grep -q 'boom from hermes'; then
   ok "a failed step is named, its error shown and its exit status kept"
 else
   bad "a failed step is named, its error shown and its exit status kept (got $rc)"
@@ -432,5 +435,77 @@ if [ "$rc" -ne 0 ] && last "$out" | grep -Fq '.opencode/plugins/superpowers.js' 
 else
   bad "a fork without the plugin stops and names the file (got $rc)"
 fi
+
+# opencode wiring. Each case gets its own opencode home (OPENCODE_HOME) and
+# Hermes home.
+count_blocks() { cat "$@" 2>/dev/null | grep -c BACKROOM_HEADLESS_START; }
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc1"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(count_blocks "$tmp/oc1/AGENTS.md")" = 1 ] && [ ! -e "$tmp/oc1/instructions.md" ]; then
+  ok "with no instructions file the headless section goes to AGENTS.md"
+else
+  bad "with no instructions file the headless section goes to AGENTS.md (got $rc)"
+fi
+if [ "$(readlink "$tmp/oc1/plugins/superpowers.js")" = "$tmp/sp/.opencode/plugins/superpowers.js" ]; then
+  ok "the superpowers plugin is linked into the plugins folder"
+else
+  bad "the superpowers plugin is linked into the plugins folder"
+fi
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc1"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(count_blocks "$tmp/oc1/AGENTS.md" "$tmp/oc1/instructions.md")" = 1 ]; then
+  ok "a second run adds no second headless section"
+else
+  bad "a second run adds no second headless section (got $rc)"
+fi
+mkdir -p "$tmp/oc2"; printf 'mine\n<!-- BACKROOM_HEADLESS_START -->\nx\n<!-- BACKROOM_HEADLESS_END -->\n' > "$tmp/oc2/instructions.md"
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc2"); rc=$?
+if [ "$rc" -eq 0 ] && [ ! -e "$tmp/oc2/AGENTS.md" ] && [ "$(count_blocks "$tmp/oc2/instructions.md")" = 1 ]; then
+  ok "a section already in instructions.md stays there, with no second copy"
+else
+  bad "a section already in instructions.md stays there, with no second copy (got $rc)"
+fi
+mkdir -p "$tmp/oc3/plugins"; echo "// mine" > "$tmp/oc3/plugins/superpowers.js"
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc3"); rc=$?
+if [ "$rc" -eq 0 ] && [ -f "$tmp/oc3/plugins/superpowers.js" ] && [ ! -L "$tmp/oc3/plugins/superpowers.js" ] \
+  && [ "$(cat "$tmp/oc3/plugins/superpowers.js")" = "// mine" ]; then
+  ok "a plugin file already there is left alone"
+else
+  bad "a plugin file already there is left alone (got $rc)"
+fi
+mkdir -p "$tmp/oc4"; echo '{"plugin": ["/x/superpowers-fork/.opencode/plugins/superpowers.js"]}' > "$tmp/oc4/opencode.json"
+before=$(shasum < "$tmp/oc4/opencode.json")
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc4"); rc=$?
+if [ "$rc" -eq 0 ] && [ ! -e "$tmp/oc4/plugins" ] && [ "$before" = "$(shasum < "$tmp/oc4/opencode.json")" ]; then
+  ok "a plugin named in opencode.json gets no link, and opencode.json is not edited"
+else
+  bad "a plugin named in opencode.json gets no link, and opencode.json is not edited (got $rc)"
+fi
+
+# The gateway: set up only when none is installed or running.
+: > "$tmp/log"
+out=$(install_out HERMES_HOME="$tmp/h13" STUB_GATEWAY='✗ Gateway is not running'); rc=$?
+i=$(grep -nFx -- '-p default gateway install' "$tmp/log" | cut -d: -f1); s=$(grep -nFx -- '-p default gateway start' "$tmp/log" | cut -d: -f1)
+if [ "$rc" -eq 0 ] && [ -n "$i" ] && [ -n "$s" ] && [ "$i" -lt "$s" ] && ! grep -q 'gateway restart' "$tmp/log" \
+  && ! printf '%s' "$out" | grep -q 'hermes -p default gateway restart'; then
+  ok "no gateway: it is installed then started, and no restart is asked for"
+else
+  bad "no gateway: it is installed then started, and no restart is asked for (got $rc)"
+fi
+: > "$tmp/log"
+out=$(install_out HERMES_HOME="$tmp/h13"); rc=$?
+if [ "$rc" -eq 0 ] && ! grep -Eq 'gateway (install|start|restart)' "$tmp/log" \
+  && printf '%s' "$out" | grep -q 'hermes -p default gateway restart'; then
+  ok "a running gateway is left alone and the restart command is printed"
+else
+  bad "a running gateway is left alone and the restart command is printed (got $rc)"
+fi
+for g in 'Launchd plist: /x/ai.hermes.gateway.plist' '✗ Gateway service is not loaded' '✗ User gateway service is stopped'; do
+  : > "$tmp/log"
+  out=$(install_out HERMES_HOME="$tmp/h13" STUB_GATEWAY="$g"); rc=$?
+  if [ "$rc" -eq 0 ] && ! grep -Eq 'gateway (install|start|restart)' "$tmp/log"; then
+    ok "an installed gateway ($g) is not installed again"
+  else
+    bad "an installed gateway ($g) is not installed again (got $rc)"
+  fi
+done
 
 exit "$fail"

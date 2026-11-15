@@ -8,7 +8,13 @@ REPO="$(cd "$(dirname "$0")" && pwd)"
 REF="${BACKROOM_REF:-main}"
 H="${HERMES_HOME:-$HOME/.hermes}"
 SUPERPOWERS="${SUPERPOWERS_DIR:-$HOME/superpowers-fork}"
-INSTR="${OPENCODE_INSTRUCTIONS:-$HOME/.config/opencode/instructions.md}"
+# The headless section goes in one file: OPENCODE_INSTRUCTIONS, else the
+# instructions.md that already has it, else opencode's global AGENTS.md.
+OC="${OPENCODE_HOME:-$HOME/.config/opencode}"
+if [ -n "${OPENCODE_INSTRUCTIONS:-}" ]; then INSTR=$OPENCODE_INSTRUCTIONS
+elif grep -qs 'BACKROOM_HEADLESS_START' "$OC/instructions.md"; then INSTR="$OC/instructions.md"
+else INSTR="$OC/AGENTS.md"
+fi
 # With no token given, keep the bot token the pm already has, so the PM can
 # reinstall after a promotion without reading its .env. Never printed.
 if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] && [ -f "$H/profiles/pm/.env" ]; then
@@ -26,7 +32,7 @@ else
 fi
 current=''
 finished=0
-step() { current="$1"; printf '\n%s%s%s\n' "$bold$cyan" "$1" "$off"; } # step "<n>/7 <title>"
+step() { current="$1"; printf '\n%s%s%s\n' "$bold$cyan" "$1" "$off"; } # step "<n>/9 <title>"
 did() { printf '  %s✓%s %s\n' "$green" "$off" "$1"; }
 quiet() { # quiet <command...>: show the command's output only if it fails
   local out rc
@@ -120,7 +126,7 @@ set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   rm -f "$tmp"
 }
 
-step "1/7 profiles"
+step "1/9 profiles"
 for p in pm developer reviewer; do
   if [ -d "$H/profiles/$p" ]; then
     note=updated
@@ -132,13 +138,13 @@ for p in pm developer reviewer; do
   did "$p ($note)"
 done
 
-step "2/7 developer runner"
+step "2/9 developer runner"
 mkdir -p "$H/profiles/developer/bin"
 from_ref bin/run-opencode.sh > "$H/profiles/developer/bin/run-opencode.sh"
 chmod +x "$H/profiles/developer/bin/run-opencode.sh"
 did "bin/run-opencode.sh"
 
-step "3/7 only pm may have Telegram"
+step "3/9 only pm may have Telegram"
 for p in developer reviewer; do
   f="$H/profiles/$p/.env"
   if [ -f "$f" ] && grep -q '^TELEGRAM_' "$f"; then
@@ -152,7 +158,7 @@ for p in developer reviewer; do
   fi
 done
 
-step "4/7 settings"
+step "4/9 settings"
 quiet hermes -p reviewer config set model.default "$REV_MODEL"
 did "reviewer model $REV_MODEL"
 quiet hermes -p pm config set agent.clarify_timeout 180
@@ -190,7 +196,7 @@ set_env "$pm_env" BACKROOM_DEVELOPER_MODEL "$DEV_MODEL"
 set_env "$pm_env" BACKROOM_REVIEWER_MODEL "$REV_MODEL"
 did "pm Telegram bot, locked to user $TELEGRAM_OWNER_ID"
 
-step "5/7 pm skills"
+step "5/9 pm skills"
 mkdir -p "$H/profiles/pm/skills"
 for s in brainstorming writing-plans; do
   rm -rf "$H/profiles/pm/skills/$s"
@@ -198,7 +204,7 @@ for s in brainstorming writing-plans; do
   did "$s"
 done
 
-step "6/7 board and dev branch"
+step "6/9 board and dev branch"
 # The slug is the first column; a board whose display name is "backroom" must not match.
 hermes kanban boards list | grep -qE '^[^[:alnum:]]*backroom([[:space:]]|$)' \
   || quiet hermes kanban boards create backroom --name Backroom
@@ -208,8 +214,9 @@ git -C "$REPO" show-ref --verify --quiet refs/heads/dev || git -C "$REPO" branch
 [ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$REPO" checkout dev
 did "repo checkout on dev"
 
-step "7/7 opencode headless exception"
+step "7/9 opencode headless exception"
 # shortcut: an existing block is left as it is; delete it by hand to refresh it.
+mkdir -p "$(dirname "$INSTR")"; touch "$INSTR"
 if grep -q 'BACKROOM_HEADLESS_START' "$INSTR"; then
   did "already in $INSTR"
 else
@@ -218,8 +225,35 @@ else
   did "added to $INSTR"
 fi
 
+step "8/9 opencode superpowers plugin"
+# opencode loads every file in plugins/ with no opencode.json, which is never edited.
+if [ -e "$OC/plugins/superpowers.js" ] || [ -L "$OC/plugins/superpowers.js" ] || grep -qs 'superpowers\.js' "$OC/opencode.json"; then
+  did "already loaded by opencode"
+else
+  mkdir -p "$OC/plugins"
+  ln -s "$SUPERPOWERS/.opencode/plugins/superpowers.js" "$OC/plugins/superpowers.js"
+  did "linked $OC/plugins/superpowers.js"
+fi
+
+step "9/9 gateway"
+# Set up only when none is installed or running; a running one is never restarted.
+# The pattern is from docs/superpowers/decisions/2026-11-15-fresh-install-probes.md.
+gw=$(hermes -p default gateway status 2>&1) || true
+if printf '%s\n' "$gw" | grep -Eq 'Gateway is running|Gateway is supervised|Gateway service is (registered|not loaded)|[Gg]ateway service is (running|stopped)|Launchd plist:'; then
+  did "already set up"
+  need_restart=1
+else
+  quiet hermes -p default gateway install
+  quiet hermes -p default gateway start
+  did "installed and started"
+  need_restart=0
+fi
+
 finished=1
-printf '\n%s✓ Installed.%s The default gateway serves the PM. Restart it to load the settings:\n' "$green$bold" "$off"
-echo "  hermes -p default gateway restart"
-printf '%s  If it is not installed yet: hermes -p default gateway install && hermes -p default gateway start%s\n' "$dim" "$off"
+if [ "$need_restart" -eq 1 ]; then
+  printf '\n%s✓ Installed.%s The default gateway serves the PM. Restart it to load the settings:\n' "$green$bold" "$off"
+  echo "  hermes -p default gateway restart"
+else
+  printf '\n%s✓ Installed.%s The default gateway is running and serves the PM.\n' "$green$bold" "$off"
+fi
 printf '%s  Check the install with: bash tests/check_install.sh%s\n' "$dim" "$off"
