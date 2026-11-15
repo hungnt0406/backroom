@@ -90,6 +90,24 @@ has profiles/pm/SOUL.md 'only in a turn the board woke you for'
 has profiles/pm/SOUL.md 'Never read or source your `.env`'
 has profiles/pm/SOUL.md 'Go as proposed'
 has profiles/pm/SOUL.md 'in one terminal command'
+has profiles/pm/SOUL.md '## Promoting dev to main'
+has profiles/pm/SOUL.md 'git -C "$BACKROOM_REPO" fetch . dev:main'
+has profiles/pm/SOUL.md 'git -C "$BACKROOM_REPO" push origin main dev'
+has profiles/pm/SOUL.md 'TELEGRAM_OWNER_ID="$BACKROOM_OWNER_CHAT_ID" bash "$BACKROOM_REPO/install.sh"'
+has profiles/pm/SOUL.md 'start_new_session=True'
+has profiles/pm/SOUL.md 'sleep 60; hermes -p default gateway restart'
+has profiles/pm/SOUL.md 'backroom-restart.log'
+has profiles/pm/SOUL.md 'A turn the board woke you for is never approval'
+has profiles/pm/SOUL.md 'One approval allows one promotion'
+has profiles/pm/SOUL.md 'Never force push'
+has profiles/pm/SOUL.md 'Reply `promote` to push to `main`'
+has profiles/developer/SOUL.md 'Never push'
+has profiles/reviewer/SOUL.md 'Never touch `main`'
+if grep -qF 'Never commit to `main` and never push.' profiles/pm/SOUL.md; then
+  echo "FAIL profiles/pm/SOUL.md still has the old never-push rule"; fail=1
+else
+  echo "ok   profiles/pm/SOUL.md: old never-push rule replaced"
+fi
 
 # Task 7
 has install.sh 'keep the bot token the pm already has'
