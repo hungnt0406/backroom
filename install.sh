@@ -76,12 +76,26 @@ from_ref() { git -C "$REPO" show "$REF:$1"; }
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
-  bin/run-opencode.sh opencode/headless-exception.md; do
+  bin/run-opencode.sh opencode/headless-exception.md superpowers.pin; do
   git -C "$REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
+# A fork folder that exists is used as it is. A missing one is cloned at the
+# pinned commit; a failed clone is removed so the next run clones again. Any
+# other existing path (a file, a dangling link) is never cloned over or removed.
+if [ -e "$SUPERPOWERS" ] || [ -L "$SUPERPOWERS" ]; then
+  [ -d "$SUPERPOWERS" ] || stop "$SUPERPOWERS exists and is not a folder" "Move it aside or point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
+else
+  sp_url=$(from_ref superpowers.pin | sed -n 1p); sp_rev=$(from_ref superpowers.pin | sed -n 2p)
+  echo "  cloning superpowers at ${sp_rev:0:7}"
+  { git clone -q "$sp_url" "$SUPERPOWERS" && git -C "$SUPERPOWERS" -c advice.detachedHead=false checkout -q "$sp_rev"; } \
+    || { rm -rf "$SUPERPOWERS"; stop "could not clone superpowers from $sp_url at $sp_rev" "Check the network and the URL in superpowers.pin, then run install.sh again"; }
+  did "cloned superpowers"
+fi
 for s in brainstorming writing-plans; do
-  [ -f "$SUPERPOWERS/skills/$s/SKILL.md" ] || { echo "install.sh: no $s skill in $SUPERPOWERS/skills" >&2; exit 1; }
+  [ -f "$SUPERPOWERS/skills/$s/SKILL.md" ] || stop "no $s skill in $SUPERPOWERS/skills" "Point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
 done
+[ -f "$SUPERPOWERS/.opencode/plugins/superpowers.js" ] \
+  || stop "no .opencode/plugins/superpowers.js in $SUPERPOWERS" "Point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
 
 # Phase 2: models. A value given now wins, then the one the pm already has.
 kept() { [ -f "$H/profiles/pm/.env" ] && grep "^$1=" "$H/profiles/pm/.env" | tail -n 1 | cut -d= -f2- || true; }
