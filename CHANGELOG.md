@@ -7,6 +7,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- `install.sh` now works on a fresh macOS or Linux machine: it installs Hermes and opencode if missing, checks the models, clones the superpowers fork at the commit in `superpowers.pin`, wires opencode without editing `opencode.json`, and sets up the gateway when none exists. The developer and reviewer models are settings (`BACKROOM_DEVELOPER_MODEL`, `BACKROOM_REVIEWER_MODEL`). `INSTALL.md` tells an AI agent how to drive the install.
 - The PM promotes `dev` to `main`, pushes, reinstalls and restarts the gateway when the owner replies `promote`. `install.sh` keeps the existing bot token when none is given.
 - README and docs: setup, usage, architecture, troubleshooting, and an index of specs, plans and records.
 - `tests/test_docs.sh`, which checks that the docs exist and their relative links resolve.

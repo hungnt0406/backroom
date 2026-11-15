@@ -6,7 +6,7 @@ fail=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-DOCS="README.md CHANGELOG.md docs/setup.md docs/usage.md docs/architecture.md docs/troubleshooting.md docs/superpowers/README.md"
+DOCS="README.md INSTALL.md CHANGELOG.md docs/setup.md docs/usage.md docs/architecture.md docs/troubleshooting.md docs/superpowers/README.md"
 
 # missing_links <file>: prints each relative link in <file> whose target is missing.
 missing_links() {

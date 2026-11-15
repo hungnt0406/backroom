@@ -6,7 +6,12 @@ cd "$(dirname "$0")/.."
 REPO=$(pwd)
 REF="${BACKROOM_REF:-main}"
 H="${HERMES_HOME:-$HOME/.hermes}"
-INSTR="${OPENCODE_INSTRUCTIONS:-$HOME/.config/opencode/instructions.md}"
+# Same rule as install.sh: where the headless section lives.
+OC="${OPENCODE_HOME:-$HOME/.config/opencode}"
+if [ -n "${OPENCODE_INSTRUCTIONS:-}" ]; then INSTR=$OPENCODE_INSTRUCTIONS
+elif grep -qs 'BACKROOM_HEADLESS_START' "$OC/instructions.md"; then INSTR="$OC/instructions.md"
+else INSTR="$OC/AGENTS.md"
+fi
 fail=0
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
@@ -43,7 +48,7 @@ done
 
 check "pm clarify timeout is 180" cfg_is pm agent.clarify_timeout 180
 check "pm auto-subscribe is off" cfg_is pm kanban.auto_subscribe_on_create false
-for v in BACKROOM_REPO BACKROOM_OWNER_CHAT_ID; do
+for v in BACKROOM_REPO BACKROOM_OWNER_CHAT_ID BACKROOM_DEVELOPER_MODEL BACKROOM_REVIEWER_MODEL; do
   check "pm shell is given $v" cfg_is pm terminal.env_passthrough "$v"
 done
 for p in pm developer reviewer; do
@@ -58,7 +63,13 @@ if hermes -p pm config get gateway.standalone 2>/dev/null | grep -qiw true; then
 else
   ok "pm is served by the default gateway"
 fi
-check "reviewer model is gpt-6.1-sol" cfg_is reviewer model.default gpt-6.1-sol
+dev=$(grep '^BACKROOM_DEVELOPER_MODEL=' "$H/profiles/pm/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)
+rev=$(grep '^BACKROOM_REVIEWER_MODEL=' "$H/profiles/pm/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)
+check "pm has the developer and reviewer models" test -n "$dev" -a -n "$rev"
+rev_matches() { [ -n "$rev" ] && cfg_is reviewer model.default "$rev"; }
+check "reviewer model is the pm's reviewer model ($rev)" rev_matches
+# No grep -q: it would end the listing early and pipefail would call that a failure.
+check "opencode lists the developer model ($dev)" sh -c 'opencode models 2>/dev/null | grep -Fx -- "$1" >/dev/null' _ "$dev"
 
 for s in brainstorming writing-plans; do
   check "pm has the $s skill" test -f "$H/profiles/pm/skills/$s/SKILL.md"
@@ -67,10 +78,13 @@ check "backroom board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:
 check "dev branch exists" git -C "$REPO" show-ref --verify --quiet refs/heads/dev
 check "checkout is on dev" test "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev
 check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_START "$INSTR")" = 1
+# Never in more than one of the two files opencode reads for it.
+check "headless exception is in only one file" test "$(printf '%s\n' "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" | sort -u | while read -r f; do grep -qs BACKROOM_HEADLESS_START "$f" && echo "$f"; done | wc -l | tr -d ' ')" = 1
+check "a superpowers plugin is loaded by opencode" sh -c '[ -e "$1/plugins/superpowers.js" ] || grep -qs "superpowers\.js" "$1/opencode.json"' _ "$OC"
 
 if [ "${1:-}" = "--rerun" ]; then
   snapshot() {
-    for f in "$INSTR" "$H/config.yaml" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
+    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
       "$H/profiles/developer/bin/run-opencode.sh"; do
       [ -f "$f" ] && shasum "$f"
     done

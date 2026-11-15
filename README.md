@@ -65,7 +65,7 @@ flowchart LR
 
 ## Quick start
 
-You need [Hermes Agent](https://hermes-agent.nousresearch.com/docs), opencode, git, a Telegram bot token from @BotFather and your numeric Telegram user id. See [docs/setup.md](docs/setup.md) for details.
+You need git, curl, a Telegram bot token from @BotFather and your numeric Telegram user id. `install.sh` installs [Hermes Agent](https://hermes-agent.nousresearch.com/docs), opencode and the superpowers fork if they are missing. See [docs/setup.md](docs/setup.md) for details. Setting up with an AI agent? Point it at [INSTALL.md](INSTALL.md).
 
 ```bash
 git clone <your-backroom-remote> backroom
