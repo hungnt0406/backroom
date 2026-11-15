@@ -9,7 +9,7 @@ trap 'rm -rf "$tmp"' EXIT
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
-mkdir "$tmp/repo" "$tmp/stub" "$tmp/h"
+mkdir "$tmp/repo" "$tmp/stub" "$tmp/h" "$tmp/home" "$tmp/hidden"
 cp -R install.sh profiles bin opencode "$tmp/repo/"
 git -C "$tmp/repo" init -q -b main
 git -C "$tmp/repo" add -A
@@ -28,13 +28,61 @@ case "$*" in
   "kanban boards list") cat "$STUB_BOARDS" 2>/dev/null ;;
   "kanban boards create "*) echo "    $4    Backroom    (empty)" >> "$STUB_BOARDS" ;;
   "kanban boards set-default-workdir "*) [ -z "${STUB_FAIL:-}" ] || { echo "boom from hermes"; exit 37; } ;;
+  # Like Hermes with no model: nothing on stdout, a message on stderr, status 1.
+  "-p default config get model.default")
+    if [ -n "${STUB_MODEL-claude-test}" ]; then printf '%s\n' "${STUB_MODEL-claude-test}"
+    else echo "Config key not set: model.default" >&2; exit 1; fi ;;
+  "-p default gateway status") printf '%s\n' "${STUB_GATEWAY-Gateway is running (PID: 1)}" ;;
 esac
 exit 0
 EOF
-chmod +x "$tmp/stub/hermes"
+cat > "$tmp/stub/opencode" <<'EOF'
+#!/usr/bin/env bash
+echo "opencode $*" >> "$STUB_LOG"
+case "$1" in models)
+  printf '%s\n' "${STUB_MODELS-cliproxy/claude-sonnet-5-5}"
+  # STUB_MODELS_MORE=N: then stream N more lines, one write each, like a long provider list.
+  i=0; while [ "$i" -lt "${STUB_MODELS_MORE:-0}" ]; do i=$((i + 1)); printf 'provider/model-%s\n' "$i"; done
+  exit "${STUB_MODELS_FAIL:-0}" ;;
+esac
+exit 0
+EOF
+# A curl that never downloads: it logs the URL and writes a fixture installer
+# that puts the stub for that program where the real installer would.
+cat > "$tmp/stub/curl" <<'EOF'
+#!/usr/bin/env bash
+echo "curl $*" >> "$STUB_LOG"
+out=''; url=''
+while [ $# -gt 0 ]; do case "$1" in -o) out=$2; shift 2 ;; -*) shift ;; *) url=$1; shift ;; esac; done
+case "$url" in *hermes*) name=hermes ;; *opencode*) name=opencode ;; *) exit 22 ;; esac
+cat > "$out" <<EOS
+#!/usr/bin/env bash
+echo "installer $name \$*" >> "\$STUB_LOG"
+[ -z "\${STUB_INSTALL_FAIL:-}" ] || exit "\$STUB_INSTALL_FAIL"
+d="\${STUB_INSTALL_DIR:-\$HOME/.local/bin}"; mkdir -p "\$d"; cp "$STUB_HIDDEN/$name" "\$d/$name"
+EOS
+EOF
+chmod +x "$tmp/stub/hermes" "$tmp/stub/opencode" "$tmp/stub/curl"
+# Copies of the stubs, so a test can make one "missing" and the fixture
+# installer can put it back.
+cp "$tmp/stub/hermes" "$tmp/stub/opencode" "$tmp/hidden/"
+hide() { rm -f "$tmp/stub/$1"; }
+unhide() { cp "$tmp/hidden/$1" "$tmp/stub/$1"; rm -f "$tmp/home/.local/bin/$1"; }
 
+# A PATH holding every tool the installer uses except one, to test "missing".
+path_without() {
+  local d="$tmp/without-$1" t
+  mkdir -p "$d"
+  for t in bash git curl grep sed tr cut mktemp cat rm mkdir cp chmod touch dirname tail head; do
+    [ "$t" = "$1" ] || ln -sf "$(command -v "$t")" "$d/$t"
+  done
+  echo "$d"
+}
+
+# The sandbox PATH has no real hermes or opencode; /usr/bin:/bin has the rest.
 install_out() { # install_out [VAR=value ...]: run the sandboxed installer
-  env PATH="$tmp/stub:$PATH" HERMES_HOME="$tmp/h" SUPERPOWERS_DIR="$tmp/sp" \
+  env PATH="$tmp/stub:$tmp/home/.local/bin:/usr/bin:/bin" HOME="$tmp/home" STUB_HIDDEN="$tmp/hidden" \
+    HERMES_HOME="$tmp/h" SUPERPOWERS_DIR="$tmp/sp" \
     OPENCODE_INSTRUCTIONS="$tmp/instr.md" STUB_LOG="$tmp/log" STUB_BOARDS="$tmp/boards" \
     TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_OWNER_ID=12345 BACKROOM_REF=main "$@" \
     bash "$tmp/repo/install.sh" 2>&1
@@ -73,11 +121,11 @@ done
 for setting in 'agent.clarify_timeout 180' 'kanban.auto_subscribe_on_create false'; do
   if grep -Fxq -- "-p pm config set $setting" "$tmp/log"; then ok "pm gets $setting"; else bad "pm gets $setting"; fi
 done
-# The pm's shell gets its two variables by name, never by reading .env.
-if grep -Fxq -- "-p pm config set terminal.env_passthrough [BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID]" "$tmp/log"; then
-  ok "pm shell is given BACKROOM_REPO and BACKROOM_OWNER_CHAT_ID"
+# The pm's shell gets its variables by name, never by reading .env.
+if grep -Fxq -- "-p pm config set terminal.env_passthrough [BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID, BACKROOM_DEVELOPER_MODEL, BACKROOM_REVIEWER_MODEL]" "$tmp/log"; then
+  ok "pm shell is given the repo, the chat id and both models"
 else
-  bad "pm shell is given BACKROOM_REPO and BACKROOM_OWNER_CHAT_ID"
+  bad "pm shell is given the repo, the chat id and both models"
 fi
 # No profile rewrites its own skills.
 for p in pm developer reviewer; do
@@ -102,7 +150,8 @@ done
 if [ -x "$tmp/h/profiles/developer/bin/run-opencode.sh" ]; then ok "runner is executable"; else bad "runner is executable"; fi
 for line in TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_ALLOWED_USERS=12345 \
   BACKROOM_OWNER_CHAT_ID=12345 HERMES_KANBAN_BOARD=backroom "BACKROOM_REPO=$tmp/repo" \
-  TELEGRAM_ALLOW_ALL_USERS=false; do
+  TELEGRAM_ALLOW_ALL_USERS=false BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 \
+  BACKROOM_REVIEWER_MODEL=gpt-6.1-sol; do
   if grep -Fxq -- "$line" "$pm/.env"; then ok "pm .env has ${line%%=*}"; else bad "pm .env has $line"; fi
 done
 if grep -q '^TELEGRAM_ALLOW_ALL_USERS=true' "$pm/.env"; then bad "allow-all is switched off"; else ok "allow-all is switched off"; fi
@@ -175,5 +224,113 @@ if [ -f "$pm/skills/brainstorming/SKILL.md" ]; then
 else
   bad "a missing skills folder leaves the skills alone"
 fi
+
+# Programs and models. Each case gets its own Hermes home, so "changes
+# nothing" can be checked.
+last() { printf '%s\n' "$1" | tail -n 1; }
+empty() { [ -z "$(ls -A "$1" 2>/dev/null)" ]; } # nothing in (or no) directory
+
+: > "$tmp/log"; hide hermes
+out=$(install_out HERMES_HOME="$tmp/h1" </dev/null); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'installer hermes --skip-setup' "$tmp/log" && [ -x "$tmp/home/.local/bin/hermes" ]; then
+  ok "a missing hermes is installed without its setup wizard"
+else
+  bad "a missing hermes is installed without its setup wizard (got $rc)"
+fi
+unhide hermes
+
+: > "$tmp/log"; hide opencode
+out=$(install_out HERMES_HOME="$tmp/h2"); rc=$?
+if [ "$rc" -eq 0 ] && grep -q '^curl .* https://opencode\.ai/install ' "$tmp/log"; then
+  ok "a missing opencode is installed from the official script"
+else
+  bad "a missing opencode is installed from the official script (got $rc)"
+fi
+unhide opencode
+
+# The opencode installer's own directory is searched too (FR-006).
+hide opencode
+out=$(install_out HERMES_HOME="$tmp/h2b" STUB_INSTALL_DIR="$tmp/home/.opencode/bin"); rc=$?
+if [ "$rc" -eq 0 ]; then ok "opencode installed into ~/.opencode/bin is found"; else bad "opencode installed into ~/.opencode/bin is found (got $rc)"; fi
+unhide opencode; rm -rf "$tmp/home/.opencode"
+hide hermes
+out=$(install_out HERMES_HOME="$tmp/h2c" STUB_INSTALL_DIR="$tmp/elsewhere"); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -q '^install\.sh: hermes was installed but is not on the PATH\. ' && empty "$tmp/h2c"; then
+  ok "a program installed off the PATH stops and says to open a new shell"
+else
+  bad "a program installed off the PATH stops and says to open a new shell (got $rc)"
+fi
+unhide hermes
+
+hide hermes
+out=$(install_out HERMES_HOME="$tmp/h3" STUB_INSTALL_FAIL=9); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -q '^install\.sh: the hermes installer failed with status 9\. ' && [ ! -e "$tmp/h3/profiles" ]; then
+  ok "a failed installer stops with its name and status, and changes nothing"
+else
+  bad "a failed installer stops with its name and status, and changes nothing (got $rc)"
+fi
+unhide hermes
+
+for tool in curl git; do
+  out=$(install_out PATH="$(path_without "$tool")" HERMES_HOME="$tmp/h3b"); rc=$?
+  if [ "$rc" -ne 0 ] && last "$out" | grep -q "^install\\.sh: $tool is not installed\\. " && empty "$tmp/h3b"; then
+    ok "a missing $tool stops and is named"
+  else
+    bad "a missing $tool stops and is named (got $rc)"
+  fi
+done
+
+out=$(install_out HERMES_HOME="$tmp/h4" STUB_MODEL=); rc=$?
+if [ "$rc" -ne 0 ] && [ "$(last "$out")" = "install.sh: Hermes has no model. Run hermes setup, then run install.sh again." ] \
+  && [ ! -e "$tmp/h4/profiles" ]; then
+  ok "no Hermes model stops before any change"
+else
+  bad "no Hermes model stops before any change (got $rc)"
+fi
+
+out=$(install_out HERMES_HOME="$tmp/h5" STUB_MODELS=other/model); rc=$?
+l=$(last "$out")
+if [ "$rc" -ne 0 ] && empty "$tmp/h5" && printf '%s' "$l" | grep -q '^install\.sh: ' \
+  && printf '%s' "$l" | grep -Fq 'cliproxy/claude-sonnet-5-5' && printf '%s' "$l" | grep -Fq 'opencode auth login' \
+  && printf '%s' "$l" | grep -Fq 'BACKROOM_DEVELOPER_MODEL'; then
+  ok "an unlisted developer model stops before any change and says what to do"
+else
+  bad "an unlisted developer model stops before any change and says what to do (got $rc)"
+fi
+# A model that only contains the name is not the model.
+out=$(install_out HERMES_HOME="$tmp/h5b" STUB_MODELS=cliproxy/claude-sonnet-5-5-high); rc=$?
+if [ "$rc" -ne 0 ] && empty "$tmp/h5b"; then ok "the developer model must match a whole line"; else bad "the developer model must match a whole line (got $rc)"; fi
+
+# The listed model comes first in a long listing. The installer must read it
+# all: stopping at the match would hit the producer with SIGPIPE (status 141).
+out=$(install_out HERMES_HOME="$tmp/h5c" STUB_MODELS_MORE=10000); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5' "$tmp/h5c/profiles/pm/.env"; then
+  ok "a listed developer model is found in a long listing"
+else
+  bad "a listed developer model is found in a long listing (got $rc)"
+fi
+# A listing that fails is not a listing, even if it printed the model first.
+out=$(install_out HERMES_HOME="$tmp/h5d" STUB_MODELS_MORE=10 STUB_MODELS_FAIL=3); rc=$?
+if [ "$rc" -ne 0 ] && empty "$tmp/h5d"; then ok "a failing opencode models stops before any change"; else bad "a failing opencode models stops before any change (got $rc)"; fi
+
+: > "$tmp/log"
+out=$(install_out HERMES_HOME="$tmp/h6" BACKROOM_DEVELOPER_MODEL=a/b STUB_MODELS=a/b BACKROOM_REVIEWER_MODEL=rev-x); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=a/b' "$tmp/h6/profiles/pm/.env" \
+  && grep -Fxq 'BACKROOM_REVIEWER_MODEL=rev-x' "$tmp/h6/profiles/pm/.env" \
+  && grep -Fxq -- '-p reviewer config set model.default rev-x' "$tmp/log"; then
+  ok "both models are settings, and the reviewer profile gets its model"
+else
+  bad "both models are settings, and the reviewer profile gets its model (got $rc)"
+fi
+out=$(install_out HERMES_HOME="$tmp/h6" STUB_MODELS=a/b); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=a/b' "$tmp/h6/profiles/pm/.env" \
+  && grep -Fxq 'BACKROOM_REVIEWER_MODEL=rev-x' "$tmp/h6/profiles/pm/.env"; then
+  ok "a later run with no model variables keeps the models"
+else
+  bad "a later run with no model variables keeps the models (got $rc)"
+fi
+
+out=$(install_out </dev/null); rc=$?
+if [ "$rc" -eq 0 ]; then ok "an installed machine reinstalls with stdin closed"; else bad "an installed machine reinstalls with stdin closed (got $rc)"; fi
 
 exit "$fail"
