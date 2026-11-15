@@ -120,6 +120,8 @@ has install.sh 'terminal.env_passthrough'
 has install.sh 'auxiliary.background_review.enabled false'
 has install.sh 'BACKROOM_DEVELOPER_MODEL'
 has install.sh 'hermes setup'
+has superpowers.pin 'https://github.com/hungnt0406/superpowers'
+has superpowers.pin '80bcfc94e2f8458340dcecd8998b25f236b8109f'
 has tests/check_install.sh 'terminal.env_passthrough'
 has tests/check_install.sh 'auxiliary.background_review.enabled'
 if bash -n install.sh 2>/dev/null; then echo "ok   install.sh parses"; else echo "FAIL install.sh parses"; fail=1; fi

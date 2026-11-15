@@ -11,13 +11,46 @@ bad() { echo "FAIL $1"; fail=1; }
 
 mkdir "$tmp/repo" "$tmp/stub" "$tmp/h" "$tmp/home" "$tmp/hidden"
 cp -R install.sh profiles bin opencode "$tmp/repo/"
+# A local fork stands in for the real one: two commits, so a test can tell the
+# pinned (first) commit from the tip. The real superpowers.pin is checked in
+# test_repo.sh; the sandbox repo gets a pin that points at the fixture.
+git_as() { git -c user.name=test -c user.email=test@example.invalid "$@"; }
+mkfork() { # mkfork <dir> <with-plugin: yes|no>
+  local s
+  git init -q -b main "$1"
+  for s in brainstorming writing-plans; do
+    mkdir -p "$1/skills/$s"; echo "# $s" > "$1/skills/$s/SKILL.md"
+  done
+  if [ "$2" = yes ]; then
+    mkdir -p "$1/.opencode/plugins"; echo "// plugin" > "$1/.opencode/plugins/superpowers.js"
+  fi
+  git -C "$1" add -A; git_as -C "$1" commit -qm first
+  echo tip > "$1/tip.txt"; git -C "$1" add -A; git_as -C "$1" commit -qm second
+}
+mkfork "$tmp/fork" yes
+mkfork "$tmp/fork-noplugin" no
+fork_first=$(git -C "$tmp/fork" rev-list --max-parents=0 HEAD)
+printf 'file://%s\n%s\n' "$tmp/fork" "$fork_first" > "$tmp/repo/superpowers.pin"
 git -C "$tmp/repo" init -q -b main
 git -C "$tmp/repo" add -A
-git -C "$tmp/repo" -c user.name=test -c user.email=test@example.invalid commit -qm init
+git_as -C "$tmp/repo" commit -qm init
+# Refs with other pins, for BACKROOM_REF: a fork that cannot be cloned, and one
+# with no plugin file.
+pin_ref() { # pin_ref <ref> <url> <commit>
+  git -C "$tmp/repo" checkout -q -b "$1" main
+  printf '%s\n%s\n' "$2" "$3" > "$tmp/repo/superpowers.pin"
+  git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "$1"
+  git -C "$tmp/repo" checkout -q main
+}
+pin_ref badpin "file://$tmp/no-such" "$fork_first"
+pin_ref noplugin "file://$tmp/fork-noplugin" "$(git -C "$tmp/fork-noplugin" rev-list --max-parents=0 HEAD)"
 for s in brainstorming writing-plans; do
   mkdir -p "$tmp/sp/skills/$s"
   echo "# $s" > "$tmp/sp/skills/$s/SKILL.md"
 done
+mkdir -p "$tmp/sp/.opencode/plugins"; echo "// plugin" > "$tmp/sp/.opencode/plugins/superpowers.js"
+# A fork folder that has the plugin but no skills.
+mkdir -p "$tmp/sp-noskills/.opencode/plugins"; echo "// plugin" > "$tmp/sp-noskills/.opencode/plugins/superpowers.js"
 echo "existing instructions" > "$tmp/instr.md"
 
 cat > "$tmp/stub/hermes" <<'EOF'
@@ -80,6 +113,9 @@ path_without() {
 }
 
 # The sandbox PATH has no real hermes or opencode; /usr/bin:/bin has the rest.
+last() { printf '%s\n' "$1" | tail -n 1; }
+empty() { [ -z "$(ls -A "$1" 2>/dev/null)" ]; } # nothing in (or no) directory
+
 install_out() { # install_out [VAR=value ...]: run the sandboxed installer
   env PATH="$tmp/stub:$tmp/home/.local/bin:/usr/bin:/bin" HOME="$tmp/home" STUB_HIDDEN="$tmp/hidden" \
     HERMES_HOME="$tmp/h" SUPERPOWERS_DIR="$tmp/sp" \
@@ -218,18 +254,20 @@ if cmp -s profiles/pm/SOUL.md "$pm/SOUL.md"; then
 else
   bad "a missing ref leaves SOUL.md alone"
 fi
-if install SUPERPOWERS_DIR="$tmp/nowhere"; then bad "a missing skills folder fails"; else ok "a missing skills folder fails"; fi
-if [ -f "$pm/skills/brainstorming/SKILL.md" ]; then
-  ok "a missing skills folder leaves the skills alone"
+out=$(install_out SUPERPOWERS_DIR="$tmp/sp-noskills"); rc=$?
+if [ "$rc" -ne 0 ] && [ "$(last "$out")" = "install.sh: no brainstorming skill in $tmp/sp-noskills/skills. Point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again." ]; then
+  ok "a fork folder without skills fails and names the skill"
 else
-  bad "a missing skills folder leaves the skills alone"
+  bad "a fork folder without skills fails and names the skill (got $rc)"
+fi
+if [ -f "$pm/skills/brainstorming/SKILL.md" ]; then
+  ok "a fork folder without skills leaves the skills alone"
+else
+  bad "a fork folder without skills leaves the skills alone"
 fi
 
 # Programs and models. Each case gets its own Hermes home, so "changes
 # nothing" can be checked.
-last() { printf '%s\n' "$1" | tail -n 1; }
-empty() { [ -z "$(ls -A "$1" 2>/dev/null)" ]; } # nothing in (or no) directory
-
 : > "$tmp/log"; hide hermes
 out=$(install_out HERMES_HOME="$tmp/h1" </dev/null); rc=$?
 if [ "$rc" -eq 0 ] && grep -Fxq 'installer hermes --skip-setup' "$tmp/log" && [ -x "$tmp/home/.local/bin/hermes" ]; then
@@ -332,5 +370,49 @@ fi
 
 out=$(install_out </dev/null); rc=$?
 if [ "$rc" -eq 0 ]; then ok "an installed machine reinstalls with stdin closed"; else bad "an installed machine reinstalls with stdin closed (got $rc)"; fi
+
+# The pinned superpowers fork.
+out=$(install_out HERMES_HOME="$tmp/h7" SUPERPOWERS_DIR="$tmp/fresh-sp" </dev/null); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$tmp/fresh-sp" rev-parse HEAD)" = "$fork_first" ] \
+  && [ ! -e "$tmp/fresh-sp/tip.txt" ] && printf '%s' "$out" | grep -q 'cloned superpowers'; then
+  ok "a missing fork is cloned at the pinned commit"
+else
+  bad "a missing fork is cloned at the pinned commit (got $rc)"
+fi
+if [ -f "$tmp/h7/profiles/pm/skills/brainstorming/SKILL.md" ]; then
+  ok "the PM skills come from the cloned fork"
+else
+  bad "the PM skills come from the cloned fork"
+fi
+out=$(install_out HERMES_HOME="$tmp/h7" SUPERPOWERS_DIR="$tmp/fresh-sp"); rc=$?
+if [ "$rc" -eq 0 ] && ! printf '%s' "$out" | grep -q 'cloned superpowers'; then
+  ok "an existing fork is not cloned again"
+else
+  bad "an existing fork is not cloned again (got $rc)"
+fi
+# An existing folder is used as it is, whatever state it is in.
+sp_sum() { (cd "$tmp/sp" && find . -type f | sort | xargs shasum); }
+before=$(sp_sum)
+out=$(install_out HERMES_HOME="$tmp/h7b"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$before" = "$(sp_sum)" ] && [ ! -e "$tmp/sp/.git" ]; then
+  ok "an existing fork folder is left unchanged"
+else
+  bad "an existing fork folder is left unchanged (got $rc)"
+fi
+
+out=$(install_out HERMES_HOME="$tmp/h8" BACKROOM_REF=badpin SUPERPOWERS_DIR="$tmp/bad-sp"); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -q '^install\.sh: could not clone superpowers' \
+  && [ ! -e "$tmp/bad-sp" ] && empty "$tmp/h8"; then
+  ok "a failed clone stops, removes the folder and changes nothing"
+else
+  bad "a failed clone stops, removes the folder and changes nothing (got $rc)"
+fi
+out=$(install_out HERMES_HOME="$tmp/h9" BACKROOM_REF=noplugin SUPERPOWERS_DIR="$tmp/np-sp"); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -Fq '.opencode/plugins/superpowers.js' && last "$out" | grep -q '^install\.sh: ' \
+  && empty "$tmp/h9"; then
+  ok "a fork without the plugin stops and names the file"
+else
+  bad "a fork without the plugin stops and names the file (got $rc)"
+fi
 
 exit "$fail"
