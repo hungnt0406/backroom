@@ -42,7 +42,7 @@ stateDiagram-v2
 - The repo's checkout stays on `dev`. Task branches start from `dev`; the reviewer merges into `dev` there.
 - Single mode: the branch is `task/<slug>`. Split mode: `task/<slug>-<n>` for plan task `n`. A replacement for a task blocked on a deviation gets `-r2` (or `-r3`) added.
 - The board creates a worktree for each task under `<repo>/.worktrees/<branch>`.
-- Agents never commit to `main` and never push. The owner promotes `dev` to `main`.
+- Agents never commit to `main` and never push, except that the PM promotes `dev` to `main` and pushes when the owner's own message asks it to. The developer and reviewer never push.
 
 ## Single and split mode
 
@@ -73,7 +73,7 @@ Only for a design question, spec approval, the mode and model question, a plan t
 
 ## Why install reads from `main`
 
-Backroom's first project is Backroom: agents edit the files that control them. `install.sh` therefore reads every installed file from `main` with `git show`, not from the working tree. A change the agents make on `dev` reaches the live profiles only after the owner promotes it and runs the installer again.
+Backroom's first project is Backroom: agents edit the files that control them. `install.sh` therefore reads every installed file from `main` with `git show`, not from the working tree. A change the agents make on `dev` reaches the live profiles only after the owner approves its promotion, which the PM carries out and follows with the installer.
 
 ## Where records live
 

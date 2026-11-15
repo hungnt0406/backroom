@@ -129,4 +129,13 @@ else
   echo "ok   no Telegram bot token in the repo"
 fi
 
+# pm-promote
+has AGENTS.md 'except that the PM promotes `dev` to `main`'
+has AGENTS.md 'Running `install.sh` is the only time an agent writes under `~/.hermes`'
+has docs/superpowers/specs/2026-11-14-backroom-design.md 'except that the PM promotes `dev` to `main`'
+has docs/usage.md 'Reply `promote`'
+has docs/troubleshooting.md 'backroom-restart.log'
+has docs/superpowers/need-review/2026-11-15-pm-may-push.md 'approved verbally, logged for re-review'
+has docs/superpowers/need-review/2026-11-15-pm-may-push.md '**Alternatives — pros & cons**'
+
 exit "$fail"

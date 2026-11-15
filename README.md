@@ -20,7 +20,7 @@ Backroom is a small coding team that runs on your Mac. You message a PM bot on
 Telegram with a feature request. The PM asks design questions, writes a spec
 and a plan, and puts the work on a Hermes kanban board. A developer (opencode)
 and a reviewer then work through the tasks silently, and approved work is
-merged into `dev`. You read one summary and promote `dev` to `main` yourself.
+merged into `dev`. You read one summary and reply `promote`; the PM promotes `dev` to `main`, pushes and reinstalls.
 Backroom builds itself: its first project is this repo.
 
 ## Contents
@@ -42,7 +42,7 @@ flowchart LR
     Dev -->|review requested| Rev[Reviewer]
     Rev -->|reject| Dev
     Rev -->|approve, merge| DevBranch[["dev branch"]]
-    DevBranch -->|owner promotes| Main[["main branch"]]
+    DevBranch -->|owner approves, PM promotes| Main[["main branch"]]
     Board -.->|blocked| PM
     PM -.->|decision needed| Owner
 ```
@@ -61,7 +61,7 @@ flowchart LR
 - 🔀 **Single or split mode.** One developer run for small plans, one task per plan step for larger ones.
 - 🔒 **Merge lock.** One review merges into `dev` at a time.
 - 🧾 **Decision records.** Choices the agents make on their own are written down, one file each.
-- 🛡️ **Install from `main` only.** A change the agents make reaches the live profiles only after you promote it.
+- 🛡️ **Install from `main` only.** A change the agents make reaches the live profiles only after you approve the promotion.
 
 ## Quick start
 
@@ -111,7 +111,7 @@ Run `bash tests/run.sh` from the repo root. It must print `ALL PASSED`.
 
 - Work happens on task branches created from `dev`.
 - The reviewer merges approved task branches into `dev`.
-- Agents never commit to `main` and never push. The owner promotes `dev` to `main` and pushes.
+- Agents never commit to `main` and never push, except that the PM promotes `dev` to `main` and pushes when your own message asks it to. The developer and reviewer never push.
 
 Conventions, record formats and the rest are in [AGENTS.md](AGENTS.md).
 

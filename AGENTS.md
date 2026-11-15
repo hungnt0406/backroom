@@ -16,8 +16,10 @@ machine. The owner runs it. Agents do not.
 
 - Work happens on task branches created from `dev`.
 - The reviewer merges approved task branches into `dev`.
-- Agents never commit to `main` and never push. The owner promotes `dev` to
-  `main` and pushes.
+- Agents never commit to `main` and never push, except that the PM promotes `dev` to `main`
+  and pushes when the owner's own message asks it to, as in
+  `docs/superpowers/specs/2026-11-15-pm-promote-design.md`. The developer
+  and reviewer never push.
 
 ## Conventions
 
@@ -25,7 +27,7 @@ machine. The owner runs it. Agents do not.
   bash 3.2 that ships with macOS.
 - No new dependencies without the owner's approval.
 - Secrets (bot tokens, API keys, user IDs) never go in the repo.
-- Stay inside the repo. Do not read or write `~/.ssh` or `~/.hermes`.
+- Stay inside the repo. Do not read or write `~/.ssh` or `~/.hermes`. Running `install.sh` is the only time an agent writes under `~/.hermes`, and only the PM does it, after a promotion.
 
 ## Records
 
