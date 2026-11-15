@@ -9,6 +9,11 @@ REF="${BACKROOM_REF:-main}"
 H="${HERMES_HOME:-$HOME/.hermes}"
 SUPERPOWERS="${SUPERPOWERS_DIR:-$HOME/superpowers-fork}"
 INSTR="${OPENCODE_INSTRUCTIONS:-$HOME/.config/opencode/instructions.md}"
+# With no token given, keep the bot token the pm already has, so the PM can
+# reinstall after a promotion without reading its .env. Never printed.
+if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] && [ -f "$H/profiles/pm/.env" ]; then
+  TELEGRAM_BOT_TOKEN=$(grep '^TELEGRAM_BOT_TOKEN=' "$H/profiles/pm/.env" | tail -n 1 | cut -d= -f2-) || true
+fi
 : "${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN (from @BotFather)}"
 : "${TELEGRAM_OWNER_ID:?set TELEGRAM_OWNER_ID (your numeric Telegram user ID)}"
 

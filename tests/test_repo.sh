@@ -92,7 +92,7 @@ has profiles/pm/SOUL.md 'Go as proposed'
 has profiles/pm/SOUL.md 'in one terminal command'
 
 # Task 7
-has install.sh 'TELEGRAM_BOT_TOKEN:?'
+has install.sh 'keep the bot token the pm already has'
 has install.sh 'TELEGRAM_OWNER_ID:?'
 has install.sh 'BACKROOM_REF:-main'
 has install.sh 'BACKROOM_HEADLESS_START'
