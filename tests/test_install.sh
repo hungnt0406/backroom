@@ -39,7 +39,12 @@ EOF
 cat > "$tmp/stub/opencode" <<'EOF'
 #!/usr/bin/env bash
 echo "opencode $*" >> "$STUB_LOG"
-case "$1" in models) printf '%s\n' "${STUB_MODELS-cliproxy/claude-sonnet-5-5}" ;; esac
+case "$1" in models)
+  printf '%s\n' "${STUB_MODELS-cliproxy/claude-sonnet-5-5}"
+  # STUB_MODELS_MORE=N: then stream N more lines, one write each, like a long provider list.
+  i=0; while [ "$i" -lt "${STUB_MODELS_MORE:-0}" ]; do i=$((i + 1)); printf 'provider/model-%s\n' "$i"; done
+  exit "${STUB_MODELS_FAIL:-0}" ;;
+esac
 exit 0
 EOF
 # A curl that never downloads: it logs the URL and writes a fixture installer
@@ -295,6 +300,18 @@ fi
 # A model that only contains the name is not the model.
 out=$(install_out HERMES_HOME="$tmp/h5b" STUB_MODELS=cliproxy/claude-sonnet-5-5-high); rc=$?
 if [ "$rc" -ne 0 ] && empty "$tmp/h5b"; then ok "the developer model must match a whole line"; else bad "the developer model must match a whole line (got $rc)"; fi
+
+# The listed model comes first in a long listing. The installer must read it
+# all: stopping at the match would hit the producer with SIGPIPE (status 141).
+out=$(install_out HERMES_HOME="$tmp/h5c" STUB_MODELS_MORE=10000); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5' "$tmp/h5c/profiles/pm/.env"; then
+  ok "a listed developer model is found in a long listing"
+else
+  bad "a listed developer model is found in a long listing (got $rc)"
+fi
+# A listing that fails is not a listing, even if it printed the model first.
+out=$(install_out HERMES_HOME="$tmp/h5d" STUB_MODELS_MORE=10 STUB_MODELS_FAIL=3); rc=$?
+if [ "$rc" -ne 0 ] && empty "$tmp/h5d"; then ok "a failing opencode models stops before any change"; else bad "a failing opencode models stops before any change (got $rc)"; fi
 
 : > "$tmp/log"
 out=$(install_out HERMES_HOME="$tmp/h6" BACKROOM_DEVELOPER_MODEL=a/b STUB_MODELS=a/b BACKROOM_REVIEWER_MODEL=rev-x); rc=$?

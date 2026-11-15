@@ -90,7 +90,9 @@ REV_MODEL=${BACKROOM_REVIEWER_MODEL:-$(kept BACKROOM_REVIEWER_MODEL)}; REV_MODEL
 # Hermes prints "not set" on stderr, so only stdout is read.
 m=$(hermes -p default config get model.default 2>/dev/null | tr -d '[:space:]') || m=''
 [ -n "$m" ] || stop "Hermes has no model" "Run hermes setup, then run install.sh again"
-opencode models 2>/dev/null | grep -Fxq -- "$DEV_MODEL" \
+# No grep -q: it exits at the first match, the listing then dies of SIGPIPE
+# and pipefail reports that as a failure. Read it all; a real failure still counts.
+opencode models 2>/dev/null | grep -Fx -- "$DEV_MODEL" >/dev/null \
   || stop "opencode does not list the developer model $DEV_MODEL" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again"
 
 set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
