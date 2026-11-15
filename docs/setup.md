@@ -53,7 +53,7 @@ Before it changes anything it checks that the `main` branch (or `BACKROOM_REF`) 
 | Variable | Used by | Meaning |
 |---|---|---|
 | `BACKROOM_REF` | `install.sh`, `tests/check_install.sh` | The branch the installer reads files from. Default `main`. |
-| `TELEGRAM_BOT_TOKEN` | `install.sh` | Bot token from @BotFather. Required. |
+| `TELEGRAM_BOT_TOKEN` | `install.sh` | Bot token from @BotFather. Required on the first run. On a later run it may be left out; the installer keeps the token the PM already has. |
 | `TELEGRAM_OWNER_ID` | `install.sh` | Your numeric Telegram user id. Required. |
 | `BACKROOM_REPO` | the PM | Path of this repo. Set by the installer in the PM's `.env`. |
 | `BACKROOM_OWNER_CHAT_ID` | the PM | Your chat id. Set by the installer in the PM's `.env`. |

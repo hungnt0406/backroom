@@ -128,6 +128,27 @@ else
 fi
 if [ "$(grep -c '^kanban boards create ' "$tmp/log")" = 1 ]; then ok "board is created once"; else bad "board is created once"; fi
 
+# With no token given, the installer keeps the one the pm already has.
+out=$(install_out TELEGRAM_BOT_TOKEN=); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'TELEGRAM_BOT_TOKEN=fake-token' "$pm/.env"; then
+  ok "no token given keeps the existing token"
+else
+  bad "no token given keeps the existing token (got $rc)"
+fi
+if printf '%s' "$out" | grep -q 'fake-token'; then
+  bad "the kept token is not printed"
+else
+  ok "the kept token is not printed"
+fi
+# With no token given and none installed, the installer fails before any change.
+out=$(install_out TELEGRAM_BOT_TOKEN= HERMES_HOME="$tmp/h2"); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'set TELEGRAM_BOT_TOKEN' \
+  && [ ! -e "$tmp/h2/profiles" ]; then
+  ok "no token anywhere fails and changes nothing"
+else
+  bad "no token anywhere fails and changes nothing (got $rc)"
+fi
+
 # A failing hermes command stops the install, names the step and shows the error.
 out=$(install_out STUB_FAIL=1); rc=$?
 if [ "$rc" -eq 37 ] && printf '%s' "$out" | grep -q 'Stopped at: 6/7' && printf '%s' "$out" | grep -q 'boom from hermes'; then

@@ -90,9 +90,27 @@ has profiles/pm/SOUL.md 'only in a turn the board woke you for'
 has profiles/pm/SOUL.md 'Never read or source your `.env`'
 has profiles/pm/SOUL.md 'Go as proposed'
 has profiles/pm/SOUL.md 'in one terminal command'
+has profiles/pm/SOUL.md '## Promoting dev to main'
+has profiles/pm/SOUL.md 'git -C "$BACKROOM_REPO" fetch . dev:main'
+has profiles/pm/SOUL.md 'git -C "$BACKROOM_REPO" push origin main dev'
+has profiles/pm/SOUL.md 'TELEGRAM_OWNER_ID="$BACKROOM_OWNER_CHAT_ID" bash "$BACKROOM_REPO/install.sh"'
+has profiles/pm/SOUL.md 'start_new_session=True'
+has profiles/pm/SOUL.md 'sleep 60; hermes -p default gateway restart'
+has profiles/pm/SOUL.md 'backroom-restart.log'
+has profiles/pm/SOUL.md 'A turn the board woke you for is never approval'
+has profiles/pm/SOUL.md 'One approval allows one promotion'
+has profiles/pm/SOUL.md 'Never force push'
+has profiles/pm/SOUL.md 'Reply `promote` to push to `main`'
+has profiles/developer/SOUL.md 'Never push'
+has profiles/reviewer/SOUL.md 'Never touch `main`'
+if grep -qF 'Never commit to `main` and never push.' profiles/pm/SOUL.md; then
+  echo "FAIL profiles/pm/SOUL.md still has the old never-push rule"; fail=1
+else
+  echo "ok   profiles/pm/SOUL.md: old never-push rule replaced"
+fi
 
 # Task 7
-has install.sh 'TELEGRAM_BOT_TOKEN:?'
+has install.sh 'keep the bot token the pm already has'
 has install.sh 'TELEGRAM_OWNER_ID:?'
 has install.sh 'BACKROOM_REF:-main'
 has install.sh 'BACKROOM_HEADLESS_START'
@@ -110,5 +128,14 @@ if git grep -IqE --untracked '[0-9]{8,10}:[A-Za-z0-9_-]{35}'; then
 else
   echo "ok   no Telegram bot token in the repo"
 fi
+
+# pm-promote
+has AGENTS.md 'except that the PM promotes `dev` to `main`'
+has AGENTS.md 'Running `install.sh` is the only time an agent writes under `~/.hermes`'
+has docs/superpowers/specs/2026-11-14-backroom-design.md 'except that the PM promotes `dev` to `main`'
+has docs/usage.md 'Reply `promote`'
+has docs/troubleshooting.md 'backroom-restart.log'
+has docs/superpowers/need-review/2026-11-15-pm-may-push.md 'approved verbally, logged for re-review'
+has docs/superpowers/need-review/2026-11-15-pm-may-push.md '**Alternatives — pros & cons**'
 
 exit "$fail"

@@ -66,6 +66,12 @@ The PM tells you what departs from the spec and gives options.
 
 **Fix:** Run `./install.sh` with `TELEGRAM_BOT_TOKEN` and `TELEGRAM_OWNER_ID` set, then `hermes -p default gateway restart`. See [setup](setup.md).
 
+### The bot went quiet after a promotion
+
+**Cause:** The gateway restart the PM scheduled about a minute after the promotion failed, so the gateway is not running.
+
+**Fix:** Read `$TMPDIR/backroom-restart.log` (the PM's `TMPDIR`, under `~/.hermes/profiles/pm/cache/scratch`), run `hermes -p default gateway status`, then `hermes -p default gateway restart`.
+
 ---
 
 [← Back to README](../README.md)

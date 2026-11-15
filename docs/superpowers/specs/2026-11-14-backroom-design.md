@@ -9,7 +9,7 @@ Backroom is a three-role coding team run by Hermes Agent, with opencode doing
 the coding. The owner talks to a PM over Telegram. The PM writes a spec and a
 plan, then a developer and a reviewer work through the tasks on a Hermes kanban
 board without messaging the owner. Approved work is merged into `dev`; the
-owner promotes `dev` to `main`.
+owner promotes `dev` to `main`, or asks the PM to.
 
 The first project Backroom works on is Backroom itself. Version 1 is built by
 hand in an opencode session; later changes go through Backroom.
@@ -215,8 +215,8 @@ Hermes default model. It takes only a few turns per task.
 
 - **FR-050** The repo is `~/workspace/backroom` with branches `main` and
   `dev`. The local checkout stays on `dev`, and task branches start from it.
-  Agents never commit to `main`; it moves only when the owner promotes `dev`.
-  The repo has a private GitHub remote. Agents never push; the owner does.
+  The repo has a private GitHub remote.
+  Agents never commit to `main` or push, except that the PM promotes `dev` to `main` and pushes on the owner's explicit approval (see `2026-11-15-pm-promote-design.md`).
 - **FR-051** Layout:
 
   ```
@@ -235,7 +235,7 @@ Hermes default model. It takes only a few turns per task.
   to run again. It reads the Telegram bot token and owner user ID from the
   environment and never writes them into the repo. It installs from the
   `main` branch, so a change made by the agents reaches the live profiles only
-  after the owner promotes it and runs `install.sh` again.
+  after the owner promotes it and runs `install.sh` again (or the PM does both on the owner's approval).
 - **FR-054** Hermes's automatic self-improvement review is switched off for
   `pm`, `developer` and `reviewer`, so that their instructions and skills
   change only through `install.sh`. The PM's shell receives `BACKROOM_REPO`
@@ -263,8 +263,8 @@ Hermes default model. It takes only a few turns per task.
   kept to its worktree only by instructions. The reviewer also runs tests and
   the work itself unattended. The owner accepted this for version 1 with three
   guardrails: the deny rules in FR-024 (which stop accidents, not a determined
-  workaround, and do not cover the reviewer), agents never pushing to the
-  remote (denied for opencode, by instruction only for the Hermes profiles),
+  workaround, and do not cover the reviewer), only the PM pushing, and only on
+  the owner's approval (denied for opencode, by instruction only for the Hermes profiles),
   and a working backup of the Mac, which is the owner's to set up before the
   first unattended run. See
   `docs/superpowers/need-review/2026-11-14-auto-approve-without-sandbox.md`.
@@ -314,7 +314,7 @@ plan starts with a trial of each. The fallback applies if the trial fails.
   one message (the line confirming the tasks were created) and nothing else,
   on a run with no blocked task.
 - **SC-003** Every blocked task produces exactly one message.
-- **SC-004** No agent commit appears on `main`.
+- **SC-004** No agent commit appears on `main` except through a promotion the owner approved.
 
 ## Out of scope for version 1
 

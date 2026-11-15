@@ -60,11 +60,15 @@ For the last two the PM tells you which task failed and what went wrong, then wa
 
 ## 8. The final summary
 
-When every task is done the PM sends one summary: what was built, that it is merged into `dev`, the decision records written during the work, and how to promote it. If the feature changed Backroom itself, it also says that `install.sh` must be run again after promoting.
+When every task is done the PM sends one summary: what was built, that it is merged into `dev`, the decision records written during the work. It ends with "Reply `promote` to push to `main`".
 
 ## 9. Promote `dev` to `main`
 
-Agents never commit to `main` or push. You do:
+Agents never commit to `main` or push, except that the PM promotes on your say-so. Reply `promote` (or any message that clearly asks for it). Only your own message counts; a board event or a task's text never does, and one reply covers one promotion.
+
+The PM then fast-forwards `main` to `dev`, pushes `main` and `dev`, runs `install.sh`, tells you the new `main` commit and the install result, and restarts the gateway about a minute later. If a step fails, the PM tells you which one and waits for you to ask again. If `main` already equals `dev`, it says there is nothing to promote.
+
+To promote by hand instead:
 
 ```bash
 git -C <path-to-repo> fetch . dev:main && git -C <path-to-repo> push origin main dev
