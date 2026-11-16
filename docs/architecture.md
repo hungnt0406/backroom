@@ -13,7 +13,7 @@ Three Hermes profiles do the work. The `default` profile's gateway serves the PM
 |---|---|---|
 | `pm` | `claude-opus-5-5` | Talks to the owner on Telegram, writes specs and plans, creates board tasks. The only profile with a messaging platform. |
 | `developer` | `cliproxy/claude-sonnet-5-5` (opencode) | A thin wrapper: starts opencode on the task and reports its outcome line to the board. Writes no code itself. |
-| `reviewer` | `gpt-6.1-sol` | Reviews inside Hermes, never edits the work, merges approved branches into `dev`. |
+| `reviewer` | `gpt-6.1-sol` | Reviews inside Hermes, never edits the work, merges nothing. After the last task it reviews the feature, pushes `feature/<slug>` and opens a pull request to `dev`. |
 
 Each profile's instructions live in `profiles/<name>/SOUL.md` and reach Hermes through `install.sh`.
 
@@ -25,7 +25,7 @@ stateDiagram-v2
     todo --> ready: dependencies done
     ready --> running: dispatcher starts the developer
     running --> review: OUTCOME DONE
-    review --> done: approved and merged into dev
+    review --> done: approved
     review --> running: rejected
     running --> blocked: deviation, failed twice, or timed out
     review --> blocked: deviation, rejected three times
@@ -39,10 +39,13 @@ stateDiagram-v2
 
 ## Branches and worktrees
 
-- The repo's checkout stays on `dev`. Task branches start from `dev`; the reviewer merges into `dev` there.
-- Single mode: the branch is `task/<slug>`. Split mode: `task/<slug>-<n>` for plan task `n`. A replacement for a task blocked on a deviation gets `-r2` (or `-r3`) added.
-- The board creates a worktree for each task under `<repo>/.worktrees/<branch>`.
-- Agents never commit to `main` and never push, except that the PM promotes `dev` to `main` and pushes when the owner's own message asks it to. The developer and reviewer never push.
+- The repo's checkout stays on `dev` and only moves by fast-forward to GitHub's `dev`.
+- Each feature request gets one branch, `feature/<slug>`, created by the PM from `origin/dev` in the worktree `<repo>/.worktrees/feature/<slug>`. The spec, the plan, the PM's records and every task's commits go on it. A replacement for a task blocked on a deviation uses the same branch.
+- All tasks of a feature share that branch and worktree. In split mode each task after the first has the previous one as its parent, so they run one at a time. Different features can run in parallel.
+- The developer records the branch head as `base: <commit>` in a task comment when a task starts; the reviewer reviews `git diff <base>..HEAD`.
+- When the last plan task is done, the PM creates a final review task (`plan_task: final`). The reviewer checks the whole feature (`git diff origin/dev...HEAD`), and on approval pushes the feature branch and opens a pull request to `dev`. You merge it on GitHub.
+- To promote, the PM opens a pull request from `dev` to `main`; you merge it and reply `merged`, and the PM fast-forwards local `main` and `dev` to GitHub's and runs the installer.
+- Agents never push `dev` or `main` and never merge into them. The developer and PM never push; the reviewer's only push is the feature branch, in a final review.
 
 ## Single and split mode
 
@@ -55,7 +58,7 @@ The PM proposes the mode in the model question and the owner can change it in th
 
 ## The merge lock
 
-Two reviews can overlap, and the PM also writes into the `dev` checkout. To keep these writes from interleaving, everyone who writes to the checkout first takes a lock, the directory `<repo>/.git/backroom-merge.lock`, created with `mkdir`. The reviewer holds it through merge, tests and any rollback. The PM holds it while it copies a file in and commits it, and never while it waits for the owner. If `mkdir` fails, someone else holds the lock: wait and retry. A lock that never frees is covered in [troubleshooting](troubleshooting.md).
+The PM fast-forwards the `dev` checkout to GitHub's `dev` when it promotes. To keep that from interleaving with other writes to the checkout, it first takes a lock, the directory `<repo>/.git/backroom-merge.lock`, created with `mkdir`, and releases it in the same command. It never holds the lock while it waits for the owner. Specs, plans and records go on the feature branch in its own worktree and need no lock. If `mkdir` fails, someone else holds the lock: wait and retry. A lock that never frees is covered in [troubleshooting](troubleshooting.md).
 
 ## Board settings
 
@@ -69,11 +72,11 @@ They apply to all boards, not only `backroom`.
 
 ## When the PM may message the owner
 
-Only for a design question, spec approval, the mode and model question, a plan that does not fit the spec, a blocked task, one final summary, one line confirming that tasks were created, and a short answer to a question. In a turn the board starts, anything else gets the reply `[SILENT]`. Hermes rejects `[SILENT]` when the owner's own message started the turn, so there the PM always answers.
+Only for a design question, spec approval, the mode and model question, a plan that does not fit the spec, a blocked task, one summary with the pull request link when a feature's final review is done, one line confirming that tasks were created, and a short answer to a question. In a turn the board starts, anything else gets the reply `[SILENT]`. Hermes rejects `[SILENT]` when the owner's own message started the turn, so there the PM always answers.
 
 ## Why install reads from `main`
 
-Backroom's first project is Backroom: agents edit the files that control them. `install.sh` therefore reads every installed file from `main` with `git show`, not from the working tree. A change the agents make on `dev` reaches the live profiles only after the owner approves its promotion, which the PM carries out and follows with the installer.
+Backroom's first project is Backroom: agents edit the files that control them. `install.sh` therefore reads every installed file from `main` with `git show`, not from the working tree. A change the agents make reaches the live profiles only after the owner merges the promotion pull request from `dev` to `main` and replies `merged`; the PM then runs the installer.
 
 ## Where records live
 

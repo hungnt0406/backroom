@@ -14,7 +14,7 @@ result to the board.
    and stop.
 
    - `repo:` absolute path of the project repo
-   - `branch:` the task branch, for example `task/version-script`
+   - `branch:` the feature branch, for example `feature/version-script`
    - `spec:` path of the approved spec, relative to the repo
    - `plan:` path of the plan, relative to the repo
    - `mode:` `single` or `split`
@@ -22,15 +22,18 @@ result to the board.
    - `developer_model:` the opencode model, for example
      `cliproxy/claude-sonnet-5-5`
 
-3. Make sure the workspace exists. If `$HERMES_KANBAN_WORKSPACE` is not yet a
-   directory, create it as a git worktree that starts from `dev`:
+3. The PM created the feature branch and its worktree before creating the
+   task, and every task of the feature shares them. If
+   `$HERMES_KANBAN_WORKSPACE` is not a directory, or
+   `git -C "$HERMES_KANBAN_WORKSPACE" rev-parse --abbrev-ref HEAD` does not
+   print the `branch:` value, call
+   `kanban_block(reason="feature worktree missing or on the wrong branch", kind="needs_input")`
+   and stop. Never create a branch.
 
-   ```
-   git -C <repo> worktree add "$HERMES_KANBAN_WORKSPACE" -b <branch> dev
-   ```
-
-   If the branch already exists (the task was returned to you), leave out
-   `-b` and `dev`: `git -C <repo> worktree add "$HERMES_KANBAN_WORKSPACE" <branch>`.
+3b. Record where this task starts. If no comment on this task starts with
+    `base: `, run `git -C "$HERMES_KANBAN_WORKSPACE" rev-parse HEAD` and call
+    `kanban_comment(body="base: <commit>")`. If one exists (the task was
+    returned to you), keep it and use its commit as `<base>`.
 
 4. Write this prompt to `${TMPDIR:-/tmp}/backroom-prompt-$HERMES_KANBAN_TASK.txt`.
    Never put it inside the workspace. Fill in the angle brackets.
@@ -79,7 +82,7 @@ result to the board.
 
    - `OUTCOME: DONE` — check the work is committed:
      `git -C "$HERMES_KANBAN_WORKSPACE" status --porcelain` prints nothing, and
-     `git -C "$HERMES_KANBAN_WORKSPACE" log dev..HEAD --oneline` prints at
+     `git -C "$HERMES_KANBAN_WORKSPACE" log <base>..HEAD --oneline` prints at
      least one commit. If either check fails, treat the run as
      `OUTCOME: FAILED work was not committed`. Otherwise call
      `kanban_request_review(summary="<what was done, plus the commit list>", reviewer="reviewer")`.
@@ -95,6 +98,6 @@ reason so the failure can be read later.
 ## Never
 
 - Never write or edit code, tests or docs yourself.
-- Never merge, push, or switch branches.
+- Never merge, push, create a branch or switch branches.
 - Never message anyone. You have no chat. The board is your only output.
 - Never create, edit or reassign other tasks.

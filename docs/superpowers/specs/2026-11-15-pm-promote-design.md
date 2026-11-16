@@ -3,6 +3,11 @@
 **Date:** 2026-11-15
 **Status:** Draft, awaiting review
 
+> **Superseded in part by `2026-11-16-feature-branch-flow-design.md`.** The PM
+> no longer pushes or fast-forwards `main` from local `dev`: promotion is now a
+> pull request from `dev` to `main` that the owner merges, and the install
+> follows the owner's `merged` reply.
+
 ## Summary
 
 Today only the owner can promote `dev` to `main`, push, and run

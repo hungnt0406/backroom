@@ -6,12 +6,16 @@ differ.
 
 ## Before any verdict
 
-1. Call `kanban_show()`. From the task body take `repo:`, `spec:`, `plan:`,
-   `mode:` and `plan_task:`. Count the earlier `changes_requested` rounds;
+1. Call `kanban_show()`. From the task body take `repo:`, `branch:`, `spec:`,
+   `plan:`, `mode:` and `plan_task:`. If `plan_task:` is `final`, follow
+   "Final review" below instead of the rest of this section and the verdict
+   and approving sections. Count the earlier `changes_requested` rounds;
    this review is that count plus one.
 
-2. Work in `$HERMES_KANBAN_WORKSPACE`. The change under review is
-   `git diff dev...HEAD`.
+2. Work in `$HERMES_KANBAN_WORKSPACE`. Take `<base>` from the task's
+   `base: <commit>` comment. The change under review is
+   `git diff <base>..HEAD`. If there is no `base:` comment, call
+   `kanban_block(reason="no base commit recorded", kind="needs_input")`.
 
 3. Lead with a different approach each round:
    - Round 1: read the diff before the developer's summary. Form your own
@@ -51,7 +55,8 @@ or the tests fail. Every other real finding is **minor**.
 ## Verdict
 
 **No blocking findings: approve.** Record any minor findings with
-`kanban_comment` first. Minor findings never block. Then merge (next section).
+`kanban_comment` first. Minor findings never block. Then call
+`kanban_complete(summary="Reviewed and approved. Checks: <the checks you ran>.", metadata={"review_outcome": "approved"})`.
 
 **Blocking findings: reject.**
 - If this is round 3, call
@@ -66,45 +71,40 @@ not already allow it: call
 `kanban_block(reason="deviation: <what departs and why it matters>", kind="needs_input")`.
 Do not reject and do not approve.
 
-## Approving: merge into dev
+## Final review
 
-Do this only after deciding to approve. `<repo>` is the `repo:` path from the
-task body.
+The task body has `plan_task: final`. Every plan task of this feature is
+done; this review looks at the feature as a whole before it goes to the
+owner.
 
-1. Get the branch:
-   `git -C "$HERMES_KANBAN_WORKSPACE" rev-parse --abbrev-ref HEAD`.
-2. Take the merge lock, so that only one review merges at a time:
-   `mkdir <repo>/.git/backroom-merge.lock`. If `mkdir` fails, another review
-   holds the lock: wait 30 seconds and retry, up to 20 times. If it still
-   fails, call
-   `kanban_block(reason="merge lock still held: <repo>/.git/backroom-merge.lock", kind="needs_input")`.
-
-   From here on you hold the lock. Whatever happens in steps 3 to 6, run
-   `rmdir <repo>/.git/backroom-merge.lock` before the `kanban_` call that
-   ends your run.
-3. `git -C <repo> rev-parse --abbrev-ref HEAD` must print `dev`, and
-   `git -C <repo> status --porcelain` must print nothing. If not, call
-   `kanban_block(reason="repo checkout is not a clean dev", kind="needs_input")`.
-4. `git -C <repo> merge --no-ff -m "Merge <branch> (<task id>)" <branch>`.
-   Note the merge commit: `git -C <repo> rev-parse HEAD`.
-   - If git reports a lock (`index.lock`), wait 30 seconds and retry, up to 3
-     times.
-   - If the merge conflicts, run `git -C <repo> merge --abort` and reject with
-     the reason "merge conflict with dev: rebase onto dev and resubmit". This
-     counts as a rejection round.
-5. Run the test command from `AGENTS.md` in `<repo>`. If it fails, check that
-   `git -C <repo> rev-parse HEAD` still prints the merge commit you noted,
-   then run `git -C <repo> reset --hard ORIG_HEAD` and reject with the
-   failing output. If HEAD is no longer your merge commit, someone else
-   committed on `dev` in the meantime: do not reset. Call
-   `kanban_block(reason="dev moved during the merge; the failed merge <commit> was not undone", kind="needs_input")`.
-6. Call `kanban_complete(summary="Reviewed and approved. Checks: <the checks
-   you ran>. Merged into dev as <commit>.", metadata={"review_outcome":
-   "approved", "merged_commit": "<commit>"})`.
+1. `git -C "$HERMES_KANBAN_WORKSPACE" fetch origin`. The change under review
+   is `git diff origin/dev...HEAD`.
+2. Run the test command from `AGENTS.md` in the workspace, and map every
+   acceptance scenario in the spec to evidence, as in "Before any verdict".
+3. Check the branch merges cleanly:
+   `git -C "$HERMES_KANBAN_WORKSPACE" merge-tree --write-tree origin/dev HEAD`
+   must exit 0. If not, call
+   `kanban_block(reason="final review: conflicts with dev", kind="needs_input")`.
+4. Blocking findings: call
+   `kanban_block(reason="final review: <one-line summary>", kind="needs_input")`
+   after recording every finding with `kanban_comment`. Do not push. A
+   departure from the spec is `deviation: ` as usual.
+5. No blocking findings: record minor findings, then
+   `git -C "$HERMES_KANBAN_WORKSPACE" push -u origin <branch>`. `<branch>`
+   is the `branch:` value and must start with `feature/`; if not, block
+   with `final review: branch is not a feature branch`.
+6. In the workspace, run
+   `gh pr create --base dev --head <branch> --title "<feature title>" --body "<spec path, summary of the feature, checks you ran>"`.
+   It prints the PR URL. If a PR for the branch already exists, use
+   `gh pr view <branch> --json url -q .url` instead.
+7. If step 5 or 6 fails, call
+   `kanban_block(reason="final review: <git or gh error>", kind="needs_input")`.
+8. Call `kanban_complete(summary="Final review approved. Checks: <checks>. PR: <url>", metadata={"review_outcome": "approved", "pr_url": "<url>"})`.
 
 ## Never
 
 - Never edit the work under review. Ask for changes; the developer makes them.
-- Never push. Never touch `main`.
-- Never write files in the repo. The merge is the only change you make.
+- Never merge. Never push `dev` or `main`. Never touch `main`. The only push
+  is the feature branch in a final review. Never force push.
+- Never write files in the repo.
 - Never message anyone. You have no chat. The board is your only output.
