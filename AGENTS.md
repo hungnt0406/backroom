@@ -2,7 +2,8 @@
 
 Backroom is a three-role coding team run by Hermes Agent. A PM talks to the
 owner on Telegram, a developer runs opencode on each task, and a reviewer
-checks the work and merges it into `dev`. The design is in
+checks the work on the feature branch and opens the pull request to `dev`. The
+design is in
 `docs/superpowers/specs/2026-11-14-backroom-design.md`.
 
 ## Tests
@@ -14,12 +15,18 @@ machine. The owner runs it. Agents do not.
 
 ## Branches
 
-- Work happens on task branches created from `dev`.
-- The reviewer merges approved task branches into `dev`.
-- Agents never commit to `main` and never push, except that the PM promotes `dev` to `main`
-  and pushes when the owner's own message asks it to, as in
-  `docs/superpowers/specs/2026-11-15-pm-promote-design.md`. The developer
-  and reviewer never push.
+- Each feature request gets one branch, `feature/<slug>`, created from
+  GitHub's `dev`. Its spec, plan, records and every task's commits go on it.
+- The reviewer reviews each task on that branch and merges nothing. When the
+  last task is done, a final review checks the whole feature; on approval
+  the reviewer pushes the feature branch and opens a pull request to `dev`.
+- The owner merges pull requests on GitHub. To promote, the PM opens a pull
+  request from `dev` to `main`; the owner merges it.
+- Agents never push `dev` or `main` and never merge into them. Agents
+  never commit to `main` or `dev`; the local `dev` and `main` only fast-forward
+  to GitHub's. The developer and PM never push. The reviewer's only push is the
+  feature branch, in a final review. See
+  `docs/superpowers/specs/2026-11-16-feature-branch-flow-design.md`.
 
 ## Conventions
 

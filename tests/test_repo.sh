@@ -167,12 +167,29 @@ else
 fi
 
 # pm-promote
-has AGENTS.md 'except that the PM promotes `dev` to `main`'
 has AGENTS.md 'Running `install.sh` is the only time an agent writes under `~/.hermes`'
-has docs/superpowers/specs/2026-11-14-backroom-design.md 'except that the PM promotes `dev` to `main`'
-has docs/usage.md 'Reply `promote`'
 has docs/troubleshooting.md 'backroom-restart.log'
 has docs/superpowers/need-review/2026-11-15-pm-may-push.md 'approved verbally, logged for re-review'
 has docs/superpowers/need-review/2026-11-15-pm-may-push.md '**Alternatives — pros & cons**'
+
+
+# feature-branch-flow
+has AGENTS.md 'feature/<slug>'
+has AGENTS.md 'Agents never push `dev` or `main` and never merge into them'
+has AGENTS.md 'the reviewer pushes the feature branch and opens a pull request to `dev`'
+lacks AGENTS.md 'The reviewer merges approved task branches into `dev`'
+has README.md 'feature/<slug>'
+lacks README.md 'pushes and reinstalls'
+has docs/architecture.md 'feature/<slug>'
+lacks docs/architecture.md 'task/<slug>'
+has docs/usage.md 'reply `merged`'
+lacks docs/usage.md 'push origin main dev'
+has docs/setup.md 'gh auth status'
+has docs/troubleshooting.md 'final review: '
+has docs/superpowers/specs/2026-11-14-backroom-design.md '2026-11-16-feature-branch-flow-design.md'
+has docs/superpowers/specs/2026-11-15-pm-promote-design.md '2026-11-16-feature-branch-flow-design.md'
+has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md 'approved verbally, logged for re-review'
+has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md '**Alternatives — pros & cons**'
+has CHANGELOG.md 'feature/<slug>'
 
 exit "$fail"

@@ -19,8 +19,10 @@
 Backroom is a small coding team that runs on your Mac. You message a PM bot on
 Telegram with a feature request. The PM asks design questions, writes a spec
 and a plan, and puts the work on a Hermes kanban board. A developer (opencode)
-and a reviewer then work through the tasks silently, and approved work is
-merged into `dev`. You read one summary and reply `promote`; the PM promotes `dev` to `main`, pushes and reinstalls.
+and a reviewer then work through the tasks silently on one `feature/<slug>`
+branch. When the last task is done, the reviewer opens a pull request to `dev`
+and you merge it on GitHub. Reply `promote` and the PM opens a pull request
+from `dev` to `main`; you merge that too, reply `merged`, and the PM reinstalls.
 Backroom builds itself: its first project is this repo.
 
 ## Contents
@@ -41,8 +43,9 @@ flowchart LR
     Board --> Dev["Developer (opencode)"]
     Dev -->|review requested| Rev[Reviewer]
     Rev -->|reject| Dev
-    Rev -->|approve, merge| DevBranch[["dev branch"]]
-    DevBranch -->|owner approves, PM promotes| Main[["main branch"]]
+    Rev -->|final review: push, PR| PR1[["PR to dev"]]
+    PR1 -->|owner merges| DevBranch[["dev branch"]]
+    DevBranch -->|PM opens PR, owner merges| Main[["main branch"]]
     Board -.->|blocked| PM
     PM -.->|decision needed| Owner
 ```
@@ -51,7 +54,7 @@ flowchart LR
 |---|---|---|
 | **PM** | Hermes profile `pm`, on Telegram | Talks to you, writes the spec and plan, creates the board tasks, reports blocked tasks and the final summary. Never writes code. |
 | **Developer** | Hermes profile `developer`, running opencode with `cliproxy/claude-sonnet-5-5` | Runs opencode headless on a task in its own worktree and reports the outcome to the board. |
-| **Reviewer** | Hermes profile `reviewer`, model `gpt-6.1-sol` | Reviews the diff, runs the tests, then approves and merges into `dev`, or sends the task back. |
+| **Reviewer** | Hermes profile `reviewer`, model `gpt-6.1-sol` | Reviews the diff, runs the tests, then approves or sends the task back. After the last task it reviews the whole feature, pushes the feature branch and opens a pull request to `dev`. |
 
 ## Features
 
@@ -59,7 +62,8 @@ flowchart LR
 - 📝 **Specs and plans in git.** Every feature leaves an approved spec and a plan under `docs/superpowers/`.
 - 🤫 **Silent execution.** After the model question you hear about blocked tasks and one final summary, not progress.
 - 🔀 **Single or split mode.** One developer run for small plans, one task per plan step for larger ones.
-- 🔒 **Merge lock.** One review merges into `dev` at a time.
+- 🌿 **One branch per feature.** Every task of a feature commits on `feature/<slug>`; you merge two pull requests on GitHub, one to `dev` and one to `main`.
+- 🔒 **Merge lock.** Guards the checkout while the PM fast-forwards `dev`.
 - 🧾 **Decision records.** Choices the agents make on their own are written down, one file each.
 - 🛡️ **Install from `main` only.** A change the agents make reaches the live profiles only after you approve the promotion.
 
@@ -99,7 +103,7 @@ backroom/
 | Doc | What's inside |
 |---|---|
 | [Setup](docs/setup.md) | Prerequisites, the Telegram bot, what `install.sh` does, checking the install |
-| [Usage](docs/usage.md) | The owner's guide, from a feature request to promoting `dev` to `main` |
+| [Usage](docs/usage.md) | The owner's guide, from a feature request to the pull requests to `dev` and `main` |
 | [Architecture](docs/architecture.md) | Roles, task lifecycle, branches, merge lock, single and split mode |
 | [Troubleshooting](docs/troubleshooting.md) | Symptom, cause and fix for the common problems |
 | [Records index](docs/superpowers/README.md) | Every spec, plan, decision and need-review record |
@@ -109,9 +113,9 @@ backroom/
 
 Run `bash tests/run.sh` from the repo root. It must print `ALL PASSED`.
 
-- Work happens on task branches created from `dev`.
-- The reviewer merges approved task branches into `dev`.
-- Agents never commit to `main` and never push, except that the PM promotes `dev` to `main` and pushes when your own message asks it to. The developer and reviewer never push.
+- Each feature is built on one `feature/<slug>` branch created from GitHub's `dev`.
+- The reviewer merges nothing. Its final review pushes the feature branch and opens a pull request to `dev`; you merge it. To promote, the PM opens a pull request from `dev` to `main`; you merge it.
+- Agents never push `dev` or `main` and never merge into them. The developer and PM never push; the reviewer's only push is the feature branch.
 
 Conventions, record formats and the rest are in [AGENTS.md](AGENTS.md).
 

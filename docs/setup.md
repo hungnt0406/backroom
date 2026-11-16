@@ -8,6 +8,7 @@ that the install is sound. The installer is safe to run again.
 
 - git and curl. The installer does not install them.
 - A clone of this repo. The clone must have a `main` branch.
+- `gh` (GitHub CLI), logged in with push access to the repo: check with `gh auth status`. The reviewer pushes feature branches and opens pull requests with it, and the PM opens the promotion pull request.
 - A Telegram bot token. Message @BotFather, create a bot and copy the token.
 - Your numeric Telegram user id. The bot answers only this user.
 
@@ -74,11 +75,11 @@ The installer never waits for input, so the PM can run it after a promotion. Whe
 
 You do not set `BACKROOM_REPO` or `BACKROOM_OWNER_CHAT_ID` yourself. The PM proposes the two models from `BACKROOM_DEVELOPER_MODEL` and `BACKROOM_REVIEWER_MODEL`. If any of these four is empty in the PM's shell, the PM tells you to run `install.sh` again.
 
-`install.sh` reads files from `main`, not from your working tree. A change made on `dev` goes live only after you promote it to `main` and run the installer again.
+`install.sh` reads files from `main`, not from your working tree. A change goes live only after you merge the promotion pull request from `dev` to `main` and the installer runs again.
 
 ## The superpowers pin
 
-`superpowers.pin` at the repo root has two lines: the fork's URL and a full commit id. `install.sh` clones the fork there and checks out that commit (detached) when `SUPERPOWERS_DIR` does not exist. It never updates an existing folder. To bump the pin, edit the file, promote the change to `main`, and update `~/superpowers-fork` by hand.
+`superpowers.pin` at the repo root has two lines: the fork's URL and a full commit id. `install.sh` clones the fork there and checks out that commit (detached) when `SUPERPOWERS_DIR` does not exist. It never updates an existing folder. To bump the pin, edit the file, merge the change into `main`, and update `~/superpowers-fork` by hand.
 
 ## Start the gateway
 
@@ -100,7 +101,7 @@ It checks the live Hermes install on your machine and ends with `INSTALL OK` or 
 
 ## When to re-run the installer
 
-- After you promote a change to Backroom itself (profiles, the runner, `install.sh`) from `dev` to `main`.
+- After you merge a change to Backroom itself (profiles, the runner, `install.sh`) into `main`.
 - When the PM says `BACKROOM_REPO` or `BACKROOM_OWNER_CHAT_ID` is empty.
 - After a failed install. It tells you which step stopped; earlier steps are done, so fix the error and run it again.
 
