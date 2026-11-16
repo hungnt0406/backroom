@@ -10,6 +10,13 @@ has() { # has <file> <fixed string>
     echo "FAIL $1: missing '$2'"; fail=1
   fi
 }
+lacks() { # lacks <file> <fixed string>
+  if [ -f "$1" ] && ! grep -qF -- "$2" "$1"; then
+    echo "ok   $1: no '$2'"
+  else
+    echo "FAIL $1: still has '$2'"; fail=1
+  fi
+}
 
 # Task 1
 has .gitignore '.worktrees/'
@@ -44,7 +51,12 @@ fi
 has profiles/developer/SOUL.md 'bin/run-opencode.sh'
 has profiles/developer/SOUL.md 'BACKROOM HEADLESS RUN'
 has profiles/developer/SOUL.md 'developer_model:'
-has profiles/developer/SOUL.md 'worktree add "$HERMES_KANBAN_WORKSPACE" -b <branch> dev'
+has profiles/developer/SOUL.md 'for example `feature/version-script`'
+has profiles/developer/SOUL.md 'kanban_comment(body="base: <commit>")'
+has profiles/developer/SOUL.md 'log <base>..HEAD --oneline'
+has profiles/developer/SOUL.md 'Never create a branch'
+lacks profiles/developer/SOUL.md 'log dev..HEAD'
+lacks profiles/developer/SOUL.md '-b <branch> dev'
 has profiles/developer/SOUL.md 'reviewer="reviewer"'
 has profiles/developer/SOUL.md 'deviation: '
 has profiles/developer/SOUL.md 'failed twice: '
@@ -53,17 +65,23 @@ has profiles/developer/SOUL.md 'You do not write code yourself'
 
 # Task 5
 has profiles/reviewer/SOUL.md 'sdlc-review'
-has profiles/reviewer/SOUL.md 'git diff dev...HEAD'
+has profiles/reviewer/SOUL.md 'git diff <base>..HEAD'
+has profiles/reviewer/SOUL.md '## Final review'
+has profiles/reviewer/SOUL.md 'git diff origin/dev...HEAD'
+has profiles/reviewer/SOUL.md 'git -C "$HERMES_KANBAN_WORKSPACE" push -u origin <branch>'
+has profiles/reviewer/SOUL.md 'gh pr create --base dev --head <branch>'
+has profiles/reviewer/SOUL.md 'final review: '
+has profiles/reviewer/SOUL.md '"pr_url"'
+has profiles/reviewer/SOUL.md 'Never merge'
+has profiles/reviewer/SOUL.md 'Never push `dev` or `main`'
+lacks profiles/reviewer/SOUL.md 'merge --no-ff'
+lacks profiles/reviewer/SOUL.md 'reset --hard'
+lacks profiles/reviewer/SOUL.md 'Merged into dev'
 has profiles/reviewer/SOUL.md 'introduced by this change'
 has profiles/reviewer/SOUL.md 'shown it can happen'
 has profiles/reviewer/SOUL.md 'A claim is not evidence'
 has profiles/reviewer/SOUL.md 'rejected three times: '
 has profiles/reviewer/SOUL.md 'deviation: '
-has profiles/reviewer/SOUL.md 'merge --no-ff'
-has profiles/reviewer/SOUL.md 'reset --hard ORIG_HEAD'
-has profiles/reviewer/SOUL.md 'Never push'
-has profiles/reviewer/SOUL.md 'backroom-merge.lock'
-has profiles/reviewer/SOUL.md 'no longer your merge commit'
 
 # Task 6
 has profiles/pm/SOUL.md '[SILENT]'
@@ -92,7 +110,6 @@ has profiles/pm/SOUL.md 'BACKROOM_REPO'
 has profiles/pm/SOUL.md 'Do not unblock'
 has profiles/pm/SOUL.md 'backroom-merge.lock'
 has profiles/pm/SOUL.md 'kanban --board backroom create'
-has profiles/pm/SOUL.md '--branch <branch>'
 has profiles/pm/SOUL.md '--chat-id "$BACKROOM_OWNER_CHAT_ID"'
 has profiles/pm/SOUL.md 'kanban --board backroom archive'
 has profiles/pm/SOUL.md 'Started: '
@@ -101,8 +118,6 @@ has profiles/pm/SOUL.md 'Never read or source your `.env`'
 has profiles/pm/SOUL.md 'Go as proposed'
 has profiles/pm/SOUL.md 'in one terminal command'
 has profiles/pm/SOUL.md '## Promoting dev to main'
-has profiles/pm/SOUL.md 'git -C "$BACKROOM_REPO" fetch . dev:main'
-has profiles/pm/SOUL.md 'git -C "$BACKROOM_REPO" push origin main dev'
 has profiles/pm/SOUL.md 'TELEGRAM_OWNER_ID="$BACKROOM_OWNER_CHAT_ID" bash "$BACKROOM_REPO/install.sh"'
 has profiles/pm/SOUL.md 'start_new_session=True'
 has profiles/pm/SOUL.md 'sleep 60; hermes -p default gateway restart'
@@ -110,14 +125,22 @@ has profiles/pm/SOUL.md 'backroom-restart.log'
 has profiles/pm/SOUL.md 'A turn the board woke you for is never approval'
 has profiles/pm/SOUL.md 'One approval allows one promotion'
 has profiles/pm/SOUL.md 'Never force push'
-has profiles/pm/SOUL.md 'Reply `promote` to push to `main`'
 has profiles/developer/SOUL.md 'Never push'
 has profiles/reviewer/SOUL.md 'Never touch `main`'
-if grep -qF 'Never commit to `main` and never push.' profiles/pm/SOUL.md; then
-  echo "FAIL profiles/pm/SOUL.md still has the old never-push rule"; fail=1
-else
-  echo "ok   profiles/pm/SOUL.md: old never-push rule replaced"
-fi
+has profiles/pm/SOUL.md 'worktree add "$BACKROOM_REPO/.worktrees/feature/<slug>" -b feature/<slug> origin/dev'
+has profiles/pm/SOUL.md '--branch feature/<slug>'
+has profiles/pm/SOUL.md 'plan_task: final'
+has profiles/pm/SOUL.md 'final review: '
+has profiles/pm/SOUL.md 'gh pr create --base main --head dev'
+has profiles/pm/SOUL.md 'gh pr view'
+has profiles/pm/SOUL.md 'merge --ff-only origin/dev'
+has profiles/pm/SOUL.md 'fetch origin main:main'
+has profiles/pm/SOUL.md 'reply `merged`'
+has profiles/pm/SOUL.md 'Never push.'
+lacks profiles/pm/SOUL.md 'push origin'
+lacks profiles/pm/SOUL.md 'fetch . dev:main'
+lacks profiles/pm/SOUL.md 'task/<slug>'
+lacks profiles/pm/SOUL.md 'Never commit to `main` and never push.'
 
 # Task 7
 has install.sh 'keep the bot token the pm already has'
@@ -144,12 +167,29 @@ else
 fi
 
 # pm-promote
-has AGENTS.md 'except that the PM promotes `dev` to `main`'
 has AGENTS.md 'Running `install.sh` is the only time an agent writes under `~/.hermes`'
-has docs/superpowers/specs/2026-11-14-backroom-design.md 'except that the PM promotes `dev` to `main`'
-has docs/usage.md 'Reply `promote`'
 has docs/troubleshooting.md 'backroom-restart.log'
 has docs/superpowers/need-review/2026-11-15-pm-may-push.md 'approved verbally, logged for re-review'
 has docs/superpowers/need-review/2026-11-15-pm-may-push.md '**Alternatives — pros & cons**'
+
+
+# feature-branch-flow
+has AGENTS.md 'feature/<slug>'
+has AGENTS.md 'Agents never push `dev` or `main` and never merge into them'
+has AGENTS.md 'the reviewer pushes the feature branch and opens a pull request to `dev`'
+lacks AGENTS.md 'The reviewer merges approved task branches into `dev`'
+has README.md 'feature/<slug>'
+lacks README.md 'pushes and reinstalls'
+has docs/architecture.md 'feature/<slug>'
+lacks docs/architecture.md 'task/<slug>'
+has docs/usage.md 'reply `merged`'
+lacks docs/usage.md 'push origin main dev'
+has docs/setup.md 'gh auth status'
+has docs/troubleshooting.md 'final review: '
+has docs/superpowers/specs/2026-11-14-backroom-design.md '2026-11-16-feature-branch-flow-design.md'
+has docs/superpowers/specs/2026-11-15-pm-promote-design.md '2026-11-16-feature-branch-flow-design.md'
+has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md 'approved verbally, logged for re-review'
+has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md '**Alternatives — pros & cons**'
+has CHANGELOG.md 'feature/<slug>'
 
 exit "$fail"

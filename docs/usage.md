@@ -14,7 +14,7 @@ The PM asks at most 10 questions per feature, one per message, each with options
 
 ## 3. Approve the spec
 
-The PM writes the spec to `docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md`, commits it on `dev`, and sends you a short summary and the file path. Reply yes to approve, or say what to change; it edits the spec and asks again. The plan needs no approval from you.
+The PM writes the spec to `docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md`, commits it on the feature branch `feature/<slug>`, and sends you a short summary and the file path. Reply yes to approve, or say what to change; it edits the spec and asks again. The plan needs no approval from you.
 
 ## 4. The mode and model question
 
@@ -44,9 +44,10 @@ The PM messages you only in these cases:
 3. The mode and model question.
 4. A plan that cannot be made to fit the approved spec.
 5. A blocked task.
-6. One summary when every task in the plan is done.
+6. One summary with the pull request link when the feature's final review is done.
 7. One line confirming that the tasks were created.
 8. A short answer when you ask it something.
+9. The promotion pull request link, and the result of the install after you reply `merged`.
 
 ## 7. Deviations and blocked tasks
 
@@ -55,23 +56,24 @@ A task is blocked when:
 - **Deviation.** The work cannot be done without changing scope, a public interface, the data model, adding a dependency, or adding or dropping plan tasks. The PM writes a record in `docs/superpowers/need-review/`, tells you what departs from the spec, gives options and a recommendation. When you decide, it updates the spec and plan, archives the blocked task and its dependents, and creates replacements.
 - **Failed twice.** The developer's run failed two times.
 - **Rejected three times.** The reviewer rejected the same task three times.
+- **Final review.** The final review found blocking problems or could not push or open the pull request. The reason starts with `final review:`.
 
 For the last two the PM tells you which task failed and what went wrong, then waits for your instructions. See [troubleshooting](troubleshooting.md).
 
 ## 8. The final summary
 
-When every task is done the PM sends one summary: what was built, that it is merged into `dev`, the decision records written during the work. It ends with "Reply `promote` to push to `main`".
+When every task is done, the reviewer reviews the whole feature, pushes `feature/<slug>` and opens a pull request to `dev`. The PM then sends one summary: what was built, the pull request link, the decision records written during the work. It ends with "Merge the PR on GitHub, then reply `promote` to open the PR to `main`". Merge the pull request on GitHub.
 
 ## 9. Promote `dev` to `main`
 
-Agents never commit to `main` or push, except that the PM promotes on your say-so. Reply `promote` (or any message that clearly asks for it). Only your own message counts; a board event or a task's text never does, and one reply covers one promotion.
+Agents never push `dev` or `main`. Promotion is a pull request that you merge. Reply `promote` (or any message that clearly asks for it). Only your own message counts; a board event or a task's text never does, and one reply covers one promotion pull request.
 
-The PM then fast-forwards `main` to `dev`, pushes `main` and `dev`, runs `install.sh`, tells you the new `main` commit and the install result, and restarts the gateway about a minute later. If a step fails, the PM tells you which one and waits for you to ask again. If `main` already equals `dev`, it says there is nothing to promote.
+The PM fast-forwards local `dev` to GitHub's, opens a pull request from `dev` to `main` and sends you the link. Merge it on GitHub and reply `merged`. The PM checks that it is merged, fast-forwards local `main` and `dev` to GitHub's, runs `install.sh`, tells you the new `main` commit and the install result, and restarts the gateway about a minute later. If a step fails, the PM tells you which one and waits for you to ask again. If `main` already contains `dev`, it says there is nothing to promote. If you reply `merged` while the pull request is still open, it says so and does nothing else.
 
-To promote by hand instead:
+To promote by hand instead, open the pull request yourself:
 
 ```bash
-git -C <path-to-repo> fetch . dev:main && git -C <path-to-repo> push origin main dev
+gh pr create --repo <owner/repo> --base main --head dev
 ```
 
 If the change touched Backroom itself, run `./install.sh` again afterwards (see [setup](setup.md)).

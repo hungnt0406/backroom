@@ -6,11 +6,11 @@ not here, send `/kanban list` to the PM bot to see the state of every task.
 
 ### The merge lock is stuck
 
-The PM tells you the lock at `<path-to-repo>/.git/backroom-merge.lock` is stuck, or a task is blocked with `merge lock still held`.
+The PM tells you the lock at `<path-to-repo>/.git/backroom-merge.lock` is stuck.
 
-**Cause:** A review or the PM took the lock and did not release it, for example because it was interrupted mid-merge. Others wait for it and give up after a while.
+**Cause:** The PM took the lock to fast-forward `dev` and did not release it, for example because it was interrupted. It gives up waiting after a while.
 
-**Fix:** Make sure no review is running (`/kanban list` shows no task in review). Then remove the lock:
+**Fix:** Make sure the PM is not in the middle of a promotion. Then remove the lock:
 
 ```bash
 rmdir <path-to-repo>/.git/backroom-merge.lock
@@ -30,9 +30,9 @@ The block reason starts with `failed twice:`.
 
 The block reason starts with `rejected three times:`.
 
-**Cause:** The reviewer found blocking problems in three rounds. A merge conflict with `dev`, or tests that fail on `dev` after the merge, count as rejections too.
+**Cause:** The reviewer found blocking problems in three rounds.
 
-**Fix:** Read the reason and the reviewer's comments on the task. Decide whether to change the spec, the plan or the code, and tell the PM. It creates a replacement task on a new branch.
+**Fix:** Read the reason and the reviewer's comments on the task. Decide whether to change the spec, the plan or the code, and tell the PM. It creates a replacement task on the same feature branch.
 
 ### A task timed out
 
@@ -48,7 +48,23 @@ The PM tells you what departs from the spec and gives options.
 
 **Cause:** The developer or reviewer found that the work needs a change to scope, a public interface, the data model, a new dependency, or tasks added or dropped.
 
-**Fix:** Pick an option. The PM records the case in `docs/superpowers/need-review/`, updates the spec and plan, archives the blocked task and everything that depends on it, and creates replacements. It does not unblock the old task, because its worktree still holds the old spec and plan.
+**Fix:** Pick an option. The PM records the case in `docs/superpowers/need-review/`, updates the spec and plan, archives the blocked task and everything that depends on it, and creates replacements. It does not unblock the old task, because its run already read the old spec and plan.
+
+### The final review is blocked
+
+The block reason starts with `final review: `.
+
+**Cause:** The reviewer found blocking problems in the whole feature, the feature branch conflicts with `origin/dev` (`final review: conflicts with dev`), or `git push` or `gh pr create` failed and the reason carries git's or gh's error. No pull request was opened.
+
+**Fix:** Read the reason and the reviewer's comments on the task. For a conflict, tell the PM what to do; the branch must be brought up to date with `dev`. For a push or `gh` error, fix it (see below) and tell the PM to create a new final review task.
+
+### `gh` is not logged in
+
+The final review or a promotion stops with a `gh` error such as "authentication required".
+
+**Cause:** `gh` is not logged in on this machine, or the account cannot push to the repo.
+
+**Fix:** Run `gh auth status`, then `gh auth login` if needed, and check that the account has push access to the repo. Then tell the PM to try again.
 
 ### The PM bot does not answer
 

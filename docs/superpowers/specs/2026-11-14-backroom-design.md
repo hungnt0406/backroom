@@ -133,6 +133,9 @@ as specified. Expect one message for each.
   creates one board task for the whole plan with a 2-hour cap. Every board
   task gets a worktree at `<repo>/.worktrees/<branch>`. Automatic task
   decomposition is turned off so that tasks come only from the plan.
+  *Superseded in part by `2026-11-16-feature-branch-flow-design.md`: every
+  task of a feature uses one `feature/<slug>` branch and worktree, and split
+  tasks run one at a time.*
 
 ### Default models
 
@@ -189,7 +192,10 @@ Hermes default model. It takes only a few turns per task.
 - **FR-035** On approval the reviewer merges the task branch into `dev`, runs
   the tests again on `dev`, and marks the task done. If the merge conflicts or
   the tests fail, it undoes the merge and returns the task to the developer
-  with the reason.
+  with the reason. *Superseded by `2026-11-16-feature-branch-flow-design.md`:
+  the reviewer merges nothing; it approves each task on the feature branch,
+  and a final review pushes the feature branch and opens a pull request to
+  `dev`.*
 - **FR-036** On rejection the task returns to the developer with each finding's
   location, how to reproduce it, and what would resolve it. On the third
   rejection of the same task the reviewer blocks it instead.
@@ -214,9 +220,13 @@ Hermes default model. It takes only a few turns per task.
 ### Repository
 
 - **FR-050** The repo is `~/workspace/backroom` with branches `main` and
-  `dev`. The local checkout stays on `dev`, and task branches start from it.
-  The repo has a private GitHub remote.
-  Agents never commit to `main` or push, except that the PM promotes `dev` to `main` and pushes on the owner's explicit approval (see `2026-11-15-pm-promote-design.md`).
+  `dev`. The local checkout stays on `dev`, and each feature's `feature/<slug>`
+  branch starts from GitHub's `dev`. The repo has a private GitHub remote.
+  Agents never push `dev` or `main` and never merge into them; the reviewer's
+  only push is a feature branch in a final review, and promotion is a pull
+  request from `dev` to `main` that the owner merges (see
+  `2026-11-16-feature-branch-flow-design.md`, which supersedes the earlier
+  text of this requirement and `2026-11-15-pm-promote-design.md`).
 - **FR-051** Layout:
 
   ```
@@ -252,7 +262,7 @@ Hermes default model. It takes only a few turns per task.
 | opencode exits with an error or no outcome line | Counts as a failed run; retried once, then blocked. |
 | opencode hangs | Killed at the 1-hour cap; counts as a failed run. |
 | Three rejections of one task | Blocked; owner is messaged. |
-| Merge conflict or failing tests on `dev` | Merge undone; task returns to the developer. |
+| Merge conflict or failing tests on `dev` | Merge undone; task returns to the developer. *Superseded by `2026-11-16-feature-branch-flow-design.md`: a conflict with `dev` blocks the final review.* |
 | Mac asleep or restarted | Work pauses and resumes when the gateway is back. |
 | Owner wants to stop everything | `hermes pause` in a terminal. |
 

@@ -5,6 +5,10 @@ All notable changes to Backroom are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Work for each feature goes on one `feature/<slug>` branch; the reviewer opens a PR to `dev` and the PM opens a PR from `dev` to `main`. No agent pushes or merges `dev` or `main`.
+
 ### Added
 
 - `install.sh` now works on a fresh macOS or Linux machine: it installs Hermes and opencode if missing, checks the models, clones the superpowers fork at the commit in `superpowers.pin`, wires opencode without editing `opencode.json`, and sets up the gateway when none exists. The developer and reviewer models are settings (`BACKROOM_DEVELOPER_MODEL`, `BACKROOM_REVIEWER_MODEL`). `INSTALL.md` tells an AI agent how to drive the install.
