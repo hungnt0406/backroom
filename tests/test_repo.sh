@@ -10,6 +10,13 @@ has() { # has <file> <fixed string>
     echo "FAIL $1: missing '$2'"; fail=1
   fi
 }
+lacks() { # lacks <file> <fixed string>
+  if [ -f "$1" ] && ! grep -qF -- "$2" "$1"; then
+    echo "ok   $1: no '$2'"
+  else
+    echo "FAIL $1: still has '$2'"; fail=1
+  fi
+}
 
 # Task 1
 has .gitignore '.worktrees/'
@@ -44,7 +51,12 @@ fi
 has profiles/developer/SOUL.md 'bin/run-opencode.sh'
 has profiles/developer/SOUL.md 'BACKROOM HEADLESS RUN'
 has profiles/developer/SOUL.md 'developer_model:'
-has profiles/developer/SOUL.md 'worktree add "$HERMES_KANBAN_WORKSPACE" -b <branch> dev'
+has profiles/developer/SOUL.md 'for example `feature/version-script`'
+has profiles/developer/SOUL.md 'kanban_comment(body="base: <commit>")'
+has profiles/developer/SOUL.md 'log <base>..HEAD --oneline'
+has profiles/developer/SOUL.md 'Never create a branch'
+lacks profiles/developer/SOUL.md 'log dev..HEAD'
+lacks profiles/developer/SOUL.md '-b <branch> dev'
 has profiles/developer/SOUL.md 'reviewer="reviewer"'
 has profiles/developer/SOUL.md 'deviation: '
 has profiles/developer/SOUL.md 'failed twice: '
