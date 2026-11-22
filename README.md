@@ -38,19 +38,7 @@ reinstalls Backroom, which updates every project's team.
 
 ## How it works
 
-```mermaid
-flowchart LR
-    Owner([Owner]) -->|request| PM["PM (Telegram)"]
-    PM -->|spec + plan| Board[("Kanban board")]
-    Board --> Dev["Developer (opencode)"]
-    Dev -->|review requested| Rev[Reviewer]
-    Rev -->|reject| Dev
-    Rev -->|final review: push, PR| PR1[["PR to dev"]]
-    PR1 -->|owner merges| DevBranch[["dev branch"]]
-    DevBranch -->|PM opens PR, owner merges| Main[["main branch"]]
-    Board -.->|blocked| PM
-    PM -.->|decision needed| Owner
-```
+![How it works](docs/images/how-it-works.drawio.svg)
 
 | Role | Runs on | Does |
 |---|---|---|
