@@ -1,0 +1,11 @@
+# Update-all runs each project in its own subshell
+
+- **Decision** — Pending owner decision. Recommended: accept the subshell-per-project loop and update the plan.
+- **Context** — Task 3 of the multi-project plan (t_cd834a54). The plan said the no-flag loop calls `check_project` "in the current shell, not in a subshell or `$(...)`", so that `P_PATH` is set and errors print once. The developer runs each project's `creds`, `check_project` and `install_project` together inside `( ... ) &; wait $!` (`install.sh:333-340`) and prints one `project <name> failed` line per failed project at the end instead of calling `stop` (`docs/superpowers/decisions/2026-11-22-update-all-subshell-per-project.md`). The reviewer blocked because this departs from the written rule. Tests pass.
+- **Options considered** — (a) Accept the per-project subshell, update the plan. (b) Call everything in the main shell; then the first failing project ends the whole run (`stop` exits), contradicting "record the failure and continue". (c) Re-run `install.sh --project --name` once per project; repeats the shared steps each time.
+- **Reasoning** — Inside the subshell `check_project` still runs directly (not in `$(...)`), so `P_PATH` reaches `install_project` and the error prints once. The subshell is what lets one project fail without stopping the others, while keeping `set -e`. It also clears the caller's token and models so every project keeps its own (FR-002).
+- **Impact** — (a) No rework; the "current shell" rule now means "not inside `$(...)`". (b) A broken project blocks updates of all the others. (c) Slower, more output, more code.
+- **Next steps** — Owner decides. PM updates the plan, archives t_cd834a54 and its dependents, and recreates them.
+- **Why this needs review** — It changes a rule the approved plan set for this task.
+- **Trade-off** — Following the plan's wording versus letting one broken project not block the rest.
+- **Alternatives — pros & cons** — (a) Pros: built and tested, failures isolated, own creds per project. Cons: background subshell is a little unusual. (b) Pros: matches the wording, simplest. Cons: breaks the "continue after a failure" requirement. (c) Pros: no subshell tricks. Cons: shared steps repeated per project, slower, noisier.
