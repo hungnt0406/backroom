@@ -220,9 +220,12 @@ install and restart steps run only when `BACKROOM_PROJECT` is `backroom`.
 - **FR-024** It reassigns every open task on board `backroom` from
   `developer` to `developer-backroom` and from `reviewer` to
   `reviewer-backroom`, and moves the PM's notify subscriptions to
-  `pm-backroom`. A subscription is added for `pm-backroom` before the old one
-  is removed, so a failure in between never loses it and a rerun finishes the
-  move.
+  `pm-backroom`. Hermes keys a subscription by task, platform, chat and
+  thread, not by owner profile, so each one is moved by removing the old row
+  and then adding it with `--notifier-profile pm-backroom`. If adding fails,
+  the migration adds the old row back (same chat, thread, chat type, delivery
+  mode, `--notifier-profile pm`) and stops; a rerun finishes the move. Only a
+  kill between the two commands can lose a subscription.
 - **FR-025** It turns off Telegram on the old `pm` (removes the bot token from
   its `.env`, keeping a copy in `pm-backroom`) so two profiles never poll the
   same bot. It deletes no profile.
