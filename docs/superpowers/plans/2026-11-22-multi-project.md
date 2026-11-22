@@ -127,7 +127,7 @@ Covers FR-002 (no-flag mode), FR-010; failure row "installer fails partway".
 **Files:** Modify `install.sh`; Test `tests/test_install.sh`.
 
 **Interfaces:**
-- Consumes: `install_project`, `reg_names`, `reg_path`, `check_project` (sets `P_PATH`; the loop calls it in the current shell, not in a subshell or `$(...)`).
+- Consumes: `install_project`, `reg_names`, `reg_path`, `check_project` (sets `P_PATH`; call it directly, never inside `$(...)`). Each project's `creds`, `check_project` and `install_project` run together in one background subshell, `( ... ) &` then `wait $!`, so one failing project does not end the run (owner decision, `docs/superpowers/need-review/2026-11-22-update-all-subshell.md`).
 - Produces: `apply_limits` (sets the four default-profile values). No-flag mode keeps each project's token, owner id and models from its own `pm-<name>/.env`.
 
 - [ ] **Step 1: Failing tests** (`# multi-project: update all`): install `shop` and `blog` (different tokens), then run with no flags and no `TELEGRAM_*` env:
@@ -136,7 +136,7 @@ Covers FR-002 (no-flag mode), FR-010; failure row "installer fails partway".
   - stub log has `-p default config set kanban.max_in_progress 4` and `kanban.max_in_progress_per_profile 1` after two projects; `max_in_progress 2` after one.
   - make `blog`'s repo path vanish → exit non-zero, stderr names `blog`, and `shop` was still updated.
 - [ ] **Step 2: Run**, see failures.
-- [ ] **Step 3: Implement** the loop over `reg_names`; on a project failure record the name and continue, then `stop "project <name> failed" "Fix it, then run install.sh again"` at the end. Call `apply_limits` after the projects. The end message lists every project and its board.
+- [ ] **Step 3: Implement** the loop over `reg_names`, each project in its own background subshell as above; on a project failure record the name and continue. After the shared steps, print one `install.sh: project <name> failed. Fix it, then run install.sh again.` line per failed project and exit 1 (not `stop`). Call `apply_limits` after the projects. The end message lists every project and its board.
 - [ ] **Step 4:** `bash tests/run.sh` → `ALL PASSED`.
 - [ ] **Step 5: Commit** `feat: install.sh updates every registered project`.
 
