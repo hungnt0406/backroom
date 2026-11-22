@@ -100,6 +100,8 @@ check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_STA
 # Never in more than one of the two files opencode reads for it.
 check "headless exception is in only one file" test "$(printf '%s\n' "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" | sort -u | while read -r f; do grep -qs BACKROOM_HEADLESS_START "$f" && echo "$f"; done | wc -l | tr -d ' ')" = 1
 check "a superpowers plugin is loaded by opencode" sh -c '[ -e "$1/plugins/superpowers.js" ] || grep -qs "superpowers\.js" "$1/opencode.json"' _ "$OC"
+check "opencode has the constraint-driven-development skill from $REF" \
+  same_as_ref opencode/skills/constraint-driven-development/SKILL.md "$OC/skills/constraint-driven-development/SKILL.md"
 
 if [ "${1:-}" = "--rerun" ]; then
   # install.sh with no flags updates every project and keeps each one's token.
