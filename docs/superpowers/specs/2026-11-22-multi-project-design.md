@@ -1,7 +1,7 @@
 # Multi-project Backroom: design
 
 **Date:** 2026-11-22
-**Status:** Draft, awaiting review
+**Status:** Approved; FR-022 to FR-027 revised by owner decision 2026-11-22 (`docs/superpowers/need-review/2026-11-22-migration-spec-departures.md`)
 
 ## Summary
 
@@ -210,22 +210,32 @@ install and restart steps run only when `BACKROOM_PROJECT` is `backroom`.
   agent environment says it is running inside an agent), because it replaces
   the profile the PM runs in.
 - **FR-022** Checks before any change: old `pm`, `developer` and `reviewer`
-  exist; `pm-backroom` does not; no task on board `backroom` is running.
+  exist; the migration is not already finished (FR-027); no task on board
+  `backroom` is running.
 - **FR-023** It copies each old profile to its `-backroom` name with Hermes'
-  own profile copy or export/import, including `.env`, memories, sessions and
-  skills, then rewrites `SOUL.md` from `main` and the new `.env` keys.
+  own profile copy (`hermes profile create --clone-all --clone-from`),
+  including `.env`, memories, config and skills, then rewrites `SOUL.md` from
+  `main` and the new `.env` keys. Chat history (sessions) is not copied; the
+  old `pm` keeps it as a backup.
 - **FR-024** It reassigns every open task on board `backroom` from
   `developer` to `developer-backroom` and from `reviewer` to
   `reviewer-backroom`, and moves the PM's notify subscriptions to
-  `pm-backroom`.
+  `pm-backroom`. A subscription is added for `pm-backroom` before the old one
+  is removed, so a failure in between never loses it and a rerun finishes the
+  move.
 - **FR-025** It turns off Telegram on the old `pm` (removes the bot token from
   its `.env`, keeping a copy in `pm-backroom`) so two profiles never poll the
   same bot. It deletes no profile.
 - **FR-026** It registers `backroom` with the Backroom repo, applies the board
-  limits, restarts the gateway, and prints how to remove the old profiles by
-  hand once the owner is happy.
-- **FR-027** A second `--migrate` run, once `pm-backroom` exists, changes
-  nothing and says so.
+  limits, then runs `hermes -p default gateway restart` in the foreground,
+  where Hermes may ask y/N. If the owner says no or the restart fails, the
+  migration still finishes (exit 0) and prints the restart command. It prints
+  how to remove the old profiles by hand once the owner is happy.
+- **FR-027** The migration is finished when `pm-backroom` exists and the old
+  `pm` has no `TELEGRAM_BOT_TOKEN`. A `--migrate` run then changes nothing and
+  says `already migrated`. If `pm-backroom` exists but the old `pm` still has
+  the token, the run finishes the partial migration, skipping profiles already
+  copied.
 
 ### Documentation and tests
 
