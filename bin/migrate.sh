@@ -130,6 +130,7 @@ migrate_run() {
   step "migrate 3/6 move open tasks"
   rows=$(printf '%s\n' "$tasks" | task_rows)
   while read -r id who st; do
+    [ -n "$id" ] || continue # an empty board still feeds the loop one empty line
     case "$st" in done|archived) continue ;; esac
     task_add_project "$id"
     case "$who" in

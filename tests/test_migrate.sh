@@ -95,6 +95,7 @@ case "$*" in
   # Task bodies live in $STUB_BODIES/<id>; show prints {"task": {...}} like the real CLI.
   "kanban --board backroom show "*" --json")
     [ -z "${STUB_FAIL_SHOW:-}" ] || { echo "boom from show" >&2; exit 39; }
+    [ -n "$5" ] || { echo "show needs a task id" >&2; exit 41; } # the real CLI cannot read a task with no id
     if [ -f "$STUB_BODIES/$5" ]; then
       b=$(cat "$STUB_BODIES/$5"; printf x); b=${b%x}
       b=${b//\\/\\\\}; b=${b//\"/\\\"}; b=${b//$'\n'/\\n}; b=\"$b\"
@@ -296,6 +297,18 @@ check "rerun after a failure at assign: each open body has one project: line" \
   bash -c "for i in t_2 t_3 t_5; do [ \"\$(grep -c '^project: ' '$tmp/bodies'/\$i)\" = 1 ] || exit 1; done"
 check "rerun after a failure at assign: the bodies are still the legacy body plus one line" only_project_added t_2
 check "rerun after a failure at assign: each body was edited once" [ "$(grep -c 'backroom edit t_2 ' "$tmp/log")" = 1 ]
+
+# A legacy install whose board has no tasks still migrates: no task command runs.
+old_install; tasks_json > "$tmp/tasks"; : > "$tmp/subs"
+out=$(migrate); rc=$?
+check "empty board: exits 0" [ "$rc" -eq 0 ]
+check "empty board: no task is read, edited or assigned" bash -c "! grep -Eq 'backroom (show|edit|assign) ' '$tmp/log'"
+check "empty board: the old pm loses its bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
+check "empty board: gateway restart is the last hermes call" [ "$(hermes_lines | tail -n 1)" = '-p default gateway restart' ]
+old_install; echo '[]' > "$tmp/tasks"; : > "$tmp/subs"
+out=$(migrate); rc=$?
+check "empty board ([] from hermes): exits 0" [ "$rc" -eq 0 ]
+check "empty board ([] from hermes): no task is read" bash -c "! grep -q 'backroom show ' '$tmp/log'"
 
 # A task body that cannot be read or written stops the run before the old pm loses its token.
 for f in SHOW EDIT; do
