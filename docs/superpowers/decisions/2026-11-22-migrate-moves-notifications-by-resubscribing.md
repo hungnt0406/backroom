@@ -1,0 +1,8 @@
+# Notifications move by unsubscribe then subscribe; lists are read with awk
+
+- **Decision** — For each subscription on board `backroom` whose `notifier_profile` is `pm`, migration runs `notify-unsubscribe` and then `notify-subscribe` with `--notifier-profile pm-backroom`, keeping the platform, chat id, thread id, chat type and delivery mode. Subscriptions owned by another profile are left alone. It reads `list --json` and `notify-list --json` with `awk`, not `python3` or `jq`. A task is moved when its status is not `done` or `archived` and its assignee is `developer` or `reviewer`; `assign <id> <profile>` does it.
+- **Context** — On the real CLI, `notify-subscribe` on an existing subscription keeps the old `notifier_profile` (checked in a throwaway `HERMES_HOME`), so subscribing again does not move it. The plan lists `notify-subscribe`/`notify-unsubscribe` without the order. The JSON output is not documented, so I read its shape from the real command: an indented array, one key per line.
+- **Options considered** — (a) Subscribe only: leaves the old owner, so the old pm would be woken. (b) Unsubscribe first, then subscribe, as chosen. (c) Parse JSON with `python3` or `jq`: a new dependency, against the conventions.
+- **Reasoning** — (b) is the only way to change the owner with the commands that exist. `awk` is on every macOS and works on that stable layout. `user_id` and `user_id_alt` are not copied: they are null for the PM's owner chat subscriptions.
+- **Impact** — If the run stops between the two commands, that one subscription is lost; the task is still on the board. This is marked as a `shortcut:` in `bin/migrate.sh`.
+- **Next steps** — None.

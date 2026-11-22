@@ -2,16 +2,22 @@
 
 Backroom is a three-role coding team run by Hermes Agent. A PM talks to the
 owner on Telegram, a developer runs opencode on each task, and a reviewer
-checks the work on the feature branch and opens the pull request to `dev`. The
-design is in
-`docs/superpowers/specs/2026-11-14-backroom-design.md`.
+checks the work on the feature branch and opens the pull request to `dev`. It
+installs onto any GitHub repo: each project gets its own bot, `pm-<name>`,
+`developer-<name>` and `reviewer-<name>` profiles and board `<name>`. The design is in
+`docs/superpowers/specs/2026-11-14-backroom-design.md` and
+`docs/superpowers/specs/2026-11-22-multi-project-design.md`.
 
 ## Tests
 
 Run `bash tests/run.sh` from the repo root. It must print `ALL PASSED`.
 
 `tests/check_install.sh` checks the live Hermes install on the owner's
-machine. The owner runs it. Agents do not.
+machine, every registered project. The owner runs it. Agents do not.
+
+`install.sh --migrate` upgrades the old single-project install to the project
+`backroom`. It is owner-only: the owner runs it from a terminal. No agent runs
+it, and it refuses to run inside one.
 
 ## Branches
 
