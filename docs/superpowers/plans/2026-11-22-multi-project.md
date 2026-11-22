@@ -65,7 +65,7 @@ Covers FR-001, FR-002 (flag parsing only), FR-003, FR-009, FR-012; story 1 scena
   - `reg_path <name>` prints the repo path for a registered name, or nothing.
   - `reg_names` prints every registered name, one per line.
   - `reg_add <name> <abs path>` adds or replaces the line for `<name>`.
-  - `check_project <name> <path>` runs every FR-003 check and calls `stop` on the first failure; prints the absolute path on success.
+  - `check_project <name> <path>` runs every FR-003 check and calls `stop` on the first failure; on success it sets the global `P_PATH` to the absolute path and prints nothing. Call it in the current shell, never inside `$(...)` (owner decision, `docs/superpowers/need-review/2026-11-22-check-project-interface.md`).
   - Variables `MODE` (`one`, `all` or `migrate`), `P_NAME`, `P_PATH`.
 
 - [ ] **Step 1: Write the failing tests** in `tests/test_install.sh`, new section `# multi-project: flags and checks`. In the sandbox, make a project repo with a GitHub-style origin that needs no network:
@@ -103,7 +103,7 @@ Covers FR-004 to FR-008, FR-011; story 1 scenarios 1, 2, 5.
 - Test: `tests/test_install.sh`
 
 **Interfaces:**
-- Consumes: Task 1's `reg_*`, `check_project`, `MODE`, `P_NAME`, `P_PATH`.
+- Consumes: Task 1's `reg_*`, `check_project` (sets `P_PATH`; call it in the current shell, not in `$(...)`), `MODE`, `P_NAME`, `P_PATH`.
 - Produces: `install_project <name> <abs repo>`, which creates or updates `pm-<name>`, `developer-<name>`, `reviewer-<name>`, board `<name>`, the project's `dev` branch, the PM `.env` keys from Global Constraints, and calls `reg_add`. The runner is written to `$H/profiles/developer-<name>/bin/run-opencode.sh`. `kept <name> <KEY>` reads from `$H/profiles/pm-<name>/.env`.
 
 - [ ] **Step 1: Write the failing tests** (`# multi-project: install one`): after `--project "$tmp/shop" --name shop` with `TELEGRAM_BOT_TOKEN=tok-shop TELEGRAM_OWNER_ID=42`:
@@ -127,7 +127,7 @@ Covers FR-002 (no-flag mode), FR-010; failure row "installer fails partway".
 **Files:** Modify `install.sh`; Test `tests/test_install.sh`.
 
 **Interfaces:**
-- Consumes: `install_project`, `reg_names`, `reg_path`.
+- Consumes: `install_project`, `reg_names`, `reg_path`, `check_project` (sets `P_PATH`; the loop calls it in the current shell, not in a subshell or `$(...)`).
 - Produces: `apply_limits` (sets the four default-profile values). No-flag mode keeps each project's token, owner id and models from its own `pm-<name>/.env`.
 
 - [ ] **Step 1: Failing tests** (`# multi-project: update all`): install `shop` and `blog` (different tokens), then run with no flags and no `TELEGRAM_*` env:
