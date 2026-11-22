@@ -1,6 +1,6 @@
 Mode: single
-Developer model: MODEL_DEV
-Reviewer model: MODEL_REV
+Developer model: cliproxy/claude-sonnet-5-5
+Reviewer model: gpt-6.1-sol
 
 # draw.io Diagrams Implementation Plan
 
