@@ -30,7 +30,9 @@
      has the superpowers versions, and the opencode skill calls
      `opencode run` directly, without the runner or its outcome line. The
      skill's background-and-poll pattern was copied into the developer's
-     instructions instead.
+     instructions instead. Of the other public packs, the owner approved
+     trying `constraint-driven-development`; see
+     `2026-11-22-constraint-driven-development-skill.md`.
   4. *Open caveats.*
      - The runner has no time limit of its own; macOS ships no `timeout`.
        A hung run is stopped only by the board's 1- or 2-hour cap. Whether a
@@ -42,6 +44,15 @@
        known.
      - The deny rules are patterns: `rm -fr` or `/usr/bin/sudo` are not
        covered (already noted in `2026-11-14-auto-approve-without-sandbox.md`).
+     - The owner's global `~/.config/opencode/opencode.json` loads the npm
+       plugin `@dietrichgebert/ponytail` with no version, and opencode
+       caches it as `@latest`. Every headless run executes whatever that
+       package's newest release is, with `--auto`. Backroom does not touch
+       that file; pinning a version there is the owner's call.
+  5. *Skills from `~/.claude`.* opencode also loads every skill under
+     `~/.claude/skills`, deleted ones in `.trash` included. Fixed on this
+     branch: the runner sets `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`. See
+     `2026-11-22-constraint-driven-development-skill.md`.
 - **Options considered** — For each item: act now; act after a trial; leave.
 - **Reasoning** — Items 1 and 2 change the live coding tool or every role's
   skills and need a trial run like the one on 2026-11-14. Item 3 would

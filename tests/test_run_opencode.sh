@@ -11,6 +11,7 @@ echo "do the task" > "$tmp/prompt.txt"
 cat > "$tmp/fake-opencode" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$FAKE_ARGS"
+printf '%s\n' "${OPENCODE_DISABLE_CLAUDE_CODE_SKILLS:-unset}" > "$FAKE_ARGS.env"
 printf '%b\n' "$FAKE_OUT"
 exit "${FAKE_RC:-0}"
 EOF
@@ -44,6 +45,12 @@ if [ "$(cat "$tmp/args")" = "$expected" ]; then
   echo "ok   passes the right arguments"
 else
   echo "FAIL passes the right arguments: got '$(cat "$tmp/args")'"; fail=1
+fi
+
+if [ "$(cat "$tmp/args.env")" = "1" ]; then
+  echo "ok   skips the owner's Claude Code skills"
+else
+  echo "FAIL skips the owner's Claude Code skills: got '$(cat "$tmp/args.env")'"; fail=1
 fi
 
 bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/missing.txt" >/dev/null 2>&1

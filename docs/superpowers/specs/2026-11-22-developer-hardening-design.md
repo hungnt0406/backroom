@@ -65,6 +65,15 @@ the owner (opencode 2, the superpowers pin) are in
   polls it.
 - **FR-004** The prompt file is `backroom-prompt-<task id>.txt`.
 - **FR-005** A retry prompt carries the first run's reason.
+- **FR-006** The runner sets `OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1`.
+- **FR-007** `install.sh` copies each folder of `opencode/skills/` to
+  opencode's skills folder, marks each copy with `.installed-by-backroom`,
+  and replaces a folder there only if it has that mark.
+- **FR-008** The headless exception tells opencode to hold the
+  `constraint-driven-development` Floor, never run its interview, and end
+  with `DEVIATION` when green needs a lower bar or the tests fail for a
+  reason the plan does not cover. Added with the owner's approval on
+  2026-11-22; see `need-review/2026-11-22-constraint-driven-development-skill.md`.
 
 ## Failure handling
 
@@ -83,4 +92,5 @@ the owner (opencode 2, the superpowers pin) are in
 
 ## Out of scope
 
-opencode 2, the superpowers pin, a runner-side time limit, JSON output.
+opencode 2, the superpowers pin, a runner-side time limit, JSON output,
+refreshing a headless block that is already installed.
