@@ -133,7 +133,9 @@ creds() { # creds <name>: the bot token and owner id given now, else the project
   [ -n "$TELEGRAM_OWNER_ID" ] || stop "no owner id" "Find your numeric Telegram user ID, set TELEGRAM_OWNER_ID to it, then run install.sh again"
 }
 case "$MODE" in
-  migrate) stop "--migrate is not available yet" "Run install.sh --project <path> --name <name>" ;;
+  # bin/migrate.sh only defines functions. Its first check needs no Hermes command, so a
+  # migrated install answers at once.
+  migrate) . "$HOME_REPO/bin/migrate.sh"; migrate_check ;;
   all) [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>" ;;
   one)
     [[ "$P_NAME" =~ ^[a-z][a-z0-9-]{0,19}$ ]] \
@@ -201,6 +203,12 @@ set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   rm -f "$tmp"
 }
 
+check_dev_ready() { # check_dev_ready <repo>: install_project puts the repo on dev; refuse before any change if it cannot
+  if [ "$(git -C "$1" rev-parse --abbrev-ref HEAD)" != dev ] && [ -n "$(git -C "$1" status --porcelain)" ]; then
+    stop "$1 has uncommitted changes and is not on dev" "Commit or stash them, then run install.sh again"
+  fi
+}
+
 # Installs or updates one project's team: pm-, developer- and reviewer-<name>, the
 # board <name>, the repo's dev branch and the registry line.
 install_project() { # install_project <name> <abs repo>
@@ -212,10 +220,8 @@ install_project() { # install_project <name> <abs repo>
   # and pipefail reports that as a failure. Read it all; a real failure still counts.
   opencode models 2>/dev/null | grep -Fx -- "$dev_model" >/dev/null \
     || stop "opencode does not list the developer model $dev_model" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again"
-  # The repo is put on dev in step 6; refuse before any change if that cannot be done.
-  if [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" != dev ] && [ -n "$(git -C "$repo" status --porcelain)" ]; then
-    stop "$repo has uncommitted changes and is not on dev" "Commit or stash them, then run install.sh again"
-  fi
+  # The repo is put on dev in step 6.
+  check_dev_ready "$repo"
 
   step "1/9 profiles"
   for role in pm developer reviewer; do
@@ -320,6 +326,8 @@ apply_limits() {
   quiet hermes -p default config set kanban.failure_limit 2
   did "default profile: board limits ($((2 * n)) running in all, 1 per profile, 2 failures, no auto-decompose)"
 }
+
+[ "$MODE" != migrate ] || migrate_run # ends the run
 
 failed=''
 if [ "$MODE" = one ]; then

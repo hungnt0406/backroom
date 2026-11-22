@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# Behaviour tests for install.sh --migrate, in a sandbox: a temporary repo, a
+# temporary Hermes home with the old pm, developer and reviewer, and a stub
+# `hermes`. The real install is never touched.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fail=0
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+check() { # check <name> <command...>
+  local n=$1; shift
+  if "$@"; then ok "$n"; else bad "$n"; fi
+}
+git_as() { git -c user.name=test -c user.email=test@example.invalid "$@"; }
+
+H="$tmp/h"
+mkdir "$tmp/repo" "$tmp/stub" "$H" "$tmp/home"
+cp -R install.sh profiles bin opencode superpowers.pin "$tmp/repo/"
+# The Backroom repo is a GitHub project too: it needs an origin and main.
+git -C "$tmp/repo" init -q -b main
+git -C "$tmp/repo" remote add origin git@github.com:me/backroom.git
+git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm init
+for s in brainstorming writing-plans; do
+  mkdir -p "$tmp/sp/skills/$s"; echo "# $s" > "$tmp/sp/skills/$s/SKILL.md"
+done
+mkdir -p "$tmp/sp/.opencode/plugins"; echo "// plugin" > "$tmp/sp/.opencode/plugins/superpowers.js"
+echo "existing instructions" > "$tmp/instr.md"
+
+# `hermes kanban list --json` and `notify-list --json` print this shape.
+tasks_json() { # tasks_json <id:assignee:status>...  (assignee null = none)
+  local first=1 t i a s
+  printf '[\n'
+  for t in "$@"; do
+    IFS=: read -r i a s <<< "$t"
+    [ "$a" = null ] || a="\"$a\""
+    [ "$first" -eq 1 ] || printf ',\n'
+    first=0
+    printf '  {\n    "id": "%s",\n    "title": "task %s",\n    "body": null,\n    "assignee": %s,\n    "status": "%s",\n    "priority": 0,\n    "skills": [],\n    "last_failure_error": null\n  }' "$i" "$i" "$a" "$s"
+  done
+  printf '\n]\n'
+}
+subs_json() { # subs_json <task:chat:thread:type:notifier:mode>...
+  local first=1 t i c th ct np m
+  printf '[\n'
+  for t in "$@"; do
+    IFS=: read -r i c th ct np m <<< "$t"
+    [ "$first" -eq 1 ] || printf ',\n'
+    first=0
+    printf '  {\n    "task_id": "%s",\n    "platform": "telegram",\n    "chat_id": "%s",\n    "thread_id": "%s",\n    "user_id": null,\n    "user_id_alt": null,\n    "chat_type": "%s",\n    "notifier_profile": "%s",\n    "delivery_mode": "%s",\n    "delivery_metadata": {},\n    "created_at": 1,\n    "last_event_id": 1,\n    "last_ping_event_id": 0\n  }' "$i" "$c" "$th" "$ct" "$np" "$m"
+  done
+  printf '\n]\n'
+}
+
+cat > "$tmp/stub/hermes" <<'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$STUB_LOG"
+case "$*" in
+  "profile create "*"--clone-from "*)
+    src=''; prev=''
+    for a in "$@"; do [ "$prev" = --clone-from ] && src=$a; prev=$a; done
+    cp -R "$HERMES_HOME/profiles/$src" "$HERMES_HOME/profiles/$3" ;;
+  "profile create "*) mkdir -p "$HERMES_HOME/profiles/$3" ;;
+  "kanban boards list") cat "$STUB_BOARDS" ;;
+  "kanban --board backroom list --json") cat "$STUB_TASKS" ;;
+  "kanban --board backroom notify-list --json") cat "$STUB_SUBS" ;;
+  "kanban --board backroom assign "*) [ -z "${STUB_FAIL_ASSIGN:-}" ] || { echo "boom from assign" >&2; exit 37; } ;;
+  "-p default config get model.default") echo claude-test ;;
+esac
+exit 0
+EOF
+cat > "$tmp/stub/opencode" <<'EOF'
+#!/usr/bin/env bash
+echo "opencode $*" >> "$STUB_LOG"
+[ "$1" = models ] && echo cliproxy/claude-sonnet-5-5
+exit 0
+EOF
+chmod +x "$tmp/stub/hermes" "$tmp/stub/opencode"
+echo "    backroom    Backroom    (3)" > "$tmp/boards"
+
+# The old install: pm, developer and reviewer, with the bot and the memory on pm.
+old_install() {
+  rm -rf "$H" "$tmp/log"; : > "$tmp/log"
+  mkdir -p "$H/profiles/pm/memories" "$H/profiles/developer/bin" "$H/profiles/reviewer"
+  echo "old pm soul" > "$H/profiles/pm/SOUL.md"
+  echo "old developer soul" > "$H/profiles/developer/SOUL.md"
+  echo "old reviewer soul" > "$H/profiles/reviewer/SOUL.md"
+  echo "remembered" > "$H/profiles/pm/memories/MEMORY.md"
+  printf 'TELEGRAM_BOT_TOKEN=tok-old\nTELEGRAM_ALLOWED_USERS=42\nBACKROOM_OWNER_CHAT_ID=42\nBACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5\nBACKROOM_REVIEWER_MODEL=old-reviewer-model\nBACKROOM_REPO=%s\n' "$tmp/repo" > "$H/profiles/pm/.env"
+  tasks_json t_2:developer:ready t_3:reviewer:review t_4:developer:done t_5:null:todo > "$tmp/tasks"
+  subs_json t_2:42::dm:pm:wake t_3:42:7:group:pm:notify+wake t_2:99::dm:other:wake > "$tmp/subs"
+}
+migrate() { # migrate [VAR=value ...]: run the sandboxed installer with --migrate
+  # The agent that runs these tests has HERMES_* variables of its own.
+  env -u HERMES_PROFILE -u HERMES_KANBAN_TASK -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL \
+    PATH="$tmp/stub:/usr/bin:/bin" HOME="$tmp/home" HERMES_HOME="$H" SUPERPOWERS_DIR="$tmp/sp" \
+    OPENCODE_INSTRUCTIONS="$tmp/instr.md" STUB_LOG="$tmp/log" STUB_BOARDS="$tmp/boards" \
+    STUB_TASKS="$tmp/tasks" STUB_SUBS="$tmp/subs" BACKROOM_REF=main "$@" \
+    bash "$tmp/repo/install.sh" --migrate 2>&1
+}
+unchanged() { # nothing was created or registered, and no hermes command changed anything
+  [ ! -d "$H/profiles/pm-backroom" ] && [ ! -e "$H/backroom/projects" ] && ! grep -Eq 'profile create|assign|notify-|config set|gateway' "$tmp/log"
+}
+hermes_lines() { grep -v '^opencode ' "$tmp/log"; }
+pm="$H/profiles/pm-backroom"
+
+# An agent must not run it: it replaces the profile the agent runs in.
+old_install
+out=$(migrate HERMES_PROFILE=pm); rc=$?
+check "inside an agent: exits non-zero" [ "$rc" -ne 0 ]
+check "inside an agent: says to run --migrate from a terminal" grep -q 'run --migrate from a terminal' <<< "$out"
+check "inside an agent: nothing changed" unchanged
+old_install
+out=$(migrate HERMES_KANBAN_TASK=t_9); rc=$?
+check "inside a board task: refused" [ "$rc" -ne 0 ]
+
+# The old team must be there.
+old_install; rm -rf "$H/profiles/reviewer"
+out=$(migrate); rc=$?
+check "no old reviewer: exits non-zero" [ "$rc" -ne 0 ]
+check "no old reviewer: names the profile" grep -q 'reviewer' <<< "$out"
+check "no old reviewer: nothing changed" unchanged
+
+# A running task stops it.
+old_install; tasks_json t_1:developer:running t_2:developer:ready > "$tmp/tasks"
+out=$(migrate); rc=$?
+check "running task: exits non-zero" [ "$rc" -ne 0 ]
+check "running task: names it" grep -q 'task t_1 is running' <<< "$out"
+check "running task: nothing changed" unchanged
+
+# Another project may not already use the name backroom.
+old_install; mkdir -p "$H/backroom"; echo "backroom $tmp/elsewhere" > "$H/backroom/projects"
+out=$(migrate); rc=$?
+check "name taken by another repo: refused" [ "$rc" -ne 0 ]
+check "name taken by another repo: says so" grep -q 'already used by' <<< "$out"
+check "name taken by another repo: no profile copied" [ ! -d "$pm" ]
+
+# A dirty Backroom checkout that is not on dev stops it before any copy.
+old_install; echo dirty >> "$tmp/repo/install.sh"
+out=$(migrate); rc=$?
+check "uncommitted changes: refused" [ "$rc" -ne 0 ]
+check "uncommitted changes: says so" grep -q 'uncommitted changes' <<< "$out"
+check "uncommitted changes: no profile copied" [ ! -d "$pm" ]
+git -C "$tmp/repo" checkout -q install.sh
+
+# The normal run.
+old_install
+out=$(migrate); rc=$?
+check "migrate exits 0" [ "$rc" -eq 0 ]
+for r in pm developer reviewer; do
+  check "$r-backroom exists" [ -d "$H/profiles/$r-backroom" ]
+  check "old $r still exists" [ -d "$H/profiles/$r" ]
+  check "$r-backroom was copied with Hermes' own full copy" grep -Fxq "profile create $r-backroom --clone-all --clone-from $r --no-alias" "$tmp/log"
+  check "$r-backroom SOUL.md is the one on main" cmp -s "profiles/$r/SOUL.md" "$H/profiles/$r-backroom/SOUL.md"
+done
+check "memory was copied to pm-backroom" [ "$(cat "$pm/memories/MEMORY.md")" = remembered ]
+check "old pm keeps its memory" [ "$(cat "$H/profiles/pm/memories/MEMORY.md")" = remembered ]
+for line in TELEGRAM_BOT_TOKEN=tok-old TELEGRAM_ALLOWED_USERS=42 BACKROOM_OWNER_CHAT_ID=42 \
+  BACKROOM_PROJECT=backroom "BACKROOM_REPO=$tmp/repo" "BACKROOM_HOME=$tmp/repo" HERMES_KANBAN_BOARD=backroom \
+  BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 BACKROOM_REVIEWER_MODEL=old-reviewer-model; do
+  check "pm-backroom .env has ${line%%=*}" grep -Fxq -- "$line" "$pm/.env"
+done
+check "old pm .env has no bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
+check "old pm .env keeps its other lines" grep -Fxq BACKROOM_OWNER_CHAT_ID=42 "$H/profiles/pm/.env"
+check "the token is not printed" bash -c '! grep -q tok-old <<< "$1"' _ "$out"
+check "registry lists backroom with the Backroom repo" [ "$(cat "$H/backroom/projects")" = "backroom $tmp/repo" ]
+check "open developer task moved" grep -Fxq 'kanban --board backroom assign t_2 developer-backroom' "$tmp/log"
+check "open reviewer task moved" grep -Fxq 'kanban --board backroom assign t_3 reviewer-backroom' "$tmp/log"
+check "done task left alone" bash -c "! grep -q 'assign t_4' '$tmp/log'"
+check "unassigned task left alone" bash -c "! grep -q 'assign t_5' '$tmp/log'"
+check "pm's chat subscription moved" bash -c "grep -Fxq 'kanban --board backroom notify-unsubscribe t_2 --platform telegram --chat-id 42' '$tmp/log' && grep -Fxq 'kanban --board backroom notify-subscribe t_2 --platform telegram --chat-id 42 --chat-type dm --notifier-profile pm-backroom --delivery-mode wake' '$tmp/log'"
+check "a topic subscription keeps its thread" bash -c "grep -Fxq 'kanban --board backroom notify-unsubscribe t_3 --platform telegram --chat-id 42 --thread-id 7' '$tmp/log' && grep -Fxq 'kanban --board backroom notify-subscribe t_3 --platform telegram --chat-id 42 --thread-id 7 --chat-type group --notifier-profile pm-backroom --delivery-mode notify+wake' '$tmp/log'"
+check "another profile's subscription left alone" bash -c "! grep -q 'chat-id 99' '$tmp/log'"
+check "board limits applied" grep -Fxq -- '-p default config set kanban.max_in_progress 2' "$tmp/log"
+check "gateway restart is the last hermes call" [ "$(hermes_lines | tail -n 1)" = '-p default gateway restart' ]
+check "no profile was deleted" bash -c "! grep -q 'profile delete' '$tmp/log'"
+check "says how to delete the old profiles by hand" grep -q 'hermes profile delete pm' <<< "$out"
+check "nothing was pushed" bash -c "! grep -qi push '$tmp/log'"
+
+# A second run changes nothing.
+before=$(cat "$tmp/log" "$H/backroom/projects" "$H/profiles/pm/.env" "$pm/.env" | shasum)
+out=$(migrate); rc=$?
+check "second run exits 0" [ "$rc" -eq 0 ]
+check "second run says already migrated" grep -q 'already migrated' <<< "$out"
+check "second run changes nothing" [ "$before" = "$(cat "$tmp/log" "$H/backroom/projects" "$H/profiles/pm/.env" "$pm/.env" | shasum)" ]
+# Once the owner removes the old profiles by hand, it is still migrated.
+rm -rf "$H/profiles/pm" "$H/profiles/developer" "$H/profiles/reviewer"
+out=$(migrate); rc=$?
+check "old profiles removed by hand: exits 0" [ "$rc" -eq 0 ]
+check "old profiles removed by hand: still already migrated" grep -q 'already migrated' <<< "$out"
+
+# A failure part way leaves the old bot working, and a rerun finishes the job.
+old_install
+out=$(migrate STUB_FAIL_ASSIGN=1); rc=$?
+check "failure at assign: exits non-zero" [ "$rc" -ne 0 ]
+check "failure at assign: old pm still has its bot token" grep -Fxq TELEGRAM_BOT_TOKEN=tok-old "$H/profiles/pm/.env"
+check "failure at assign: no gateway restart" bash -c "! grep -q 'gateway restart' '$tmp/log'"
+check "failure at assign: pm-backroom was copied" [ -d "$pm" ]
+out=$(migrate); rc=$?
+check "rerun after the failure exits 0" [ "$rc" -eq 0 ]
+check "rerun does not say already migrated" bash -c '! grep -q "already migrated" <<< "$1"' _ "$out"
+check "rerun copies no profile twice" [ "$(grep -c '^profile create pm-backroom' "$tmp/log")" = 1 ]
+check "rerun removes the old bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
+check "rerun restarts the gateway last" [ "$(hermes_lines | tail -n 1)" = '-p default gateway restart' ]
+
+if [ "$fail" -eq 0 ]; then echo "migrate tests passed"; else exit 1; fi
