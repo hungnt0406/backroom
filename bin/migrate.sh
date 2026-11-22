@@ -31,6 +31,14 @@ sub_rows() {
     /^    "delivery_mode":/ { print t, p, c, th, ct, np, val($0) }'
 }
 
+sub_add() { # sub_add <task> <platform> <chat> <thread|-> <chat type> <notifier> <mode>
+  local a=(notify-subscribe "$1" --platform "$2" --chat-id "$3")
+  [ "$4" = - ] || a+=(--thread-id "$4")
+  [ "$5" = null ] || a+=(--chat-type "$5")
+  a+=(--notifier-profile "$6" --delivery-mode "$7")
+  quiet hermes kanban --board backroom "${a[@]}"
+}
+
 # Checks that need no Hermes command, run before anything else.
 migrate_check() {
   local r
@@ -91,7 +99,9 @@ migrate_run() {
 
   step "migrate 4/6 move notifications to pm-backroom"
   # Subscribing again would keep the old owner, so each one is removed and made anew.
-  # shortcut: a stop between the two commands loses that one subscription; the tasks still show on the board.
+  # If the new one cannot be made, the old row goes back and the run stops; a rerun
+  # moves the rest. shortcut: a kill between the two commands loses that one
+  # subscription (the task stays on the board); upgrade to a state file if that matters.
   subs=$(hermes kanban --board backroom notify-list --json 2>&1) \
     || { printf '%s\n' "$subs" >&2; stop "could not list the notifications on board backroom" "Fix the error above, then run install.sh --migrate again"; }
   rows=$(printf '%s\n' "$subs" | sub_rows)
@@ -100,11 +110,12 @@ migrate_run() {
     a=(notify-unsubscribe "$t" --platform "$p" --chat-id "$c")
     [ "$th" = - ] || a+=(--thread-id "$th")
     quiet hermes kanban --board backroom "${a[@]}"
-    a=(notify-subscribe "$t" --platform "$p" --chat-id "$c")
-    [ "$th" = - ] || a+=(--thread-id "$th")
-    [ "$ct" = null ] || a+=(--chat-type "$ct")
-    a+=(--notifier-profile pm-backroom --delivery-mode "$m")
-    quiet hermes kanban --board backroom "${a[@]}"
+    if ! sub_add "$t" "$p" "$c" "$th" "$ct" pm-backroom "$m"; then
+      if sub_add "$t" "$p" "$c" "$th" "$ct" pm "$m"; then
+        stop "could not subscribe pm-backroom to task $t; the old subscription was put back" "Fix the error above, then run install.sh --migrate again"
+      fi
+      stop "could not subscribe pm-backroom to task $t, and the old subscription was not put back (telegram chat $c)" "Run hermes kanban --board backroom notify-subscribe $t --platform $p --chat-id $c --notifier-profile pm to restore it, then run install.sh --migrate again"
+    fi
     did "$t ($p $c)"
   done <<< "$rows"
 
