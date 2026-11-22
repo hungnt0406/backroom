@@ -92,6 +92,17 @@ case "$*" in
   "kanban boards list") cat "$STUB_BOARDS" ;;
   "kanban --board backroom list --json") cat "$STUB_TASKS" ;;
   "kanban --board backroom assign "*) [ -z "${STUB_FAIL_ASSIGN:-}" ] || { echo "boom from assign" >&2; exit 37; } ;;
+  # Task bodies live in $STUB_BODIES/<id>; show prints {"task": {...}} like the real CLI.
+  "kanban --board backroom show "*" --json")
+    [ -z "${STUB_FAIL_SHOW:-}" ] || { echo "boom from show" >&2; exit 39; }
+    if [ -f "$STUB_BODIES/$5" ]; then
+      b=$(cat "$STUB_BODIES/$5"; printf x); b=${b%x}
+      b=${b//\\/\\\\}; b=${b//\"/\\\"}; b=${b//$'\n'/\\n}; b=\"$b\"
+    else b=null; fi
+    printf '{\n  "task": {\n    "id": "%s",\n    "body": %s,\n    "status": "ready"\n  },\n  "comments": []\n}\n' "$5" "$b" ;;
+  "kanban --board backroom edit "*)
+    [ -z "${STUB_FAIL_EDIT:-}" ] || { echo "boom from edit" >&2; exit 40; }
+    [ "$6" = --body ] && printf '%s' "$7" > "$STUB_BODIES/$5" ;;
   "-p default gateway restart") [ -z "${STUB_FAIL_RESTART:-}" ] || { echo "restart declined" >&2; exit 1; } ;;
   "-p default config get model.default") echo claude-test ;;
 esac
@@ -126,16 +137,27 @@ check "stub: unsubscribe removes only the row on that platform" \
 stubcli notify-subscribe t_1 --platform telegram --chat-id 5 --thread-id 9 --chat-type group --notifier-profile d --delivery-mode wake
 check "stub: another thread is another row" [ "$(wc -l < "$tmp/stubsubs" | tr -d ' ')" = 2 ]
 
+# A body the old PM wrote: seven header lines, no project: line.
+legacy_body() {
+  printf '%s\n' "repo: $tmp/repo" "branch: feature/x" "spec: docs/superpowers/specs/x.md" \
+    "plan: docs/superpowers/plans/x.md" "mode: split" "plan_task: 1" "developer_model: m" \
+    "" "### Task 1: something" "text that must survive"
+}
+
 # The old install: pm, developer and reviewer, with the bot and the memory on pm.
 old_install() {
-  rm -rf "$H" "$tmp/log"; : > "$tmp/log"
+  rm -rf "$H" "$tmp/log" "$tmp/bodies"; : > "$tmp/log"; mkdir "$tmp/bodies"
+  # t_2 t_3 t_5 are open legacy tasks, t_4 is done, t_6 already has project: shop, t_7 has no repo: line.
+  for i in t_2 t_3 t_4 t_5; do legacy_body > "$tmp/bodies/$i"; done
+  { printf 'project: shop\n'; legacy_body; } > "$tmp/bodies/t_6"
+  printf 'branch: feature/y\nno repo line here\n' > "$tmp/bodies/t_7"
   mkdir -p "$H/profiles/pm/memories" "$H/profiles/developer/bin" "$H/profiles/reviewer"
   echo "old pm soul" > "$H/profiles/pm/SOUL.md"
   echo "old developer soul" > "$H/profiles/developer/SOUL.md"
   echo "old reviewer soul" > "$H/profiles/reviewer/SOUL.md"
   echo "remembered" > "$H/profiles/pm/memories/MEMORY.md"
   printf 'TELEGRAM_BOT_TOKEN=tok-old\nTELEGRAM_ALLOWED_USERS=42\nBACKROOM_OWNER_CHAT_ID=42\nBACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5\nBACKROOM_REVIEWER_MODEL=old-reviewer-model\nBACKROOM_REPO=%s\n' "$tmp/repo" > "$H/profiles/pm/.env"
-  tasks_json t_2:developer:ready t_3:reviewer:review t_4:developer:done t_5:null:todo > "$tmp/tasks"
+  tasks_json t_2:developer:ready t_3:reviewer:review t_4:developer:done t_5:null:todo t_6:developer:ready t_7:reviewer:review > "$tmp/tasks"
   # The discord rows share task, chat and thread with pm's telegram rows: only the platform differs.
   printf '%s\n' t_2:telegram:42::dm:pm:wake t_3:telegram:42:7:group:pm:notify+wake t_2:telegram:99::dm:other:wake \
     t_2:discord:42::dm:other:wake t_3:discord:42:7:group:pm:wake > "$tmp/subs"
@@ -145,11 +167,11 @@ migrate() { # migrate [VAR=value ...]: run the sandboxed installer with --migrat
   env -u HERMES_PROFILE -u HERMES_KANBAN_TASK -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL \
     PATH="$tmp/stub:/usr/bin:/bin" HOME="$tmp/home" HERMES_HOME="$H" SUPERPOWERS_DIR="$tmp/sp" \
     OPENCODE_INSTRUCTIONS="$tmp/instr.md" STUB_LOG="$tmp/log" STUB_BOARDS="$tmp/boards" \
-    STUB_TASKS="$tmp/tasks" STUB_SUBS="$tmp/subs" BACKROOM_REF=main "$@" \
+    STUB_TASKS="$tmp/tasks" STUB_SUBS="$tmp/subs" STUB_BODIES="$tmp/bodies" BACKROOM_REF=main "$@" \
     bash "$tmp/repo/install.sh" --migrate 2>&1
 }
 unchanged() { # nothing was created or registered, and no hermes command changed anything
-  [ ! -d "$H/profiles/pm-backroom" ] && [ ! -e "$H/backroom/projects" ] && ! grep -Eq 'profile create|assign|notify-|config set|gateway' "$tmp/log"
+  [ ! -d "$H/profiles/pm-backroom" ] && [ ! -e "$H/backroom/projects" ] && ! grep -Eq 'profile create|assign|notify-|config set|gateway|backroom edit ' "$tmp/log"
 }
 hermes_lines() { grep -v '^opencode ' "$tmp/log"; }
 pm="$H/profiles/pm-backroom"
@@ -227,6 +249,24 @@ check "no profile was deleted" bash -c "! grep -q 'profile delete' '$tmp/log'"
 check "says how to delete the old profiles by hand" grep -q 'hermes profile delete pm' <<< "$out"
 check "nothing was pushed" bash -c "! grep -qi push '$tmp/log'"
 
+# Open legacy tasks get project: backroom as line 2 and nothing else changes (FR-024).
+only_project_added() { # only_project_added <id>: line 2 is the new line, the rest is the legacy body
+  [ "$(sed -n 2p "$tmp/bodies/$1")" = 'project: backroom' ] && sed 2d "$tmp/bodies/$1" | cmp -s - <(legacy_body)
+}
+for i in t_2 t_3 t_5; do
+  check "$i body: project: backroom is line 2, every other line unchanged" only_project_added "$i"
+  check "$i body: exactly one project: line, right after repo:" \
+    bash -c "[ \"\$(grep -c '^project: ' '$tmp/bodies/$i')\" = 1 ] && [ \"\$(grep -n '^repo:' '$tmp/bodies/$i' | cut -d: -f1)\" = 1 ] && [ \"\$(grep -n '^project: ' '$tmp/bodies/$i' | cut -d: -f1)\" = 2 ]"
+done
+check "done task body unchanged" cmp -s "$tmp/bodies/t_4" <(legacy_body)
+check "done task body was not edited" bash -c "! grep -q 'edit t_4' '$tmp/log'"
+check "a body that already has project: shop is unchanged" cmp -s "$tmp/bodies/t_6" <({ printf 'project: shop\n'; legacy_body; })
+check "a body with no repo: line is unchanged" [ "$(cat "$tmp/bodies/t_7")" = "$(printf 'branch: feature/y\nno repo line here')" ]
+check "a body with no repo: line: the run says which task it skipped" grep -Fq 'skipped t_7' <<< "$out"
+check "bodies are edited only when they change" [ "$(grep -c 'backroom edit ' "$tmp/log")" = 3 ]
+check "a body is edited before its task is assigned" bash -c "[ \"\$(grep -n 'edit t_2 ' '$tmp/log' | head -n 1 | cut -d: -f1)\" -lt \"\$(grep -n 'assign t_2 ' '$tmp/log' | cut -d: -f1)\" ]"
+check "no body is printed" bash -c '! grep -q "text that must survive" <<< "$1"' _ "$out"
+
 # A second run changes nothing.
 before=$(cat "$tmp/log" "$H/backroom/projects" "$H/profiles/pm/.env" "$pm/.env" | shasum)
 out=$(migrate); rc=$?
@@ -252,6 +292,53 @@ check "rerun does not say already migrated" bash -c '! grep -q "already migrated
 check "rerun copies no profile twice" [ "$(grep -c '^profile create pm-backroom' "$tmp/log")" = 1 ]
 check "rerun removes the old bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
 check "rerun restarts the gateway last" [ "$(hermes_lines | tail -n 1)" = '-p default gateway restart' ]
+check "rerun after a failure at assign: each open body has one project: line" \
+  bash -c "for i in t_2 t_3 t_5; do [ \"\$(grep -c '^project: ' '$tmp/bodies'/\$i)\" = 1 ] || exit 1; done"
+check "rerun after a failure at assign: the bodies are still the legacy body plus one line" only_project_added t_2
+check "rerun after a failure at assign: each body was edited once" [ "$(grep -c 'backroom edit t_2 ' "$tmp/log")" = 1 ]
+
+# A task body that cannot be read or written stops the run before the old pm loses its token.
+for f in SHOW EDIT; do
+  old_install
+  out=$(migrate STUB_FAIL_$f=1); rc=$?
+  lf=$(echo "$f" | tr 'A-Z' 'a-z')
+  check "failure at $lf: exits non-zero" [ "$rc" -ne 0 ]
+  check "failure at $lf: says what failed" grep -q "boom from $lf" <<< "$out"
+  check "failure at $lf: names the task" grep -Eq 'task t_[0-9]' <<< "$out"
+  check "failure at $lf: old pm still has its bot token" grep -Fxq TELEGRAM_BOT_TOKEN=tok-old "$H/profiles/pm/.env"
+  check "failure at $lf: no gateway restart" bash -c "! grep -q 'gateway restart' '$tmp/log'"
+  check "failure at $lf: no task assigned" bash -c "! grep -q 'assign' '$tmp/log'"
+  check "failure at $lf: no body printed" bash -c '! grep -q "text that must survive" <<< "$1"' _ "$out"
+  out=$(migrate); rc=$?
+  check "rerun after a failure at $lf exits 0" [ "$rc" -eq 0 ]
+  check "rerun after a failure at $lf: bodies fixed" only_project_added t_3
+done
+
+# add_project_line, on its own.
+. bin/migrate.sh
+apl() { printf '%s' "$1" | add_project_line; }
+NL=$'\n'
+check "add_project_line: puts project: backroom right after repo:" \
+  [ "$(apl "repo: /r${NL}branch: b${NL}${NL}text")" = "repo: /r${NL}project: backroom${NL}branch: b${NL}${NL}text" ]
+check "add_project_line: repo: need not be the first line" \
+  [ "$(apl "title${NL}repo: /r${NL}branch: b")" = "title${NL}repo: /r${NL}project: backroom${NL}branch: b" ]
+check "add_project_line: repo: as the only line" [ "$(apl "repo: /r")" = "repo: /r${NL}project: backroom" ]
+check "add_project_line: only the first repo: line" \
+  [ "$(apl "repo: /r${NL}repo: /s")" = "repo: /r${NL}project: backroom${NL}repo: /s" ]
+check "add_project_line: a body with project: shop is unchanged" \
+  [ "$(apl "repo: /r${NL}project: shop${NL}branch: b")" = "repo: /r${NL}project: shop${NL}branch: b" ]
+check "add_project_line: a project: line anywhere counts" \
+  [ "$(apl "repo: /r${NL}branch: b${NL}project: shop")" = "repo: /r${NL}branch: b${NL}project: shop" ]
+check "add_project_line: a body with no repo: line is unchanged" [ "$(apl "branch: b${NL}text")" = "branch: b${NL}text" ]
+check "add_project_line: an empty body is unchanged" [ -z "$(apl '')" ]
+check "add_project_line: a repo: that is not at the start of a line is ignored" \
+  [ "$(apl "see repo: /r")" = "see repo: /r" ]
+check "add_project_line: running it twice adds one line" \
+  [ "$(apl "$(apl "repo: /r${NL}branch: b")")" = "repo: /r${NL}project: backroom${NL}branch: b" ]
+printf 'repo: /r\nbranch: b\n' | add_project_line > "$tmp/apl1"
+check "add_project_line: a trailing newline is kept" cmp -s "$tmp/apl1" <(printf 'repo: /r\nproject: backroom\nbranch: b\n')
+printf 'repo: /r\nbranch: b' | add_project_line > "$tmp/apl2"
+check "add_project_line: no trailing newline is not added" cmp -s "$tmp/apl2" <(printf 'repo: /r\nproject: backroom\nbranch: b')
 
 # The stub keeps the old owner on a second subscribe, as the real CLI does, so the
 # move is an unsubscribe and then a subscribe. Both owners' rows must come out right.

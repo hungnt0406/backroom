@@ -42,6 +42,42 @@ sub_add() { # same arguments as sub_args
   quiet hermes kanban --board backroom "${SUB_ARGS[@]}"
 }
 
+add_project_line() { # body on stdin; prints it with "project: backroom" under the first repo: line
+  local b full pre tail line rest pat nl=$'\n'
+  pat=${nl}repo:
+  b=$(cat; printf x); b=${b%x} # the x keeps a trailing newline through $(...)
+  full=$nl$b
+  case "$full" in
+    *"${nl}project:"*) printf '%s' "$b"; return ;; # already there: never twice
+    *"$pat"*) ;;
+    *) printf '%s' "$b"; return ;;                 # no repo: line to put it under
+  esac
+  pre=${full%%"$pat"*}; tail=${full#"$pre$nl"}; line=${tail%%"$nl"*}; rest=${tail#"$line"}
+  [ -z "$pre" ] || pre=${pre#"$nl"}$nl
+  printf '%s%s\nproject: backroom%s' "$pre" "$line" "$rest"
+}
+
+# Open legacy tasks lack the project: line the new workers need. Reads the body,
+# and writes it back only if it changed. Never prints the body.
+task_add_project() { # task_add_project <id>
+  local id=$1 out body new
+  # </dev/null: this runs inside a read loop, and hermes must not eat its input.
+  out=$(hermes kanban --board backroom show "$id" --json 2>&1 </dev/null) \
+    || { printf '%s\n' "$out" >&2; stop "could not read task $id" "Fix the error above, then run install.sh --migrate again"; }
+  # The trailing x keeps the body's last newline through $(...).
+  body=$(printf '%s\n' "$out" | python3 -c 'import json,sys; sys.stdout.write((json.load(sys.stdin)["task"]["body"] or "") + "x")') \
+    || stop "could not read the body of task $id" "Check that python3 works and that hermes kanban show --json prints a task, then run install.sh --migrate again"
+  body=${body%x}
+  new=$(printf '%s' "$body" | add_project_line; printf x); new=${new%x}
+  if [ "$new" = "$body" ]; then
+    printf '%s\n' "$body" | grep -q '^project:' || echo "  - skipped $id: its body has no repo: line, so project: backroom was not added"
+    return 0
+  fi
+  quiet hermes kanban --board backroom edit "$id" --body "$new" </dev/null \
+    || stop "could not update the body of task $id" "Fix the error above, then run install.sh --migrate again"
+  did "$id body gets project: backroom"
+}
+
 # Checks that need no Hermes command, run before anything else.
 migrate_check() {
   local r
@@ -95,6 +131,7 @@ migrate_run() {
   rows=$(printf '%s\n' "$tasks" | task_rows)
   while read -r id who st; do
     case "$st" in done|archived) continue ;; esac
+    task_add_project "$id"
     case "$who" in
       developer|reviewer) quiet hermes kanban --board backroom assign "$id" "$who-backroom"; did "$id to $who-backroom" ;;
     esac
