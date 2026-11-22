@@ -42,30 +42,31 @@ tasks_json() { # tasks_json <id:assignee:status>...  (assignee null = none)
   printf '\n]\n'
 }
 
-# The stub keeps subscriptions in $STUB_SUBS, one "task:chat:thread:type:notifier:mode"
-# per line, and keys them like the real CLI: by task, platform, chat and thread. A
-# second subscribe on a key that exists keeps its owner.
+# The stub keeps subscriptions in $STUB_SUBS, one
+# "task:platform:chat:thread:type:notifier:mode" per line, and keys them like the
+# real CLI: by task, platform, chat and thread. A second subscribe on a key that
+# exists keeps its owner.
 cat > "$tmp/stub/hermes" <<'EOF'
 #!/usr/bin/env bash
 echo "$*" >> "$STUB_LOG"
-sub_args() { # sets t c th ct np m from: <task> --platform P --chat-id C [--thread-id T] [--chat-type X] [--notifier-profile N] [--delivery-mode M]
-  t=$1; shift; c=''; th=''; ct=null; np=''; m=''
+sub_args() { # sets t p c th ct np m from: <task> [--platform P] --chat-id C [--thread-id T] [--chat-type X] [--notifier-profile N] [--delivery-mode M]
+  t=$1; shift; p=telegram; c=''; th=''; ct=null; np=''; m=''
   while [ $# -gt 0 ]; do
     case "$1" in
-      --chat-id) c=$2 ;; --thread-id) th=$2 ;; --chat-type) ct=$2 ;;
+      --platform) p=$2 ;; --chat-id) c=$2 ;; --thread-id) th=$2 ;; --chat-type) ct=$2 ;;
       --notifier-profile) np=$2 ;; --delivery-mode) m=$2 ;;
     esac
     shift
   done
 }
 sub_list() {
-  local first=1 i c th ct np m
+  local first=1 i p c th ct np m
   printf '[\n'
-  while IFS=: read -r i c th ct np m; do
+  while IFS=: read -r i p c th ct np m; do
     [ -n "$i" ] || continue
     [ "$first" -eq 1 ] || printf ',\n'
     first=0
-    printf '  {\n    "task_id": "%s",\n    "platform": "telegram",\n    "chat_id": "%s",\n    "thread_id": "%s",\n    "user_id": null,\n    "user_id_alt": null,\n    "chat_type": "%s",\n    "notifier_profile": "%s",\n    "delivery_mode": "%s",\n    "delivery_metadata": {},\n    "created_at": 1,\n    "last_event_id": 1,\n    "last_ping_event_id": 0\n  }' "$i" "$c" "$th" "$ct" "$np" "$m"
+    printf '  {\n    "task_id": "%s",\n    "platform": "%s",\n    "chat_id": "%s",\n    "thread_id": "%s",\n    "user_id": null,\n    "user_id_alt": null,\n    "chat_type": "%s",\n    "notifier_profile": "%s",\n    "delivery_mode": "%s",\n    "delivery_metadata": {},\n    "created_at": 1,\n    "last_event_id": 1,\n    "last_ping_event_id": 0\n  }' "$i" "$p" "$c" "$th" "$ct" "$np" "$m"
   done < "$STUB_SUBS"
   printf '\n]\n'
 }
@@ -73,14 +74,14 @@ case "$*" in
   "kanban --board backroom notify-list --json") sub_list ;;
   "kanban --board backroom notify-unsubscribe "*)
     sub_args "${@:5}"
-    grep -v "^$t:$c:$th:" "$STUB_SUBS" > "$STUB_SUBS.new"; mv "$STUB_SUBS.new" "$STUB_SUBS" ;;
+    grep -v "^$t:$p:$c:$th:" "$STUB_SUBS" > "$STUB_SUBS.new"; mv "$STUB_SUBS.new" "$STUB_SUBS" ;;
   "kanban --board backroom notify-subscribe "*)
     sub_args "${@:5}"
     if [ -n "${STUB_FAIL_SUBSCRIBE:-}" ]; then
       # The value is the owner whose subscribe fails, or "any".
       case "$STUB_FAIL_SUBSCRIBE:$*" in any:*|*:*"--notifier-profile $STUB_FAIL_SUBSCRIBE "*) echo "boom from subscribe" >&2; exit 38 ;; esac
     fi
-    grep -q "^$t:$c:$th:" "$STUB_SUBS" || echo "$t:$c:$th:$ct:$np:$m" >> "$STUB_SUBS" ;;
+    grep -q "^$t:$p:$c:$th:" "$STUB_SUBS" || echo "$t:$p:$c:$th:$ct:$np:$m" >> "$STUB_SUBS" ;;
 esac
 case "$*" in
   "profile create "*"--clone-from "*)
@@ -105,6 +106,26 @@ EOF
 chmod +x "$tmp/stub/hermes" "$tmp/stub/opencode"
 echo "    backroom    Backroom    (3)" > "$tmp/boards"
 
+# The migration tests below mean nothing unless the stub keys subscriptions like the
+# real CLI, so the stub is checked on its own first.
+stubcli() { # stubcli <kanban args...>: one stub call against $tmp/stubsubs
+  STUB_LOG="$tmp/stublog" STUB_SUBS="$tmp/stubsubs" HERMES_HOME="$H" PATH="$tmp/stub:/usr/bin:/bin" \
+    hermes kanban --board backroom "$@" > /dev/null 2>&1
+}
+: > "$tmp/stubsubs"
+stubcli notify-subscribe t_1 --platform telegram --chat-id 5 --chat-type dm --notifier-profile a --delivery-mode wake
+stubcli notify-subscribe t_1 --platform discord --chat-id 5 --chat-type dm --notifier-profile b --delivery-mode wake
+check "stub: the same task, chat and thread on two platforms are two rows" \
+  bash -c "grep -Fxq t_1:telegram:5::dm:a:wake '$tmp/stubsubs' && grep -Fxq t_1:discord:5::dm:b:wake '$tmp/stubsubs'"
+stubcli notify-subscribe t_1 --platform telegram --chat-id 5 --chat-type dm --notifier-profile c --delivery-mode notify
+check "stub: a second subscribe on an existing key keeps its owner and mode" \
+  bash -c "grep -Fxq t_1:telegram:5::dm:a:wake '$tmp/stubsubs' && [ \"\$(wc -l < '$tmp/stubsubs' | tr -d ' ')\" = 2 ]"
+stubcli notify-unsubscribe t_1 --platform discord --chat-id 5
+check "stub: unsubscribe removes only the row on that platform" \
+  bash -c "grep -Fxq t_1:telegram:5::dm:a:wake '$tmp/stubsubs' && [ \"\$(wc -l < '$tmp/stubsubs' | tr -d ' ')\" = 1 ]"
+stubcli notify-subscribe t_1 --platform telegram --chat-id 5 --thread-id 9 --chat-type group --notifier-profile d --delivery-mode wake
+check "stub: another thread is another row" [ "$(wc -l < "$tmp/stubsubs" | tr -d ' ')" = 2 ]
+
 # The old install: pm, developer and reviewer, with the bot and the memory on pm.
 old_install() {
   rm -rf "$H" "$tmp/log"; : > "$tmp/log"
@@ -115,7 +136,9 @@ old_install() {
   echo "remembered" > "$H/profiles/pm/memories/MEMORY.md"
   printf 'TELEGRAM_BOT_TOKEN=tok-old\nTELEGRAM_ALLOWED_USERS=42\nBACKROOM_OWNER_CHAT_ID=42\nBACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5\nBACKROOM_REVIEWER_MODEL=old-reviewer-model\nBACKROOM_REPO=%s\n' "$tmp/repo" > "$H/profiles/pm/.env"
   tasks_json t_2:developer:ready t_3:reviewer:review t_4:developer:done t_5:null:todo > "$tmp/tasks"
-  printf '%s\n' t_2:42::dm:pm:wake t_3:42:7:group:pm:notify+wake t_2:99::dm:other:wake > "$tmp/subs"
+  # The discord rows share task, chat and thread with pm's telegram rows: only the platform differs.
+  printf '%s\n' t_2:telegram:42::dm:pm:wake t_3:telegram:42:7:group:pm:notify+wake t_2:telegram:99::dm:other:wake \
+    t_2:discord:42::dm:other:wake t_3:discord:42:7:group:pm:wake > "$tmp/subs"
 }
 migrate() { # migrate [VAR=value ...]: run the sandboxed installer with --migrate
   # The agent that runs these tests has HERMES_* variables of its own.
@@ -234,33 +257,49 @@ check "rerun restarts the gateway last" [ "$(hermes_lines | tail -n 1)" = '-p de
 # move is an unsubscribe and then a subscribe. Both owners' rows must come out right.
 old_install
 out=$(migrate); rc=$?
-check "subscriptions: pm's moved to pm-backroom, same chat type and mode" grep -Fxq t_2:42::dm:pm-backroom:wake "$tmp/subs"
-check "subscriptions: a topic one keeps thread, type and mode" grep -Fxq t_3:42:7:group:pm-backroom:notify+wake "$tmp/subs"
-check "subscriptions: another profile's is untouched" grep -Fxq t_2:99::dm:other:wake "$tmp/subs"
+check "subscriptions: pm's moved to pm-backroom, same chat type and mode" grep -Fxq t_2:telegram:42::dm:pm-backroom:wake "$tmp/subs"
+check "subscriptions: a topic one keeps thread, type and mode" grep -Fxq t_3:telegram:42:7:group:pm-backroom:notify+wake "$tmp/subs"
+check "subscriptions: another profile's is untouched" grep -Fxq t_2:telegram:99::dm:other:wake "$tmp/subs"
 check "subscriptions: none left on the old pm" bash -c "! grep -q ':pm:' '$tmp/subs'"
+# Same task, chat and thread on another platform is another subscription.
+check "subscriptions: another owner's row on a second platform is untouched" grep -Fxq t_2:discord:42::dm:other:wake "$tmp/subs"
+check "subscriptions: pm's row on a second platform moved and kept its platform" grep -Fxq t_3:discord:42:7:group:pm-backroom:wake "$tmp/subs"
+check "subscriptions: no row was lost or added" [ "$(wc -l < "$tmp/subs" | tr -d ' ')" = 5 ]
 
 # A subscribe that fails puts the old row back, stops, and a rerun finishes.
 old_install
 out=$(migrate STUB_FAIL_SUBSCRIBE=pm-backroom); rc=$?
 check "failure at subscribe: exits non-zero" [ "$rc" -ne 0 ]
-check "failure at subscribe: old row restored with owner pm, same type and mode" grep -Fxq t_2:42::dm:pm:wake "$tmp/subs"
+check "failure at subscribe: old row restored with owner pm, same type and mode" grep -Fxq t_2:telegram:42::dm:pm:wake "$tmp/subs"
 check "failure at subscribe: restored with the old owner on the command line" grep -Fxq 'kanban --board backroom notify-subscribe t_2 --platform telegram --chat-id 42 --chat-type dm --notifier-profile pm --delivery-mode wake' "$tmp/log"
-check "failure at subscribe: no row was lost" [ "$(wc -l < "$tmp/subs" | tr -d ' ')" = 3 ]
-check "failure at subscribe: the other rows were not touched" bash -c "grep -Fxq t_3:42:7:group:pm:notify+wake '$tmp/subs' && grep -Fxq t_2:99::dm:other:wake '$tmp/subs'"
+check "failure at subscribe: no row was lost" [ "$(wc -l < "$tmp/subs" | tr -d ' ')" = 5 ]
+check "failure at subscribe: the other rows were not touched" bash -c "grep -Fxq t_3:telegram:42:7:group:pm:notify+wake '$tmp/subs' && grep -Fxq t_2:telegram:99::dm:other:wake '$tmp/subs' && grep -Fxq t_2:discord:42::dm:other:wake '$tmp/subs'"
 check "failure at subscribe: old pm still has its bot token" grep -Fxq TELEGRAM_BOT_TOKEN=tok-old "$H/profiles/pm/.env"
 check "failure at subscribe: no gateway restart" bash -c "! grep -q 'gateway restart' '$tmp/log'"
 check "failure at subscribe: says what failed" grep -q 'boom from subscribe' <<< "$out"
 out=$(migrate); rc=$?
 check "rerun after a subscribe failure exits 0" [ "$rc" -eq 0 ]
-check "rerun after a subscribe failure moves every row" bash -c "grep -Fxq t_2:42::dm:pm-backroom:wake '$tmp/subs' && grep -Fxq t_3:42:7:group:pm-backroom:notify+wake '$tmp/subs' && ! grep -q ':pm:' '$tmp/subs'"
+check "rerun after a subscribe failure moves every row" bash -c "grep -Fxq t_2:telegram:42::dm:pm-backroom:wake '$tmp/subs' && grep -Fxq t_3:telegram:42:7:group:pm-backroom:notify+wake '$tmp/subs' && grep -Fxq t_3:discord:42:7:group:pm-backroom:wake '$tmp/subs' && ! grep -q ':pm:' '$tmp/subs'"
 check "rerun after a subscribe failure removes the old bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
 
 # If the old row cannot be put back either, the run says how to restore it by hand.
 old_install
 out=$(migrate STUB_FAIL_SUBSCRIBE=any); rc=$?
 check "restore also fails: exits non-zero" [ "$rc" -ne 0 ]
-check "restore also fails: prints the command that restores it" grep -Fq 'notify-subscribe t_2 --platform telegram --chat-id 42 --notifier-profile pm' <<< "$out"
 check "restore also fails: old pm still has its bot token" grep -Fxq TELEGRAM_BOT_TOKEN=tok-old "$H/profiles/pm/.env"
+# The printed command must bring back the exact row, not one with the CLI's defaults.
+# The lost row is a topic one on a second platform: thread, type and mode all differ from the defaults.
+restore_check() { # restore_check <row>: after a double failure, the printed command restores <row>
+  old_install; printf '%s\n' "$1" > "$tmp/subs"
+  out=$(migrate STUB_FAIL_SUBSCRIBE=any); rc=$?
+  line=$(grep -E '^  hermes kanban ' <<< "$out")
+  [ "$rc" -ne 0 ] && [ -n "$line" ] && ! grep -Fxq "$1" "$tmp/subs" || return 1
+  env PATH="$tmp/stub:/usr/bin:/bin" HERMES_HOME="$H" STUB_LOG="$tmp/log" STUB_SUBS="$tmp/subs" bash -c "$line" > /dev/null 2>&1
+  grep -Fxq "$1" "$tmp/subs" && [ "$(wc -l < "$tmp/subs" | tr -d ' ')" = 1 ]
+}
+check "restore also fails: the printed command restores a telegram topic row exactly" restore_check t_3:telegram:42:7:group:pm:notify+wake
+check "restore also fails: the printed command restores a discord topic row exactly" restore_check t_3:discord:42:7:group:pm:notify+wake
+check "restore also fails: the printed command restores a DM row exactly" restore_check t_2:telegram:42::dm:pm:wake
 
 # A declined or failed gateway restart still finishes the migration (FR-026).
 old_install
