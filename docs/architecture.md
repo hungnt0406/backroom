@@ -32,18 +32,7 @@ The models shown are the defaults; each project's are its own. Each role's instr
 
 ## Task lifecycle
 
-```mermaid
-stateDiagram-v2
-    [*] --> todo
-    todo --> ready: dependencies done
-    ready --> running: dispatcher starts the developer
-    running --> review: OUTCOME DONE
-    review --> done: approved
-    review --> running: rejected
-    running --> blocked: deviation, failed twice, or timed out
-    review --> blocked: deviation, rejected three times
-    done --> [*]
-```
+![Task lifecycle](images/task-lifecycle.drawio.svg)
 
 - The developer ends its run with exactly one line: `OUTCOME: DONE`, `OUTCOME: DEVIATION <reason>` or `OUTCOME: FAILED <reason>`. A failed run is retried once, then the task is blocked as `failed twice`.
 - The reviewer rejects with findings the developer must fix. On the third rejection of the same task it blocks it as `rejected three times`.
