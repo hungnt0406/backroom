@@ -697,4 +697,78 @@ else
 fi
 if [ "$(git -C "$tmp/remote-main" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "a main that is only on origin is the base of dev"; else bad "a main that is only on origin is the base of dev"; fi
 
+# multi-project: update all
+mkproj "$tmp/ablog" "git@github.com:me/ablog.git"
+mkproj "$tmp/ashop" "git@github.com:me/ashop.git"
+all="$tmp/all"; : > "$tmp/log"
+add_proj() { # add_proj <name> <repo> <token> <owner> [VAR=value ...]
+  local n=$1 r=$2 t=$3 o=$4; shift 4
+  raw_out HERMES_HOME="$all" STUB_BOARDS="$tmp/boards-all" TELEGRAM_BOT_TOKEN="$t" TELEGRAM_OWNER_ID="$o" "$@" -- --project "$r" --name "$n"
+}
+all_run() { raw_out HERMES_HOME="$all" STUB_BOARDS="$tmp/boards-all" "$@" --; }
+out=$(add_proj blog "$tmp/ablog" tok-blog 43 BACKROOM_REVIEWER_MODEL=rev-b); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq -- '-p default config set kanban.max_in_progress 2' "$tmp/log" \
+  && grep -Fxq -- '-p default config set kanban.max_in_progress_per_profile 1' "$tmp/log"; then
+  ok "one project: 2 running tasks in all, 1 per profile"
+else
+  bad "one project: 2 running tasks in all, 1 per profile (got $rc)"
+fi
+out=$(add_proj shop "$tmp/ashop" tok-shop 42); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq -- '-p default config set kanban.max_in_progress 4' "$tmp/log"; then
+  ok "two projects: 4 running tasks in all"
+else
+  bad "two projects: 4 running tasks in all (got $rc)"
+fi
+for setting in 'kanban.auto_decompose false' 'kanban.failure_limit 2'; do
+  if grep -Fxq -- "-p default config set $setting" "$tmp/log"; then ok "default keeps $setting"; else bad "default keeps $setting"; fi
+done
+# No flags: every project is updated from main, each keeps its own token, owner and models,
+# whatever the caller's environment holds.
+echo "# changed" >> "$tmp/repo/profiles/pm/SOUL.md"; git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "pm changed"
+echo 'TELEGRAM_BOT_TOKEN=leaked' > "$all/profiles/developer-blog/.env"
+out=$(all_run TELEGRAM_BOT_TOKEN=env-token TELEGRAM_OWNER_ID=99 BACKROOM_REVIEWER_MODEL=env-model BACKROOM_DEVELOPER_MODEL=env-dev); rc=$?
+new_pm=$(git -C "$tmp/repo" show main:profiles/pm/SOUL.md)
+if [ "$rc" -eq 0 ] && [ "$(cat "$all/profiles/pm-blog/SOUL.md")" = "$new_pm" ] && [ "$(cat "$all/profiles/pm-shop/SOUL.md")" = "$new_pm" ]; then
+  ok "no flags updates every project's team"
+else
+  bad "no flags updates every project's team (got $rc)"
+fi
+if grep -Fxq TELEGRAM_BOT_TOKEN=tok-blog "$all/profiles/pm-blog/.env" && grep -Fxq TELEGRAM_BOT_TOKEN=tok-shop "$all/profiles/pm-shop/.env" \
+  && grep -Fxq BACKROOM_OWNER_CHAT_ID=43 "$all/profiles/pm-blog/.env" && grep -Fxq BACKROOM_OWNER_CHAT_ID=42 "$all/profiles/pm-shop/.env"; then
+  ok "no flags keeps each project's own bot token and owner id"
+else
+  bad "no flags keeps each project's own bot token and owner id"
+fi
+if grep -Fxq BACKROOM_REVIEWER_MODEL=rev-b "$all/profiles/pm-blog/.env" && grep -Fxq BACKROOM_REVIEWER_MODEL=gpt-6.1-sol "$all/profiles/pm-shop/.env" \
+  && grep -Fxq BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 "$all/profiles/pm-shop/.env"; then
+  ok "no flags keeps each project's own models"
+else
+  bad "no flags keeps each project's own models"
+fi
+if printf '%s' "$out" | grep -Eq 'tok-|env-token'; then bad "no flags prints no token"; else ok "no flags prints no token"; fi
+if grep -q '^TELEGRAM_' "$all/profiles/developer-blog/.env"; then bad "no flags removes Telegram settings from developer profiles"; else ok "no flags removes Telegram settings from developer profiles"; fi
+if printf '%s' "$out" | grep -q 'hermes -p default gateway restart' && printf '%s' "$out" | grep -Eq 'blog.*ablog' && printf '%s' "$out" | grep -Eq 'shop.*ashop'; then
+  ok "the end message lists every project"
+else
+  bad "the end message lists every project"
+fi
+# One project fails: the rest are still updated, and the failure is named.
+rm -rf "$tmp/ablog"
+echo "# changed again" >> "$tmp/repo/profiles/pm/SOUL.md"; git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "pm changed again"
+out=$(all_run); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'project blog failed' \
+  && [ "$(cat "$all/profiles/pm-shop/SOUL.md")" = "$(git -C "$tmp/repo" show main:profiles/pm/SOUL.md)" ] \
+  && [ "$(cat "$all/backroom/projects" | wc -l | tr -d ' ')" = 2 ]; then
+  ok "a failing project is named, the others are still updated, the registry is kept"
+else
+  bad "a failing project is named, the others are still updated, the registry is kept (got $rc)"
+fi
+# A hermes command that fails inside one project also counts as that project's failure.
+out=$(all_run STUB_FAIL=1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'project shop failed' && printf '%s' "$out" | grep -q 'boom from hermes'; then
+  ok "a failed step in one project is reported and named"
+else
+  bad "a failed step in one project is reported and named (got $rc)"
+fi
+
 exit "$fail"

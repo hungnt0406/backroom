@@ -126,23 +126,24 @@ kept() { # kept <name> <KEY>: the value in that project's pm .env
   local f="$H/profiles/pm-$1/.env"
   [ -f "$f" ] && grep "^$2=" "$f" | tail -n 1 | cut -d= -f2- || true
 }
+creds() { # creds <name>: the bot token and owner id given now, else the project's own
+  TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-$(kept "$1" TELEGRAM_BOT_TOKEN)}
+  TELEGRAM_OWNER_ID=${TELEGRAM_OWNER_ID:-$(kept "$1" BACKROOM_OWNER_CHAT_ID)}
+  [ -n "$TELEGRAM_BOT_TOKEN" ] || stop "no bot token" "Create a bot with @BotFather, set TELEGRAM_BOT_TOKEN to its token, then run install.sh again"
+  [ -n "$TELEGRAM_OWNER_ID" ] || stop "no owner id" "Find your numeric Telegram user ID, set TELEGRAM_OWNER_ID to it, then run install.sh again"
+}
 case "$MODE" in
   migrate) stop "--migrate is not available yet" "Run install.sh --project <path> --name <name>" ;;
-  all)
-    [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>"
-    stop "updating every project is not available yet" "Run install.sh --project <path> --name <name>" ;;
+  all) [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>" ;;
   one)
     [[ "$P_NAME" =~ ^[a-z][a-z0-9-]{0,19}$ ]] \
       || stop "invalid project name $P_NAME" "Use 1 to 20 lowercase letters, digits and -, starting with a letter"
     case "$P_NAME" in
       pm|developer|reviewer|default) stop "project name $P_NAME is reserved" "Choose another --name" ;;
-    esac ;;
+    esac
+    creds "$P_NAME"
+    check_project "$P_NAME" "$P_PATH" ;;
 esac
-TELEGRAM_BOT_TOKEN=${TELEGRAM_BOT_TOKEN:-$(kept "$P_NAME" TELEGRAM_BOT_TOKEN)}
-TELEGRAM_OWNER_ID=${TELEGRAM_OWNER_ID:-$(kept "$P_NAME" BACKROOM_OWNER_CHAT_ID)}
-[ -n "$TELEGRAM_BOT_TOKEN" ] || stop "no bot token" "Create a bot with @BotFather, set TELEGRAM_BOT_TOKEN to its token, then run install.sh again"
-[ -n "$TELEGRAM_OWNER_ID" ] || stop "no owner id" "Find your numeric Telegram user ID, set TELEGRAM_OWNER_ID to it, then run install.sh again"
-check_project "$P_NAME" "$P_PATH"
 get_program() { # get_program <name> <url> [installer args...]: install <name> if missing
   local name=$1 url=$2 script rc=0; shift 2
   command -v "$name" >/dev/null 2>&1 && return 0
@@ -308,15 +309,39 @@ install_project() { # install_project <name> <abs repo>
   reg_add "$name" "$repo"
 }
 
-install_project "$P_NAME" "$P_PATH"
-
 # The board limits go to the default profile: one dispatcher works every board on
-# this machine, reading these from it.
-# shortcut: a fixed 2 running tasks, right for one project; scale it with the registry when every project is updated.
-quiet hermes -p default config set kanban.auto_decompose false
-quiet hermes -p default config set kanban.max_in_progress 2
-quiet hermes -p default config set kanban.failure_limit 2
-did "default profile: board limits (2 running, 2 failures, no auto-decompose)"
+# this machine, reading these from it. Each project runs one task at a time.
+apply_limits() {
+  local n
+  n=$(reg_names | grep -c .) || true
+  quiet hermes -p default config set kanban.auto_decompose false
+  quiet hermes -p default config set kanban.max_in_progress_per_profile 1
+  quiet hermes -p default config set kanban.max_in_progress $((2 * n))
+  quiet hermes -p default config set kanban.failure_limit 2
+  did "default profile: board limits ($((2 * n)) running in all, 1 per profile, 2 failures, no auto-decompose)"
+}
+
+failed=''
+if [ "$MODE" = one ]; then
+  install_project "$P_NAME" "$P_PATH"
+else
+  # Each project runs in its own background subshell, so that one failing project
+  # (stop or a failed command) does not end the run. A subshell in an || list
+  # ignores set -e, and a background one does not.
+  for n in $(reg_names); do
+    printf '\n%sProject %s%s\n' "$bold" "$n" "$off"
+    (
+      trap on_exit EXIT
+      # A project keeps its own token, owner and models, never the caller's.
+      unset BACKROOM_DEVELOPER_MODEL BACKROOM_REVIEWER_MODEL; TELEGRAM_BOT_TOKEN=''; TELEGRAM_OWNER_ID=''
+      creds "$n"
+      check_project "$n" "$(reg_path "$n")"
+      install_project "$n" "$P_PATH"
+    ) &
+    wait $! || failed="$failed $n"
+  done
+fi
+apply_limits
 
 step "7/9 opencode headless exception"
 # shortcut: an existing block is left as it is; delete it by hand to refresh it.
@@ -354,10 +379,18 @@ else
 fi
 
 finished=1
+if [ -n "$failed" ]; then
+  # Not stop: that would say nothing was changed, or blame the last shared step.
+  printf '\n%s✗ Not every project was updated.%s The others are done.\n' "$red$bold" "$off" >&2
+  for n in $failed; do printf 'install.sh: project %s failed. Fix it, then run install.sh again.\n' "$n" >&2; done
+  exit 1
+fi
+printf '\n%s✓ Installed.%s Projects, each with its own bot and board:\n' "$green$bold" "$off"
+for n in $(reg_names); do printf '  %s  board %s  %s\n' "$n" "$n" "$(reg_path "$n")"; done
 if [ "$need_restart" -eq 1 ]; then
-  printf '\n%s✓ Installed.%s The default gateway serves the PM of project %s. Restart it to load the settings:\n' "$green$bold" "$off" "$P_NAME"
+  echo "The default gateway serves them. Restart it to load the settings:"
   echo "  hermes -p default gateway restart"
 else
-  printf '\n%s✓ Installed.%s The default gateway is running and serves the PM of project %s.\n' "$green$bold" "$off" "$P_NAME"
+  echo "The default gateway is running and serves them."
 fi
 printf '%s  Check the install with: bash tests/check_install.sh%s\n' "$dim" "$off"
