@@ -204,7 +204,7 @@ lacks profiles/pm/SOUL.md 'bash "$BACKROOM_REPO/install.sh"'
   - Step 1 (design): new bullet — if the project has no `AGENTS.md` with a test command, ask for the test command as one design question and make adding `AGENTS.md` (format: a `## Tests` section with the command, plus the Branches, Conventions and Records sections copied from Backroom's `AGENTS.md`) the plan's first task.
   - Step 4, 5, 6: every command uses `--board "$BACKROOM_PROJECT"`, `--assignee "developer-$BACKROOM_PROJECT"`, `reviewer-<project>`, `--notifier-profile "pm-$BACKROOM_PROJECT"`; the body has eight lines with `project: <value of BACKROOM_PROJECT>` after `repo:`.
   - Promotion steps 1 to 6 unchanged for every project. Step 7 onward: "Only when `BACKROOM_PROJECT` is `backroom`": first list running tasks on every board in `$HERMES_HOME/backroom/projects` (`hermes kanban --board <name> list --status running`); if any, tell the owner which and stop (a later `merged` retries); else run `bash "$BACKROOM_HOME/install.sh"` with no flags and no token, schedule the restart, report. For other projects, reply with the new `main` commit and say no install is needed.
-  - Restart log path uses `pm-$BACKROOM_PROJECT`.
+  - Restart log keeps the name `${TMPDIR:-/tmp}/backroom-restart.log`; the PM's `TMPDIR` is its own profile scratch folder, so after migration the file is under `~/.hermes/profiles/pm-backroom/cache/scratch/` (owner decision, `docs/superpowers/need-review/2026-11-22-pm-restart-log-name.md`).
 - [ ] **Step 4:** `bash tests/run.sh` → `ALL PASSED`.
 - [ ] **Step 5: Commit** `feat: pm role file works for any project`.
 
@@ -241,7 +241,7 @@ Covers FR-028, FR-029 (`check_install.sh`).
 
 - [ ] **Step 1: Failing tests.** `tests/test_check_install.sh`: with a sandbox registry of two projects, `check_install.sh` checks `developer-<name>/bin/run-opencode.sh`, `reviewer-<name>` model and `pm-<name>` `.env` keys for each and names the project in each line. `tests/test_docs.sh`: README and `docs/setup.md` contain `install.sh --project` and `install.sh --migrate`; `docs/usage.md` contains `one bot per project`; `docs/architecture.md` contains `one gateway` and `max_in_progress_per_profile`; `docs/troubleshooting.md` contains `already used by` and `run --migrate from a terminal`; `CHANGELOG.md` has a `2.0` entry.
 - [ ] **Step 2: Run**, see failures.
-- [ ] **Step 3: Implement** `check_install.sh` as a loop over the registry. Docs: quick start shows installing a project and adding a second one (create a bot, run `--project/--name`, restart the gateway); a "Upgrading from 1.x" section in `docs/setup.md`: after merging this feature to `main`, the owner runs `./install.sh --migrate` from a terminal, then keeps using the same chat; `AGENTS.md` notes that `--migrate` is owner-only. Bump the README badge to 2.0.
+- [ ] **Step 3: Implement** `check_install.sh` as a loop over the registry. Docs: quick start shows installing a project and adding a second one (create a bot, run `--project/--name`, restart the gateway); a "Upgrading from 1.x" section in `docs/setup.md`: after merging this feature to `main`, the owner runs `./install.sh --migrate` from a terminal, then keeps using the same chat; `AGENTS.md` notes that `--migrate` is owner-only. `docs/troubleshooting.md` gives the restart log as `~/.hermes/profiles/pm-backroom/cache/scratch/backroom-restart.log`. Bump the README badge to 2.0.
 - [ ] **Step 4:** `bash tests/run.sh` → `ALL PASSED`.
 - [ ] **Step 5: Commit** `docs: multi-project install, migration and checks`.
 
