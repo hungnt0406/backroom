@@ -4,7 +4,7 @@
 # change the agents make on `dev` goes live only after the owner promotes it.
 set -euo pipefail
 
-REPO="$(cd "$(dirname "$0")" && pwd)"
+HOME_REPO="$(cd "$(dirname "$0")" && pwd)"
 REF="${BACKROOM_REF:-main}"
 H="${HERMES_HOME:-$HOME/.hermes}"
 SUPERPOWERS="${SUPERPOWERS_DIR:-$HOME/superpowers-fork}"
@@ -15,14 +15,6 @@ if [ -n "${OPENCODE_INSTRUCTIONS:-}" ]; then INSTR=$OPENCODE_INSTRUCTIONS
 elif grep -qs 'BACKROOM_HEADLESS_START' "$OC/instructions.md"; then INSTR="$OC/instructions.md"
 else INSTR="$OC/AGENTS.md"
 fi
-# With no token given, keep the bot token the pm already has, so the PM can
-# reinstall after a promotion without reading its .env. Never printed.
-if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] && [ -f "$H/profiles/pm/.env" ]; then
-  TELEGRAM_BOT_TOKEN=$(grep '^TELEGRAM_BOT_TOKEN=' "$H/profiles/pm/.env" | tail -n 1 | cut -d= -f2-) || true
-fi
-: "${TELEGRAM_BOT_TOKEN:?set TELEGRAM_BOT_TOKEN (from @BotFather)}"
-: "${TELEGRAM_OWNER_ID:?set TELEGRAM_OWNER_ID (your numeric Telegram user ID)}"
-
 # Output. Colour only on a terminal, and never when NO_COLOR is set.
 if [ -t 1 ] && [ -z "${NO_COLOR+x}" ]; then
   bold=$(printf '\033[1m'); dim=$(printf '\033[2m'); green=$(printf '\033[32m')
@@ -50,18 +42,101 @@ on_exit() {
 trap on_exit EXIT
 
 printf '%sBackroom installer%s\n' "$bold" "$off"
-printf '  %srepo%s    %s (%s)\n' "$dim" "$off" "$REPO" "$REF"
+printf '  %srepo%s    %s (%s)\n' "$dim" "$off" "$HOME_REPO" "$REF"
 printf '  %shermes%s  %s\n' "$dim" "$off" "$H"
 
 # Every stop ends with this one line, so a person or an agent reads one cause
 # and one action. Phases 1 and 2 stop before any Backroom setting changes.
 stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit 1; }
 
+# Which projects to work on. --project and --name go together; neither updates
+# every registered project; --migrate is the one-time move from the old install.
+MODE=''; P_NAME=''; P_PATH=''; migrate=0
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --project|--name)
+      [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name>"
+      if [ "$1" = --project ]; then P_PATH=$2; else P_NAME=$2; fi
+      shift 2 ;;
+    --migrate) migrate=1; shift ;;
+    *) stop "unknown option $1" "Run install.sh --project <path> --name <name>" ;;
+  esac
+done
+if [ "$migrate" -eq 1 ]; then
+  [ -z "$P_PATH$P_NAME" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
+  MODE=migrate
+elif [ -n "$P_PATH" ] && [ -n "$P_NAME" ]; then MODE=one
+elif [ -z "$P_PATH$P_NAME" ]; then MODE=all
+else stop "--project and --name go together" "Give both, or neither to update every project"
+fi
+
+# The registry: one line per project, "<name> <absolute repo path>". No secrets,
+# and never inside a repo.
+REGISTRY="$H/backroom/projects"
+reg_names() { cut -d' ' -f1 "$REGISTRY" 2>/dev/null || true; }
+reg_path() { sed -n "/^$1 /{s/^$1 //;p;q;}" "$REGISTRY" 2>/dev/null || true; }
+reg_add() { # reg_add <name> <abs path>: add the project, or replace its line
+  local tmp
+  mkdir -p "$(dirname "$REGISTRY")"; touch "$REGISTRY"
+  tmp=$(mktemp)
+  grep -v "^$1 " "$REGISTRY" > "$tmp" || true
+  printf '%s %s\n' "$1" "$2" >> "$tmp"
+  cat "$tmp" > "$REGISTRY"
+  rm -f "$tmp"
+}
+
+# Every check on a project, before anything changes. Sets P_PATH to the absolute
+# path. It sets rather than prints because stop must run in this shell: in a
+# subshell the failure would be reported twice.
+check_project() { # check_project <name> <path>
+  local name=$1 p=$2 n t other
+  [ -d "$p" ] && git -C "$p" rev-parse --git-dir >/dev/null 2>&1 \
+    || stop "$p is not a git repo" "Give --project the path of a git repo, then run install.sh again"
+  p=$(cd "$p" && pwd)
+  git -C "$p" remote get-url origin 2>/dev/null | grep -Eq '(^git@github\.com:|^https://github\.com/|^ssh://git@github\.com/)' \
+    || stop "$p has no github.com origin" "Add one with git remote add origin <github url>, then run install.sh again"
+  git -C "$p" show-ref --verify --quiet refs/heads/main || git -C "$p" show-ref --verify --quiet refs/remotes/origin/main \
+    || stop "$p has no main branch" "Create or fetch main in that repo, then run install.sh again"
+  other=$(reg_path "$name")
+  if [ -n "$other" ] && [ "$other" != "$p" ]; then
+    stop "project name $name is already used by $other" "Choose another --name, then run install.sh again"
+  fi
+  # Compare tokens without printing them.
+  for n in $(reg_names); do
+    [ "$n" = "$name" ] && continue
+    t=$(grep '^TELEGRAM_BOT_TOKEN=' "$H/profiles/pm-$n/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-) || true
+    if [ -n "$t" ] && [ "$t" = "${TELEGRAM_BOT_TOKEN:-}" ]; then
+      stop "this bot token is already used by project $n" "Create another bot with @BotFather, set TELEGRAM_BOT_TOKEN to its token, then run install.sh again"
+    fi
+  done
+  P_PATH=$p
+}
+
 # Phase 1: programs. The official installers put their commands here.
 PATH="$PATH:$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.hermes/bin"; export PATH
 for c in git curl; do
   command -v "$c" >/dev/null 2>&1 || stop "$c is not installed" "Install $c with your system's package manager, then run install.sh again"
 done
+
+# Check the request before anything is installed or changed.
+case "$MODE" in
+  migrate) stop "--migrate is not available yet" "Run install.sh --project <path> --name <name>" ;;
+  all) [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>" ;;
+  one)
+    [[ "$P_NAME" =~ ^[a-z][a-z0-9-]{0,19}$ ]] \
+      || stop "invalid project name $P_NAME" "Use 1 to 20 lowercase letters, digits and -, starting with a letter"
+    case "$P_NAME" in
+      pm|developer|reviewer|default) stop "project name $P_NAME is reserved" "Choose another --name" ;;
+    esac ;;
+esac
+# With no token given, keep the bot token the pm already has, so the PM can
+# reinstall after a promotion without reading its .env. Never printed.
+if [ -z "${TELEGRAM_BOT_TOKEN:-}" ] && [ -f "$H/profiles/pm/.env" ]; then
+  TELEGRAM_BOT_TOKEN=$(grep '^TELEGRAM_BOT_TOKEN=' "$H/profiles/pm/.env" | tail -n 1 | cut -d= -f2-) || true
+fi
+[ -n "${TELEGRAM_BOT_TOKEN:-}" ] || stop "no bot token" "Create a bot with @BotFather, set TELEGRAM_BOT_TOKEN to its token, then run install.sh again"
+[ -n "${TELEGRAM_OWNER_ID:-}" ] || stop "no owner id" "Find your numeric Telegram user ID, set TELEGRAM_OWNER_ID to it, then run install.sh again"
+[ "$MODE" != one ] || check_project "$P_NAME" "$P_PATH"
 get_program() { # get_program <name> <url> [installer args...]: install <name> if missing
   local name=$1 url=$2 script rc=0; shift 2
   command -v "$name" >/dev/null 2>&1 && return 0
@@ -77,13 +152,13 @@ get_program() { # get_program <name> <url> [installer args...]: install <name> i
 get_program hermes https://hermes-agent.nousresearch.com/install.sh --skip-setup
 get_program opencode https://opencode.ai/install
 
-from_ref() { git -C "$REPO" show "$REF:$1"; }
+from_ref() { git -C "$HOME_REPO" show "$REF:$1"; }
 
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin; do
-  git -C "$REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
+  git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
 # A fork folder that exists is used as it is. A missing one is cloned at the
 # pinned commit; a failed clone is removed so the next run clones again. Any
@@ -188,7 +263,7 @@ set_env "$pm_env" TELEGRAM_ALLOWED_USERS "$TELEGRAM_OWNER_ID"
 # Hermes lets everyone in when this is true, whatever the list above says.
 set_env "$pm_env" TELEGRAM_ALLOW_ALL_USERS false
 set_env "$pm_env" HERMES_KANBAN_BOARD backroom
-set_env "$pm_env" BACKROOM_REPO "$REPO"
+set_env "$pm_env" BACKROOM_REPO "$HOME_REPO"
 # Hermes hides TELEGRAM_* from commands the agent runs, so the PM gets the
 # owner's chat id under a name of our own.
 set_env "$pm_env" BACKROOM_OWNER_CHAT_ID "$TELEGRAM_OWNER_ID"
@@ -209,9 +284,9 @@ step "6/9 board and dev branch"
 hermes kanban boards list | grep -qE '^[^[:alnum:]]*backroom([[:space:]]|$)' \
   || quiet hermes kanban boards create backroom --name Backroom
 did "board backroom"
-quiet hermes kanban boards set-default-workdir backroom "$REPO"
-git -C "$REPO" show-ref --verify --quiet refs/heads/dev || git -C "$REPO" branch dev "$REF"
-[ "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$REPO" checkout dev
+quiet hermes kanban boards set-default-workdir backroom "$HOME_REPO"
+git -C "$HOME_REPO" show-ref --verify --quiet refs/heads/dev || git -C "$HOME_REPO" branch dev "$REF"
+[ "$(git -C "$HOME_REPO" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$HOME_REPO" checkout dev
 did "repo checkout on dev"
 
 step "7/9 opencode headless exception"

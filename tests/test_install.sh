@@ -27,6 +27,11 @@ mkfork() { # mkfork <dir> <with-plugin: yes|no>
   git -C "$1" add -A; git_as -C "$1" commit -qm first
   echo tip > "$1/tip.txt"; git -C "$1" add -A; git_as -C "$1" commit -qm second
 }
+mkproj() { # mkproj <dir> <origin url>: a project repo on main with a GitHub-style origin
+  git init -q -b main "$1"; echo x > "$1/f"; git -C "$1" add -A; git_as -C "$1" commit -qm init
+  git -C "$1" remote add origin "$2"
+}
+mkproj "$tmp/repo-proj" "git@github.com:me/repo-proj.git"
 mkfork "$tmp/fork" yes
 mkfork "$tmp/fork-noplugin" no
 fork_first=$(git -C "$tmp/fork" rev-list --max-parents=0 HEAD)
@@ -116,12 +121,19 @@ path_without() {
 last() { printf '%s\n' "$1" | tail -n 1; }
 empty() { [ -z "$(ls -A "$1" 2>/dev/null)" ]; } # nothing in (or no) directory
 
-install_out() { # install_out [VAR=value ...]: run the sandboxed installer
-  env PATH="$tmp/stub:$tmp/home/.local/bin:/usr/bin:/bin" HOME="$tmp/home" STUB_HIDDEN="$tmp/hidden" \
+raw_out() { # raw_out [VAR=value ...] -- [installer args]: run the sandboxed installer
+  local e=()
+  while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
+  # The agent that runs these tests may have BACKROOM_* models in its own environment.
+  env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL \
+    PATH="$tmp/stub:$tmp/home/.local/bin:/usr/bin:/bin" HOME="$tmp/home" STUB_HIDDEN="$tmp/hidden" \
     HERMES_HOME="$tmp/h" SUPERPOWERS_DIR="$tmp/sp" \
     OPENCODE_INSTRUCTIONS="$tmp/instr.md" STUB_LOG="$tmp/log" STUB_BOARDS="$tmp/boards" \
-    TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_OWNER_ID=12345 BACKROOM_REF=main "$@" \
-    bash "$tmp/repo/install.sh" 2>&1
+    TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_OWNER_ID=12345 BACKROOM_REF=main ${e[@]+"${e[@]}"} \
+    bash "$tmp/repo/install.sh" "$@" 2>&1
+}
+install_out() { # install_out [VAR=value ...]: install the project "backroom"
+  raw_out "$@" -- --project "$tmp/repo-proj" --name backroom
 }
 install() { install_out "$@" >/dev/null; }
 # No OPENCODE_INSTRUCTIONS: the installer picks the file itself. An empty value
@@ -507,5 +519,89 @@ for g in 'Launchd plist: /x/ai.hermes.gateway.plist' '✗ Gateway service is not
     bad "an installed gateway ($g) is not installed again (got $rc)"
   fi
 done
+
+# multi-project: flags and checks
+mkproj "$tmp/shop" "git@github.com:me/shop.git"
+mkproj "$tmp/other" "git@github.com:me/other.git"
+mkproj "$tmp/gitlab" "git@gitlab.com:me/x.git"
+mkdir "$tmp/notgit"
+refuses() { # refuses <label> <message> [VAR=value ...] -- <installer args>: stops, says why, changes nothing
+  local label=$1 want=$2 home="$tmp/m$((++mcase))"
+  shift 2
+  out=$(raw_out HERMES_HOME="$home" "$@"); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- "$want" && empty "$home"; then
+    ok "$label"
+  else
+    bad "$label (got $rc)"
+  fi
+}
+mcase=0
+refuses "--project alone is a usage error" '--project and --name go together' -- --project "$tmp/shop"
+refuses "--name alone is a usage error" '--project and --name go together' -- --name shop
+refuses "an unknown option is refused" 'unknown option --bogus' -- --bogus
+refuses "--migrate cannot be mixed with a project" '--migrate takes no other option' -- --migrate --name shop
+refuses "an uppercase name is refused" 'invalid project name' -- --project "$tmp/shop" --name Shop
+refuses "a name starting with a digit is refused" 'invalid project name' -- --project "$tmp/shop" --name 1shop
+refuses "a 21-character name is refused" 'invalid project name' -- --project "$tmp/shop" --name aaaaaaaaaaaaaaaaaaaaa
+for n in pm developer reviewer default; do
+  refuses "the name $n is reserved" 'reserved' -- --project "$tmp/shop" --name "$n"
+done
+# A 20-character name passes the name check, so the next check is the one that stops.
+refuses "a 20-character name is accepted" 'is not a git repo' -- --project "$tmp/notgit" --name aaaaaaaaaaaaaaaaaaaa
+refuses "a path that is not a git repo stops before any change" 'is not a git repo' -- --project "$tmp/notgit" --name x
+refuses "a path that does not exist stops before any change" 'is not a git repo' -- --project "$tmp/no-such-dir" --name x
+refuses "an origin that is not on github.com stops before any change" 'no github.com origin' -- --project "$tmp/gitlab" --name x
+mkdir "$tmp/noorigin"; git init -q -b main "$tmp/noorigin"
+refuses "a repo with no origin stops before any change" 'no github.com origin' -- --project "$tmp/noorigin" --name x
+mkproj "$tmp/nomain" "git@github.com:me/nomain.git"; git -C "$tmp/nomain" branch -q -m main master
+refuses "a repo with no main branch stops before any change" 'no main branch' -- --project "$tmp/nomain" --name x
+refuses "no flags with an empty registry says to install a project first" 'no projects installed' -- 
+refuses "no flags with an empty registry shows the command" 'install.sh --project <path> --name <name>' --
+# GitHub origins in the three usual forms, and a main that exists only on origin, are accepted.
+mkproj "$tmp/https" "https://github.com/me/https.git"
+mkproj "$tmp/sshurl" "ssh://git@github.com/me/sshurl.git"
+mkproj "$tmp/remote-main" "git@github.com:me/remote-main.git"
+git -C "$tmp/remote-main" branch -q -m main master; git -C "$tmp/remote-main" update-ref refs/remotes/origin/main HEAD
+for p in https sshurl remote-main; do
+  out=$(raw_out HERMES_HOME="$tmp/ok-$p" -- --project "$tmp/$p" --name backroom); rc=$?
+  if [ "$rc" -eq 0 ]; then ok "$p passes the project checks"; else bad "$p passes the project checks (got $rc)"; fi
+done
+# The name is taken by a project at another path; the same name at the same path is an update.
+mkdir -p "$tmp/m-reg/backroom"; echo "shop $tmp/shop" > "$tmp/m-reg/backroom/projects"
+out=$(raw_out HERMES_HOME="$tmp/m-reg" -- --project "$tmp/other" --name shop); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq "already used by $tmp/shop" && empty "$tmp/m-reg/profiles"; then
+  ok "a name used by another project stops before any change"
+else
+  bad "a name used by another project stops before any change (got $rc)"
+fi
+echo "backroom $tmp/repo-proj" > "$tmp/m-reg/backroom/projects"
+out=$(raw_out HERMES_HOME="$tmp/m-reg" -- --project "$tmp/repo-proj" --name backroom); rc=$?
+if [ "$rc" -eq 0 ]; then ok "the same name at the same path is accepted"; else bad "the same name at the same path is accepted (got $rc)"; fi
+# A bot token another project's PM holds is refused, and never printed.
+mkdir -p "$tmp/m-tok/backroom" "$tmp/m-tok/profiles/pm-shop"
+echo "shop $tmp/shop" > "$tmp/m-tok/backroom/projects"
+echo "TELEGRAM_BOT_TOKEN=dup-token" > "$tmp/m-tok/profiles/pm-shop/.env"
+out=$(raw_out HERMES_HOME="$tmp/m-tok" TELEGRAM_BOT_TOKEN=dup-token -- --project "$tmp/other" --name blog); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'bot token is already used by project shop' \
+  && ! printf '%s' "$out" | grep -Fq 'dup-token' && [ ! -e "$tmp/m-tok/profiles/pm-blog" ]; then
+  ok "a bot token used by another project stops before any change, unprinted"
+else
+  bad "a bot token used by another project stops before any change, unprinted (got $rc)"
+fi
+out=$(raw_out HERMES_HOME="$tmp/m-tok" TELEGRAM_BOT_TOKEN=new-token -- --project "$tmp/other" --name blog); rc=$?
+if [ "$rc" -eq 0 ]; then ok "a different bot token is accepted"; else bad "a different bot token is accepted (got $rc)"; fi
+# The registry helpers, taken out of install.sh and run alone.
+reg_test=$(
+  REGISTRY="$tmp/reg-unit/backroom/projects"
+  eval "$(grep -E '^reg_(path|names)\(\)' install.sh; sed -n '/^reg_add()/,/^}/p' install.sh)"
+  reg_add shop "/p/my shop"; reg_add blog /p/blog; reg_add shop /p/shop2
+  printf '%s|%s|%s|%s\n' "$(reg_names | sort | tr '\n' ,)" "$(reg_path shop)" "$(reg_path blog)" "$(reg_path nope)"
+  grep -c '^shop ' "$REGISTRY"
+)
+if [ "$reg_test" = "$(printf 'blog,shop,|/p/shop2|/p/blog|\n1')" ]; then
+  ok "reg_add adds or replaces one line per name, reg_path and reg_names read them"
+else
+  bad "reg_add adds or replaces one line per name, reg_path and reg_names read them (got $reg_test)"
+fi
 
 exit "$fail"

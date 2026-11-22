@@ -144,7 +144,7 @@ lacks profiles/pm/SOUL.md 'Never commit to `main` and never push.'
 
 # Task 7
 has install.sh 'keep the bot token the pm already has'
-has install.sh 'TELEGRAM_OWNER_ID:?'
+has install.sh 'set TELEGRAM_OWNER_ID to it'
 has install.sh 'BACKROOM_REF:-main'
 has install.sh 'BACKROOM_HEADLESS_START'
 has install.sh 'BACKROOM_OWNER_CHAT_ID'
