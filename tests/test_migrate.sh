@@ -66,6 +66,7 @@ case "$*" in
   "kanban --board backroom list --json") cat "$STUB_TASKS" ;;
   "kanban --board backroom notify-list --json") cat "$STUB_SUBS" ;;
   "kanban --board backroom assign "*) [ -z "${STUB_FAIL_ASSIGN:-}" ] || { echo "boom from assign" >&2; exit 37; } ;;
+  "-p default gateway restart") [ -z "${STUB_FAIL_RESTART:-}" ] || { echo "restart declined" >&2; exit 1; } ;;
   "-p default config get model.default") echo claude-test ;;
 esac
 exit 0
@@ -203,5 +204,14 @@ check "rerun does not say already migrated" bash -c '! grep -q "already migrated
 check "rerun copies no profile twice" [ "$(grep -c '^profile create pm-backroom' "$tmp/log")" = 1 ]
 check "rerun removes the old bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
 check "rerun restarts the gateway last" [ "$(hermes_lines | tail -n 1)" = '-p default gateway restart' ]
+
+# A declined or failed gateway restart still finishes the migration (FR-026).
+old_install
+out=$(migrate STUB_FAIL_RESTART=1); rc=$?
+check "failed restart: exits 0" [ "$rc" -eq 0 ]
+check "failed restart: prints the restart command" grep -Fq 'hermes -p default gateway restart' <<< "$out"
+check "failed restart: old pm has no bot token" bash -c "! grep -q '^TELEGRAM_BOT_TOKEN=' '$H/profiles/pm/.env'"
+out=$(migrate); rc=$?
+check "after a failed restart a rerun says already migrated" grep -q 'already migrated' <<< "$out"
 
 if [ "$fail" -eq 0 ]; then echo "migrate tests passed"; else exit 1; fi
