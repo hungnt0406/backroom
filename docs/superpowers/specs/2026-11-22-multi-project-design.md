@@ -217,7 +217,9 @@ install and restart steps run only when `BACKROOM_PROJECT` is `backroom`.
   including `.env`, memories, config and skills, then rewrites `SOUL.md` from
   `main` and the new `.env` keys. Chat history (sessions) is not copied; the
   old `pm` keeps it as a backup.
-- **FR-024** It reassigns every open task on board `backroom` from
+- **FR-024** It adds `project: backroom` after the `repo:` line of every open
+  task on board `backroom` whose body has no `project:` line (never twice, the
+  rest of the body unchanged). It reassigns every open task on board `backroom` from
   `developer` to `developer-backroom` and from `reviewer` to
   `reviewer-backroom`, and moves the PM's notify subscriptions to
   `pm-backroom`. Hermes keys a subscription by task, platform, chat and

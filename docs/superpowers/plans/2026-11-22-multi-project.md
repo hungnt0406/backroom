@@ -245,7 +245,47 @@ Covers FR-028, FR-029 (`check_install.sh`).
 - [ ] **Step 4:** `bash tests/run.sh` → `ALL PASSED`.
 - [ ] **Step 5: Commit** `docs: multi-project install, migration and checks`.
 
+### Task 8: Migration adds `project: backroom` to open legacy tasks
+
+Covers FR-024 (body update) and story 3 scenario 2 end to end. Owner decision: `docs/superpowers/need-review/2026-11-22-migrate-adds-project-line.md`.
+
+**Files:**
+- Modify: `bin/migrate.sh` (step "migrate 3/6 move open tasks")
+- Test: `tests/test_migrate.sh`
+
+**Interfaces:**
+- Consumes: the open-task rows `bin/migrate.sh` already reads from `hermes kanban --board backroom list --json`. Hermes commands (check each with `--help` on the real CLI before writing; if one is missing, stop with `OUTCOME: DEVIATION <which command>`): `hermes kanban --board backroom show <id> --json` to read the body, `hermes kanban --board backroom edit <id> --body <text>` to replace it.
+- Produces: `add_project_line` — a function that reads a body on stdin and prints it with `project: backroom` inserted on the line after the first `repo:` line; prints the body unchanged if any line already starts with `project:` or there is no `repo:` line.
+
+- [ ] **Step 1: Write the failing tests** in `tests/test_migrate.sh`. The stub `hermes` stores each task's body in a file under the sandbox, returns it from `show <id> --json` (as `{"task": {"id": ..., "body": ...}}`, like the real CLI), and writes it on `edit <id> --body`. Seed an open `developer` task and an open `reviewer` task with a real seven-line legacy body:
+
+```
+repo: <sandbox repo>
+branch: feature/x
+spec: docs/superpowers/specs/x.md
+plan: docs/superpowers/plans/x.md
+mode: split
+plan_task: 1
+developer_model: m
+
+### Task 1: something
+text that must survive
+```
+
+  Assert:
+  - after migration both bodies have `project: backroom` as line 2, and every other line unchanged and in order.
+  - a done task's body is unchanged.
+  - a body that already has `project: shop` is unchanged.
+  - a body with no `repo:` line is unchanged and the run says which task it skipped.
+  - a rerun (after a failure injected at `assign`) leaves exactly one `project:` line in each body.
+  - unit checks of `add_project_line` on the three cases above.
+  - the migrated body satisfies the worker contract: `grep -c '^project: ' body` is 1 and it comes right after `repo:`.
+- [ ] **Step 2: Run** `bash tests/test_migrate.sh`, see the new lines fail.
+- [ ] **Step 3: Implement.** In "migrate 3/6", for each open task (not done/archived), before `assign`: read the body with `show --json` (parse with `python3 -c` as the file already does for JSON, or the existing parser), run it through `add_project_line`, and call `edit --body` only if it changed. A failed `show` or `edit` stops the run with one cause and one action, before the old `pm` loses its token. Never print the body.
+- [ ] **Step 4: Run** `bash tests/run.sh`; expect `ALL PASSED`.
+- [ ] **Step 5: Commit** `fix: migration adds project: backroom to open legacy tasks`.
+
 ## Self-review
 
-- FR-001-003, 009, 012 → Task 1. FR-004-008, 011 → Task 2. FR-002 (all), 010 → Task 3. FR-021-027 → Task 4. FR-013-020 → Tasks 5, 6. FR-028, 029 → Task 7 (tests added in every task).
+- FR-001-003, 009, 012 → Task 1. FR-004-008, 011 → Task 2. FR-002 (all), 010 → Task 3. FR-021-027 → Task 4. FR-013-020 → Tasks 5, 6. FR-028, 029 → Task 7 (tests added in every task). FR-024 body update → Task 8 (added after final review).
 - Rollout note: until the owner runs `--migrate`, the current `pm` cannot reinstall (no-flag mode with an empty registry stops with `no projects installed`). The PM tells the owner to run `./install.sh --migrate` when the promotion of this feature is merged.
