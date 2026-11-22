@@ -166,7 +166,8 @@ from_ref() { git -C "$HOME_REPO" show "$REF:$1"; }
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
-  bin/run-opencode.sh opencode/headless-exception.md superpowers.pin; do
+  bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
+  opencode/skills/constraint-driven-development/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
 # A fork folder that exists is used as it is. A missing one is cloned at the
@@ -362,7 +363,7 @@ else
   did "added to $INSTR"
 fi
 
-step "8/9 opencode superpowers plugin"
+step "8/9 opencode superpowers plugin and skills"
 # opencode loads every file in plugins/ with no opencode.json, which is never edited.
 if [ -e "$OC/plugins/superpowers.js" ] || [ -L "$OC/plugins/superpowers.js" ] || grep -qs 'superpowers\.js' "$OC/opencode.json"; then
   did "already loaded by opencode"
@@ -371,6 +372,19 @@ else
   ln -s "$SUPERPOWERS/.opencode/plugins/superpowers.js" "$OC/plugins/superpowers.js"
   did "linked $OC/plugins/superpowers.js"
 fi
+# Each folder in opencode/skills/ is copied whole. A folder of the same name is
+# replaced only if it holds the marker this step writes, so a skill the owner
+# wrote stays.
+for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills"); do
+  dst="$OC/skills/$s"
+  if [ -e "$dst" ] && [ ! -f "$dst/.installed-by-backroom" ]; then
+    did "skill $s: left alone, $dst is not Backroom's"; continue
+  fi
+  rm -rf "$dst"; mkdir -p "$dst"
+  git -C "$HOME_REPO" archive "$REF" "opencode/skills/$s" | tar -x -C "$dst" --strip-components 3
+  : > "$dst/.installed-by-backroom"
+  did "skill $s"
+done
 
 step "9/9 gateway"
 # Set up only when none is installed or running; a running one is never restarted.

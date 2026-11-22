@@ -45,8 +45,11 @@ value of the task body. The reviewer of the same project is
     `kanban_comment(body="base: <commit>")`. If one exists (the task was
     returned to you), keep it and use its commit as `<base>`.
 
-4. Write this prompt to `${TMPDIR:-/tmp}/backroom-prompt-$HERMES_KANBAN_TASK.txt`.
-   Never put it inside the workspace. Fill in the angle brackets.
+4. Write this prompt to `${TMPDIR:-/tmp}/backroom-prompt-<task id>.txt`, where
+   `<task id>` is `$HERMES_KANBAN_TASK`, or the id `kanban_show()` printed if
+   that variable is empty. Two tasks can run at once, so never use a name
+   without the id. Never put the file inside the workspace. Fill in the angle
+   brackets.
 
    ```
    BACKROOM HEADLESS RUN
@@ -64,9 +67,12 @@ value of the task body. The reviewer of the same project is
      AGENTS.md), commit it, and end with OUTCOME: DEVIATION <one-line reason>.
    - Record each choice you make on your own in docs/superpowers/decisions/,
      one file per decision (format in AGENTS.md).
-   End your final message with exactly one line: OUTCOME: DONE,
-   OUTCOME: DEVIATION <reason> or OUTCOME: FAILED <reason>.
+   End your final message with exactly one of these lines: OUTCOME: DONE,
+   or OUTCOME: DEVIATION <reason>, or OUTCOME: FAILED <reason>.
    ```
+
+   Keep that wrapping: no line of the prompt may start with `OUTCOME:`, so an
+   echo of the prompt in opencode's output is never read as its result.
 
    If a reviewer returned the task, add this before `Rules:`, copying the
    reviewer's findings from the task comments word for word:
@@ -77,28 +83,42 @@ value of the task body. The reviewer of the same project is
    <findings>
    ```
 
-5. Run opencode through the runner, from the terminal:
+   If this is the second run after a failure (step 6), also add this before
+   `Rules:`:
+
+   ```
+   A previous attempt failed: <reason from its OUTCOME line>
+   Its uncommitted changes may still be in this directory. Run git status
+   first, then finish or revert them before continuing.
+   ```
+
+5. Before each run, run `git -C "$HERMES_KANBAN_WORKSPACE" rev-parse HEAD` and
+   keep it as `<start>`. Then run opencode through the runner:
 
    ```
    bash ~/.hermes/profiles/developer-<project>/bin/run-opencode.sh "$HERMES_KANBAN_WORKSPACE" "<developer_model>" "<prompt file>"
    ```
 
-   This can take up to two hours. Give the command a timeout that long. If
-   your terminal tool cannot wait that long, start it as a background process
-   and poll it. While you wait, call `kanban_heartbeat(note="opencode running")`
-   every few minutes.
+   A run can take up to two hours, and your terminal stops a foreground
+   command after a few minutes. Always start it with `background=true`, then
+   check on it with the process tool (`poll`, and `log` to read its output)
+   until it exits. Call `kanban_heartbeat(note="opencode running")` every few
+   minutes while you wait. Start only one run at a time in a workspace.
 
 6. The runner prints one line on stdout. Act on it:
 
    - `OUTCOME: DONE` — check the work is committed:
      `git -C "$HERMES_KANBAN_WORKSPACE" status --porcelain` prints nothing, and
-     `git -C "$HERMES_KANBAN_WORKSPACE" log <base>..HEAD --oneline` prints at
-     least one commit. If either check fails, treat the run as
+     `git -C "$HERMES_KANBAN_WORKSPACE" log <start>..HEAD --oneline` prints at
+     least one commit. Use `<start>`, not `<base>`: on a returned task the
+     earlier attempt's commits are already after `<base>`, and this run must
+     add its own. If either check fails, treat the run as
      `OUTCOME: FAILED work was not committed`. Otherwise call
-     `kanban_request_review(summary="<what was done, plus the commit list>", reviewer="reviewer-<project>")`.
+     `kanban_request_review(summary="<what was done, plus the commits in <base>..HEAD>", reviewer="reviewer-<project>")`.
    - `OUTCOME: DEVIATION <reason>` — call
      `kanban_block(reason="deviation: <reason>", kind="needs_input")`.
-   - `OUTCOME: FAILED <reason>` — run step 5 once more with the same prompt.
+   - `OUTCOME: FAILED <reason>` — add the "previous attempt failed" lines
+     from step 4 to the prompt, and run step 5 once more.
      If the second run also fails, call
      `kanban_block(reason="failed twice: <reason>", kind="needs_input")`.
 

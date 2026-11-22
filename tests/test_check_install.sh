@@ -98,6 +98,11 @@ expect ok   "default runs 4 tasks at once"
 expect ok   "default runs 1 task per profile"
 case "$out" in *"INSTALL BROKEN"*) ok "a broken project makes the install broken" ;; *) bad "a broken project makes the install broken" ;; esac
 
+expect FAIL "opencode has the constraint-driven-development skill from HEAD"
+mkdir -p "$tmp/oc/skills"; cp -R opencode/skills/constraint-driven-development "$tmp/oc/skills/"
+out=$(run_check)
+expect ok   "opencode has the constraint-driven-development skill from HEAD"
+
 # The limit follows the number of registered projects: two projects, not 2.
 cfg default kanban.max_in_progress 2
 out=$(run_check)

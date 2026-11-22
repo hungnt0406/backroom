@@ -492,6 +492,27 @@ if [ "$rc" -eq 0 ] && [ ! -e "$tmp/oc4/plugins" ] && [ "$before" = "$(shasum < "
 else
   bad "a plugin named in opencode.json gets no link, and opencode.json is not edited (got $rc)"
 fi
+cdd=skills/constraint-driven-development
+if diff -r -x .installed-by-backroom "opencode/$cdd" "$tmp/oc1/$cdd" >/dev/null 2>&1; then
+  ok "the opencode skills are copied into opencode's skills folder"
+else
+  bad "the opencode skills are copied into opencode's skills folder"
+fi
+mkdir -p "$tmp/oc5/$cdd"; echo "# mine" > "$tmp/oc5/$cdd/SKILL.md"
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc5"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/oc5/$cdd/SKILL.md")" = "# mine" ] && [ ! -e "$tmp/oc5/$cdd/.installed-by-backroom" ]; then
+  ok "a skill of the same name that Backroom did not install is left alone"
+else
+  bad "a skill of the same name that Backroom did not install is left alone (got $rc)"
+fi
+mkdir -p "$tmp/oc6/$cdd"; echo "# old" > "$tmp/oc6/$cdd/SKILL.md"; : > "$tmp/oc6/$cdd/.installed-by-backroom"
+echo stale > "$tmp/oc6/$cdd/stale.md"
+out=$(install_bare_out HERMES_HOME="$tmp/h12" OPENCODE_HOME="$tmp/oc6"); rc=$?
+if [ "$rc" -eq 0 ] && diff -r -x .installed-by-backroom "opencode/$cdd" "$tmp/oc6/$cdd" >/dev/null 2>&1; then
+  ok "an older copy Backroom installed is replaced"
+else
+  bad "an older copy Backroom installed is replaced (got $rc)"
+fi
 
 # The gateway: set up only when none is installed or running.
 : > "$tmp/log"
