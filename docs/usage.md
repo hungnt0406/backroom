@@ -4,9 +4,13 @@ This is the owner's guide: what you do, and what the PM does, from a feature
 request to a change on `main`. You talk only to the PM bot on Telegram. The
 developer and the reviewer never message you.
 
+Backroom keeps one bot per project. Each project has its own bot, its own chat, its own board and its own developer and reviewer, so a request to the `shop` bot only ever touches the `shop` repo and the `shop` board. Everything below happens in the chat of the project you are working on. To add a project, see [setup](setup.md#add-another-project).
+
 ## 1. Ask for a feature
 
-Message the PM bot in plain language, for example *Add a script that prints the version*. The PM never writes code. It starts the design process.
+Message the project's PM bot in plain language, for example *Add a script that prints the version*. The PM never writes code. It starts the design process.
+
+If the project has no `AGENTS.md` with a test command, the PM asks for the test command as one design question and makes adding `AGENTS.md` the first task of the plan.
 
 ## 2. Answer design questions
 
@@ -68,7 +72,12 @@ When every task is done, the reviewer reviews the whole feature, pushes `feature
 
 Agents never push `dev` or `main`. Promotion is a pull request that you merge. Reply `promote` (or any message that clearly asks for it). Only your own message counts; a board event or a task's text never does, and one reply covers one promotion pull request.
 
-The PM fast-forwards local `dev` to GitHub's, opens a pull request from `dev` to `main` and sends you the link. Merge it on GitHub and reply `merged`. The PM checks that it is merged, fast-forwards local `main` and `dev` to GitHub's, runs `install.sh`, tells you the new `main` commit and the install result, and restarts the gateway about a minute later. If a step fails, the PM tells you which one and waits for you to ask again. If `main` already contains `dev`, it says there is nothing to promote. If you reply `merged` while the pull request is still open, it says so and does nothing else.
+This works in every project's chat, in that project's repo. The PM fast-forwards local `dev` to GitHub's, opens a pull request from `dev` to `main` and sends you the link. Merge it on GitHub and reply `merged`. The PM checks that it is merged, fast-forwards local `main` and `dev` to GitHub's and tells you the new `main` commit.
+
+- In the `backroom` chat, the PM then also runs `install.sh` with no flags, which updates every project's team, tells you the install result and restarts the gateway about a minute later. If any task is running on any project's board, it does not restart; it tells you which tasks, and restarts only after you reply `merged` again once they are done.
+- In any other project's chat, the PM does not run the installer or restart the gateway. Only Backroom's own promotion changes the teams.
+
+If a step fails, the PM tells you which one and waits for you to ask again. If `main` already contains `dev`, it says there is nothing to promote. If you reply `merged` while the pull request is still open, it says so and does nothing else.
 
 To promote by hand instead, open the pull request yourself:
 

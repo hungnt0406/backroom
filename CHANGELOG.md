@@ -5,16 +5,32 @@ All notable changes to Backroom are listed here. The format follows
 
 ## [Unreleased]
 
-### Changed
-
-- Work for each feature goes on one `feature/<slug>` branch; the reviewer opens a PR to `dev` and the PM opens a PR from `dev` to `main`. No agent pushes or merges `dev` or `main`.
+## [2.0] - 2026-11-22
 
 ### Added
 
+- Multi-project: `install.sh --project <path> --name <name>` installs Backroom onto any git repo with a github.com `origin`. Each project gets its own Telegram bot, profiles `pm-<name>`, `developer-<name>` and `reviewer-<name>` with their own models, a kanban board `<name>` and a line in the registry (`$HERMES_HOME/backroom/projects`). One gateway serves every bot. `install.sh` with no flags updates every project.
+- `install.sh --migrate` moves the 1.x team to the project `backroom`: it copies the three profiles, reassigns open tasks, moves notification subscriptions, takes the bot off the old `pm` and restarts the gateway. Owner-only; nothing is deleted.
+- Board limits scale with projects: `max_in_progress_per_profile` 1 and `max_in_progress` 2 times the number of projects.
+- A task body has an eighth line, `project: <name>`.
+- The PM asks for the test command when a project has no `AGENTS.md`, and adds one as the plan's first task.
+- `tests/check_install.sh` checks every registered project.
 - `install.sh` now works on a fresh macOS or Linux machine: it installs Hermes and opencode if missing, checks the models, clones the superpowers fork at the commit in `superpowers.pin`, wires opencode without editing `opencode.json`, and sets up the gateway when none exists. The developer and reviewer models are settings (`BACKROOM_DEVELOPER_MODEL`, `BACKROOM_REVIEWER_MODEL`). `INSTALL.md` tells an AI agent how to drive the install.
 - The PM promotes `dev` to `main`, pushes, reinstalls and restarts the gateway when the owner replies `promote`. `install.sh` keeps the existing bot token when none is given.
 - README and docs: setup, usage, architecture, troubleshooting, and an index of specs, plans and records.
 - `tests/test_docs.sh`, which checks that the docs exist and their relative links resolve.
+
+### Changed
+
+- The role files name no fixed profile or board; they use `BACKROOM_PROJECT` or the task's `project:` line. The spec template is read from `BACKROOM_HOME`.
+- Only the `backroom` project's PM reinstalls Backroom after `merged`, and only when no task is running on any board. Other projects' `promote` and `merged` open and fast-forward in their own repo only.
+- The PM's `.env` and shell gain `BACKROOM_PROJECT` and `BACKROOM_HOME`.
+- The restart log of the `backroom` PM is `~/.hermes/profiles/pm-backroom/cache/scratch/backroom-restart.log`.
+- Work for each feature goes on one `feature/<slug>` branch; the reviewer opens a PR to `dev` and the PM opens a PR from `dev` to `main`. No agent pushes or merges `dev` or `main`.
+
+### Upgrading
+
+- From 1.x, run `./install.sh --migrate` once, from a terminal, after this reaches `main`. See `docs/setup.md`. Until then the old `pm` cannot reinstall.
 
 ## [1.1] - 2026-11-15
 

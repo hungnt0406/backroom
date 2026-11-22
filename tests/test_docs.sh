@@ -39,4 +39,24 @@ for f in README.md docs/architecture.md; do
   if [ -f "$f" ] && grep -q '^```mermaid' "$f"; then echo "ok   $f has a mermaid diagram"; else echo "FAIL $f has a mermaid diagram"; fail=1; fi
 done
 
+# multi-project: the docs describe it.
+mentions() { # mentions <file> <text>
+  if grep -qF -- "$2" "$1"; then echo "ok   $1 mentions $2"; else echo "FAIL $1 mentions $2"; fail=1; fi
+}
+for f in README.md docs/setup.md; do
+  mentions "$f" 'install.sh --project'
+  mentions "$f" 'install.sh --migrate'
+done
+mentions docs/usage.md 'one bot per project'
+mentions docs/architecture.md 'one gateway'
+mentions docs/architecture.md 'max_in_progress_per_profile'
+mentions docs/troubleshooting.md 'already used by'
+mentions docs/troubleshooting.md 'run --migrate from a terminal'
+mentions docs/troubleshooting.md '~/.hermes/profiles/pm-backroom/cache/scratch/backroom-restart.log'
+mentions docs/setup.md 'Upgrading from 1.x'
+mentions INSTALL.md 'install.sh --project'
+mentions AGENTS.md 'owner-only'
+if grep -qE '^## \[2\.0\]' CHANGELOG.md; then echo "ok   CHANGELOG.md has a 2.0 entry"; else echo "FAIL CHANGELOG.md has a 2.0 entry"; fail=1; fi
+mentions README.md 'version-2.0'
+
 exit "$fail"

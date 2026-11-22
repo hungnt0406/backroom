@@ -1,21 +1,34 @@
 # Architecture
 
-This page explains how Backroom works inside: the three roles, the life of a
+This page explains how Backroom works inside: projects, the three roles, the life of a
 task on the kanban board, how branches and worktrees are used, and the rules
 that keep parallel work from corrupting the repo. The full design is in
 [the design spec](superpowers/specs/2026-11-14-backroom-design.md).
 
+## Projects
+
+Backroom installs onto any git repo on GitHub. Each project is a full team: a Telegram bot, the profiles `pm-<name>`, `developer-<name>` and `reviewer-<name>` with their own models, and a kanban board `<name>` whose default workdir is the project's repo. The name is the board slug and the profile suffix. Backroom itself is the project `backroom`.
+
+```text
+$HERMES_HOME/backroom/projects      one line per project: <name> <repo path>
+$HERMES_HOME/profiles/pm-<name>     .env: BACKROOM_PROJECT, _REPO, _HOME, bot token, owner, models
+```
+
+There is **one gateway** per machine, because Hermes supports only one. The `default` profile's gateway serves every project's PM, each on its own bot from its own `.env`, and runs the dispatcher for every board. Boards are isolated by Hermes: tasks of one project never appear on another project's board or run in another project's repo.
+
+The role files, the spec template, `install.sh` and the runner live only in the Backroom repo; a project gets nothing copied into it. The PM reads the template from `$BACKROOM_HOME`. Specs, plans and decision records go in the project repo, on the feature branch. The PM learns its project from `BACKROOM_PROJECT`; the developer and reviewer learn it from the `project:` line, the eighth line of every task body.
+
 ## Roles
 
-Three Hermes profiles do the work. The `default` profile's gateway serves the PM and runs the board's dispatcher.
+Three Hermes profiles per project do the work.
 
 | Profile | Model | Role |
 |---|---|---|
-| `pm` | `claude-opus-5-5` | Talks to the owner on Telegram, writes specs and plans, creates board tasks. The only profile with a messaging platform. |
-| `developer` | `cliproxy/claude-sonnet-5-5` (opencode) | A thin wrapper: starts opencode on the task and reports its outcome line to the board. Writes no code itself. |
-| `reviewer` | `gpt-6.1-sol` | Reviews inside Hermes, never edits the work, merges nothing. After the last task it reviews the feature, pushes `feature/<slug>` and opens a pull request to `dev`. |
+| `pm-<name>` | `claude-opus-5-5` | Talks to the owner on Telegram, writes specs and plans, creates board tasks. The only profile with a messaging platform. |
+| `developer-<name>` | `cliproxy/claude-sonnet-5-5` (opencode) | A thin wrapper: starts opencode on the task and reports its outcome line to the board. Writes no code itself. |
+| `reviewer-<name>` | `gpt-6.1-sol` | Reviews inside Hermes, never edits the work, merges nothing. After the last task it reviews the feature, pushes `feature/<slug>` and opens a pull request to `dev`. |
 
-Each profile's instructions live in `profiles/<name>/SOUL.md` and reach Hermes through `install.sh`.
+The models shown are the defaults; each project's are its own. Each role's instructions live in `profiles/<role>/SOUL.md`, the same for every project, and reach each project's profile through `install.sh`.
 
 ## Task lifecycle
 
@@ -44,7 +57,7 @@ stateDiagram-v2
 - All tasks of a feature share that branch and worktree. In split mode each task after the first has the previous one as its parent, so they run one at a time. Different features can run in parallel.
 - The developer records the branch head as `base: <commit>` in a task comment when a task starts; the reviewer reviews `git diff <base>..HEAD`.
 - When the last plan task is done, the PM creates a final review task (`plan_task: final`). The reviewer checks the whole feature (`git diff origin/dev...HEAD`), and on approval pushes the feature branch and opens a pull request to `dev`. You merge it on GitHub.
-- To promote, the PM opens a pull request from `dev` to `main`; you merge it and reply `merged`, and the PM fast-forwards local `main` and `dev` to GitHub's and runs the installer.
+- To promote, the PM opens a pull request from `dev` to `main` in the project's repo; you merge it and reply `merged`, and the PM fast-forwards local `main` and `dev` to GitHub's. Only the `backroom` project's PM then runs the installer, which updates every project's team, and restarts the gateway, and only when no task is running on any board.
 - Agents never push `dev` or `main` and never merge into them. The developer and PM never push; the reviewer's only push is the feature branch, in a final review.
 
 ## Single and split mode
@@ -62,13 +75,14 @@ The PM fast-forwards the `dev` checkout to GitHub's `dev` when it promotes. To k
 
 ## Board settings
 
-The board has one dispatcher for every board on the machine, run by the `default` profile's gateway. `install.sh` therefore sets these on `default`:
+There is one dispatcher for every board on the machine, run by the `default` profile's gateway. `install.sh` therefore sets these on `default`:
 
-- `kanban.max_in_progress 2`: at most 2 tasks run at once.
+- `kanban.max_in_progress_per_profile 1`: each profile runs one task at a time, so each project runs at most one developer task and one reviewer task.
+- `kanban.max_in_progress`: 2 times the number of registered projects, the most tasks running at once.
 - `kanban.failure_limit 2`: a task is blocked after 2 failed runs.
 - `kanban.auto_decompose false`: tasks come only from the plan.
 
-They apply to all boards, not only `backroom`.
+They apply to all boards. Projects have different profiles, so one project's running task never blocks another's.
 
 ## When the PM may message the owner
 
@@ -76,18 +90,18 @@ Only for a design question, spec approval, the mode and model question, a plan t
 
 ## Why install reads from `main`
 
-Backroom's first project is Backroom: agents edit the files that control them. `install.sh` therefore reads every installed file from `main` with `git show`, not from the working tree. A change the agents make reaches the live profiles only after the owner merges the promotion pull request from `dev` to `main` and replies `merged`; the PM then runs the installer.
+Backroom's first project is Backroom: agents edit the files that control them. `install.sh` therefore reads every installed file from `main` with `git show`, not from the working tree. A change the agents make reaches the live profiles only after the owner merges the promotion pull request from `dev` to `main` and replies `merged` in the `backroom` chat; that PM then runs the installer for every project.
 
 ## Where records live
 
 | Folder | Holds |
 |---|---|
-| `docs/superpowers/specs/` | approved specs |
+| `docs/superpowers/specs/` | approved specs, in the project repo |
 | `docs/superpowers/plans/` | plans, with the mode and models at the top |
 | `docs/superpowers/decisions/` | choices the agents made without asking |
 | `docs/superpowers/need-review/` | anything the owner should look at |
 
-The format of decision records is in [AGENTS.md](../AGENTS.md). Every file is listed in [the records index](superpowers/README.md).
+These folders are in each project's own repo. The format of decision records is in [AGENTS.md](../AGENTS.md). Every file is listed in [the records index](superpowers/README.md).
 
 ---
 
