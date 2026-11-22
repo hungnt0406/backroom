@@ -27,6 +27,11 @@ mkfork() { # mkfork <dir> <with-plugin: yes|no>
   git -C "$1" add -A; git_as -C "$1" commit -qm first
   echo tip > "$1/tip.txt"; git -C "$1" add -A; git_as -C "$1" commit -qm second
 }
+mkproj() { # mkproj <dir> <origin url>: a project repo on main with a GitHub-style origin
+  git init -q -b main "$1"; echo x > "$1/f"; git -C "$1" add -A; git_as -C "$1" commit -qm init
+  git -C "$1" remote add origin "$2"
+}
+mkproj "$tmp/repo-proj" "git@github.com:me/repo-proj.git"
 mkfork "$tmp/fork" yes
 mkfork "$tmp/fork-noplugin" no
 fork_first=$(git -C "$tmp/fork" rev-list --max-parents=0 HEAD)
@@ -116,18 +121,25 @@ path_without() {
 last() { printf '%s\n' "$1" | tail -n 1; }
 empty() { [ -z "$(ls -A "$1" 2>/dev/null)" ]; } # nothing in (or no) directory
 
-install_out() { # install_out [VAR=value ...]: run the sandboxed installer
-  env PATH="$tmp/stub:$tmp/home/.local/bin:/usr/bin:/bin" HOME="$tmp/home" STUB_HIDDEN="$tmp/hidden" \
+raw_out() { # raw_out [VAR=value ...] -- [installer args]: run the sandboxed installer
+  local e=()
+  while [ "$1" != -- ]; do e+=("$1"); shift; done; shift
+  # The agent that runs these tests may have BACKROOM_* models in its own environment.
+  env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL \
+    PATH="$tmp/stub:$tmp/home/.local/bin:/usr/bin:/bin" HOME="$tmp/home" STUB_HIDDEN="$tmp/hidden" \
     HERMES_HOME="$tmp/h" SUPERPOWERS_DIR="$tmp/sp" \
     OPENCODE_INSTRUCTIONS="$tmp/instr.md" STUB_LOG="$tmp/log" STUB_BOARDS="$tmp/boards" \
-    TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_OWNER_ID=12345 BACKROOM_REF=main "$@" \
-    bash "$tmp/repo/install.sh" 2>&1
+    TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_OWNER_ID=12345 BACKROOM_REF=main ${e[@]+"${e[@]}"} \
+    bash "$tmp/repo/install.sh" "$@" 2>&1
+}
+install_out() { # install_out [VAR=value ...]: install the project "backroom"
+  raw_out "$@" -- --project "$tmp/repo-proj" --name backroom
 }
 install() { install_out "$@" >/dev/null; }
 # No OPENCODE_INSTRUCTIONS: the installer picks the file itself. An empty value
 # counts as unset for it.
 install_bare_out() { install_out OPENCODE_INSTRUCTIONS= "$@"; }
-pm="$tmp/h/profiles/pm"
+pm="$tmp/h/profiles/pm-backroom"
 
 # A profile that already lets everyone in, and a board with a similar name.
 mkdir -p "$pm"
@@ -151,24 +163,24 @@ if printf '%s' "$out" | grep -q 'fake-token'; then bad "the token is not printed
 # The default profile's gateway runs the board and serves the pm, so the
 # board limits belong to default, and pm must not get a gateway of its own.
 for setting in 'kanban.max_in_progress 2' 'kanban.auto_decompose false' 'kanban.failure_limit 2'; do
-  if grep -Fxq -- "-p default config set $setting" "$tmp/log" && ! grep -Fq -- "-p pm config set $setting" "$tmp/log"; then
+  if grep -Fxq -- "-p default config set $setting" "$tmp/log" && ! grep -Fq -- "-p pm-backroom config set $setting" "$tmp/log"; then
     ok "default gets $setting"
   else
     bad "default gets $setting"
   fi
 done
 for setting in 'agent.clarify_timeout 180' 'kanban.auto_subscribe_on_create false'; do
-  if grep -Fxq -- "-p pm config set $setting" "$tmp/log"; then ok "pm gets $setting"; else bad "pm gets $setting"; fi
+  if grep -Fxq -- "-p pm-backroom config set $setting" "$tmp/log"; then ok "pm gets $setting"; else bad "pm gets $setting"; fi
 done
 # The pm's shell gets its variables by name, never by reading .env.
-if grep -Fxq -- "-p pm config set terminal.env_passthrough [BACKROOM_REPO, BACKROOM_OWNER_CHAT_ID, BACKROOM_DEVELOPER_MODEL, BACKROOM_REVIEWER_MODEL]" "$tmp/log"; then
-  ok "pm shell is given the repo, the chat id and both models"
+if grep -Fxq -- "-p pm-backroom config set terminal.env_passthrough [BACKROOM_PROJECT, BACKROOM_REPO, BACKROOM_HOME, BACKROOM_OWNER_CHAT_ID, BACKROOM_DEVELOPER_MODEL, BACKROOM_REVIEWER_MODEL]" "$tmp/log"; then
+  ok "pm shell is given the project, both repos, the chat id and both models"
 else
-  bad "pm shell is given the repo, the chat id and both models"
+  bad "pm shell is given the project, both repos, the chat id and both models"
 fi
 # No profile rewrites its own skills.
 for p in pm developer reviewer; do
-  if grep -Fxq -- "-p $p config set auxiliary.background_review.enabled false" "$tmp/log"; then
+  if grep -Fxq -- "-p $p-backroom config set auxiliary.background_review.enabled false" "$tmp/log"; then
     ok "$p self-improvement is off"
   else
     bad "$p self-improvement is off"
@@ -180,15 +192,16 @@ else
   bad "says to restart the default gateway"
 fi
 for p in pm developer reviewer; do
-  if cmp -s "profiles/$p/SOUL.md" "$tmp/h/profiles/$p/SOUL.md"; then
+  if cmp -s "profiles/$p/SOUL.md" "$tmp/h/profiles/$p-backroom/SOUL.md"; then
     ok "$p SOUL.md is installed"
   else
     bad "$p SOUL.md is installed"
   fi
 done
-if [ -x "$tmp/h/profiles/developer/bin/run-opencode.sh" ]; then ok "runner is executable"; else bad "runner is executable"; fi
+if [ -x "$tmp/h/profiles/developer-backroom/bin/run-opencode.sh" ]; then ok "runner is executable"; else bad "runner is executable"; fi
 for line in TELEGRAM_BOT_TOKEN=fake-token TELEGRAM_ALLOWED_USERS=12345 \
-  BACKROOM_OWNER_CHAT_ID=12345 HERMES_KANBAN_BOARD=backroom "BACKROOM_REPO=$tmp/repo" \
+  BACKROOM_OWNER_CHAT_ID=12345 HERMES_KANBAN_BOARD=backroom BACKROOM_PROJECT=backroom \
+  "BACKROOM_REPO=$tmp/repo-proj" "BACKROOM_HOME=$tmp/repo" \
   TELEGRAM_ALLOW_ALL_USERS=false BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 \
   BACKROOM_REVIEWER_MODEL=gpt-6.1-sol; do
   if grep -Fxq -- "$line" "$pm/.env"; then ok "pm .env has ${line%%=*}"; else bad "pm .env has $line"; fi
@@ -200,7 +213,7 @@ if grep -q '^kanban boards create backroom ' "$tmp/log"; then
 else
   bad "a similarly named board does not count as backroom"
 fi
-if [ "$(git -C "$tmp/repo" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "repo is on dev"; else bad "repo is on dev"; fi
+if [ "$(git -C "$tmp/repo-proj" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "repo is on dev"; else bad "repo is on dev"; fi
 
 before=$(cat "$pm/.env" "$pm/SOUL.md" "$tmp/instr.md" | shasum)
 if install; then ok "second install exits 0"; else bad "second install exits 0"; fi
@@ -345,7 +358,7 @@ if [ "$rc" -ne 0 ] && empty "$tmp/h5b"; then ok "the developer model must match 
 # The listed model comes first in a long listing. The installer must read it
 # all: stopping at the match would hit the producer with SIGPIPE (status 141).
 out=$(install_out HERMES_HOME="$tmp/h5c" STUB_MODELS_MORE=10000); rc=$?
-if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5' "$tmp/h5c/profiles/pm/.env"; then
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5' "$tmp/h5c/profiles/pm-backroom/.env"; then
   ok "a listed developer model is found in a long listing"
 else
   bad "a listed developer model is found in a long listing (got $rc)"
@@ -356,16 +369,16 @@ if [ "$rc" -ne 0 ] && empty "$tmp/h5d"; then ok "a failing opencode models stops
 
 : > "$tmp/log"
 out=$(install_out HERMES_HOME="$tmp/h6" BACKROOM_DEVELOPER_MODEL=a/b STUB_MODELS=a/b BACKROOM_REVIEWER_MODEL=rev-x); rc=$?
-if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=a/b' "$tmp/h6/profiles/pm/.env" \
-  && grep -Fxq 'BACKROOM_REVIEWER_MODEL=rev-x' "$tmp/h6/profiles/pm/.env" \
-  && grep -Fxq -- '-p reviewer config set model.default rev-x' "$tmp/log"; then
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=a/b' "$tmp/h6/profiles/pm-backroom/.env" \
+  && grep -Fxq 'BACKROOM_REVIEWER_MODEL=rev-x' "$tmp/h6/profiles/pm-backroom/.env" \
+  && grep -Fxq -- '-p reviewer-backroom config set model.default rev-x' "$tmp/log"; then
   ok "both models are settings, and the reviewer profile gets its model"
 else
   bad "both models are settings, and the reviewer profile gets its model (got $rc)"
 fi
 out=$(install_out HERMES_HOME="$tmp/h6" STUB_MODELS=a/b); rc=$?
-if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=a/b' "$tmp/h6/profiles/pm/.env" \
-  && grep -Fxq 'BACKROOM_REVIEWER_MODEL=rev-x' "$tmp/h6/profiles/pm/.env"; then
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=a/b' "$tmp/h6/profiles/pm-backroom/.env" \
+  && grep -Fxq 'BACKROOM_REVIEWER_MODEL=rev-x' "$tmp/h6/profiles/pm-backroom/.env"; then
   ok "a later run with no model variables keeps the models"
 else
   bad "a later run with no model variables keeps the models (got $rc)"
@@ -382,7 +395,7 @@ if [ "$rc" -eq 0 ] && [ "$(git -C "$tmp/fresh-sp" rev-parse HEAD)" = "$fork_firs
 else
   bad "a missing fork is cloned at the pinned commit (got $rc)"
 fi
-if [ -f "$tmp/h7/profiles/pm/skills/brainstorming/SKILL.md" ]; then
+if [ -f "$tmp/h7/profiles/pm-backroom/skills/brainstorming/SKILL.md" ]; then
   ok "the PM skills come from the cloned fork"
 else
   bad "the PM skills come from the cloned fork"
@@ -507,5 +520,255 @@ for g in 'Launchd plist: /x/ai.hermes.gateway.plist' '✗ Gateway service is not
     bad "an installed gateway ($g) is not installed again (got $rc)"
   fi
 done
+
+# multi-project: flags and checks
+mkproj "$tmp/shop" "git@github.com:me/shop.git"
+mkproj "$tmp/other" "git@github.com:me/other.git"
+mkproj "$tmp/gitlab" "git@gitlab.com:me/x.git"
+mkdir "$tmp/notgit"
+refuses() { # refuses <label> <message> [VAR=value ...] -- <installer args>: stops, says why, changes nothing
+  local label=$1 want=$2 home="$tmp/m$((++mcase))"
+  shift 2
+  out=$(raw_out HERMES_HOME="$home" "$@"); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- "$want" && empty "$home"; then
+    ok "$label"
+  else
+    bad "$label (got $rc)"
+  fi
+}
+mcase=0
+refuses "--project alone is a usage error" '--project and --name go together' -- --project "$tmp/shop"
+refuses "--name alone is a usage error" '--project and --name go together' -- --name shop
+refuses "an unknown option is refused" 'unknown option --bogus' -- --bogus
+refuses "--migrate cannot be mixed with a project" '--migrate takes no other option' -- --migrate --name shop
+refuses "an uppercase name is refused" 'invalid project name' -- --project "$tmp/shop" --name Shop
+refuses "a name starting with a digit is refused" 'invalid project name' -- --project "$tmp/shop" --name 1shop
+refuses "a 21-character name is refused" 'invalid project name' -- --project "$tmp/shop" --name aaaaaaaaaaaaaaaaaaaaa
+for n in pm developer reviewer default; do
+  refuses "the name $n is reserved" 'reserved' -- --project "$tmp/shop" --name "$n"
+done
+# A 20-character name passes the name check, so the next check is the one that stops.
+refuses "a 20-character name is accepted" 'is not a git repo' -- --project "$tmp/notgit" --name aaaaaaaaaaaaaaaaaaaa
+refuses "a path that is not a git repo stops before any change" 'is not a git repo' -- --project "$tmp/notgit" --name x
+refuses "a path that does not exist stops before any change" 'is not a git repo' -- --project "$tmp/no-such-dir" --name x
+refuses "an origin that is not on github.com stops before any change" 'no github.com origin' -- --project "$tmp/gitlab" --name x
+mkdir "$tmp/noorigin"; git init -q -b main "$tmp/noorigin"
+refuses "a repo with no origin stops before any change" 'no github.com origin' -- --project "$tmp/noorigin" --name x
+mkproj "$tmp/nomain" "git@github.com:me/nomain.git"; git -C "$tmp/nomain" branch -q -m main master
+refuses "a repo with no main branch stops before any change" 'no main branch' -- --project "$tmp/nomain" --name x
+refuses "no flags with an empty registry says to install a project first" 'no projects installed' -- 
+refuses "no flags with an empty registry shows the command" 'install.sh --project <path> --name <name>' --
+# GitHub origins in the three usual forms, and a main that exists only on origin, are accepted.
+mkproj "$tmp/https" "https://github.com/me/https.git"
+mkproj "$tmp/sshurl" "ssh://git@github.com/me/sshurl.git"
+mkproj "$tmp/remote-main" "git@github.com:me/remote-main.git"
+git -C "$tmp/remote-main" branch -q -m main master; git -C "$tmp/remote-main" update-ref refs/remotes/origin/main HEAD
+for p in https sshurl remote-main; do
+  out=$(raw_out HERMES_HOME="$tmp/ok-$p" -- --project "$tmp/$p" --name backroom); rc=$?
+  if [ "$rc" -eq 0 ]; then ok "$p passes the project checks"; else bad "$p passes the project checks (got $rc)"; fi
+done
+# The name is taken by a project at another path; the same name at the same path is an update.
+mkdir -p "$tmp/m-reg/backroom"; echo "shop $tmp/shop" > "$tmp/m-reg/backroom/projects"
+out=$(raw_out HERMES_HOME="$tmp/m-reg" -- --project "$tmp/other" --name shop); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq "already used by $tmp/shop" && empty "$tmp/m-reg/profiles"; then
+  ok "a name used by another project stops before any change"
+else
+  bad "a name used by another project stops before any change (got $rc)"
+fi
+echo "backroom $tmp/repo-proj" > "$tmp/m-reg/backroom/projects"
+out=$(raw_out HERMES_HOME="$tmp/m-reg" -- --project "$tmp/repo-proj" --name backroom); rc=$?
+if [ "$rc" -eq 0 ]; then ok "the same name at the same path is accepted"; else bad "the same name at the same path is accepted (got $rc)"; fi
+# A bot token another project's PM holds is refused, and never printed.
+mkdir -p "$tmp/m-tok/backroom" "$tmp/m-tok/profiles/pm-shop"
+echo "shop $tmp/shop" > "$tmp/m-tok/backroom/projects"
+echo "TELEGRAM_BOT_TOKEN=dup-token" > "$tmp/m-tok/profiles/pm-shop/.env"
+out=$(raw_out HERMES_HOME="$tmp/m-tok" TELEGRAM_BOT_TOKEN=dup-token -- --project "$tmp/other" --name blog); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'bot token is already used by project shop' \
+  && ! printf '%s' "$out" | grep -Fq 'dup-token' && [ ! -e "$tmp/m-tok/profiles/pm-blog" ]; then
+  ok "a bot token used by another project stops before any change, unprinted"
+else
+  bad "a bot token used by another project stops before any change, unprinted (got $rc)"
+fi
+out=$(raw_out HERMES_HOME="$tmp/m-tok" TELEGRAM_BOT_TOKEN=new-token -- --project "$tmp/other" --name blog); rc=$?
+if [ "$rc" -eq 0 ]; then ok "a different bot token is accepted"; else bad "a different bot token is accepted (got $rc)"; fi
+# The registry helpers, taken out of install.sh and run alone.
+reg_test=$(
+  REGISTRY="$tmp/reg-unit/backroom/projects"
+  eval "$(grep -E '^reg_(path|names)\(\)' install.sh; sed -n '/^reg_add()/,/^}/p' install.sh)"
+  reg_add shop "/p/my shop"; reg_add blog /p/blog; reg_add shop /p/shop2
+  printf '%s|%s|%s|%s\n' "$(reg_names | sort | tr '\n' ,)" "$(reg_path shop)" "$(reg_path blog)" "$(reg_path nope)"
+  grep -c '^shop ' "$REGISTRY"
+)
+if [ "$reg_test" = "$(printf 'blog,shop,|/p/shop2|/p/blog|\n1')" ]; then
+  ok "reg_add adds or replaces one line per name, reg_path and reg_names read them"
+else
+  bad "reg_add adds or replaces one line per name, reg_path and reg_names read them (got $reg_test)"
+fi
+
+# multi-project: install one
+one="$tmp/one"; : > "$tmp/log"
+one_run() { # one_run [VAR=value ...]: install the project "shop" into $one
+  raw_out HERMES_HOME="$one" STUB_BOARDS="$tmp/boards-one" TELEGRAM_BOT_TOKEN=tok-shop TELEGRAM_OWNER_ID=42 "$@" \
+    -- --project "$tmp/shop" --name shop
+}
+out=$(one_run); rc=$?
+if [ "$rc" -eq 0 ]; then ok "a new project installs"; else bad "a new project installs (got $rc)"; fi
+for r in pm developer reviewer; do
+  if git -C "$tmp/repo" show "main:profiles/$r/SOUL.md" | cmp -s - "$one/profiles/$r-shop/SOUL.md"; then
+    ok "$r-shop has SOUL.md from main"
+  else
+    bad "$r-shop has SOUL.md from main"
+  fi
+  if [ -e "$one/profiles/$r" ]; then bad "no old-style $r profile is created"; else ok "no old-style $r profile is created"; fi
+done
+for line in BACKROOM_PROJECT=shop "BACKROOM_REPO=$tmp/shop" "BACKROOM_HOME=$tmp/repo" HERMES_KANBAN_BOARD=shop \
+  BACKROOM_OWNER_CHAT_ID=42 TELEGRAM_ALLOWED_USERS=42 TELEGRAM_BOT_TOKEN=tok-shop TELEGRAM_ALLOW_ALL_USERS=false \
+  BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 BACKROOM_REVIEWER_MODEL=gpt-6.1-sol; do
+  if grep -Fxq -- "$line" "$one/profiles/pm-shop/.env"; then ok "pm-shop .env has ${line%%=*}"; else bad "pm-shop .env has ${line%%=*}"; fi
+done
+if [ "$(ls -l "$one/profiles/pm-shop/.env" | cut -c1-10)" = "-rw-------" ]; then ok "pm-shop .env is private"; else bad "pm-shop .env is private"; fi
+if [ -x "$one/profiles/developer-shop/bin/run-opencode.sh" ] && [ ! -e "$one/profiles/developer-shop/.env" -o -z "$(grep '^TELEGRAM_' "$one/profiles/developer-shop/.env" 2>/dev/null)" ]; then
+  ok "developer-shop has the runner and no Telegram"
+else
+  bad "developer-shop has the runner and no Telegram"
+fi
+if grep -q '^kanban boards create shop ' "$tmp/log" \
+  && grep -Fxq "kanban boards set-default-workdir shop $tmp/shop" "$tmp/log"; then
+  ok "board shop is created with the repo as its default workdir"
+else
+  bad "board shop is created with the repo as its default workdir"
+fi
+if grep -Fxq -- '-p reviewer-shop config set model.default gpt-6.1-sol' "$tmp/log" \
+  && grep '^-p pm-shop config set terminal.env_passthrough ' "$tmp/log" | grep -F BACKROOM_PROJECT | grep -Fq BACKROOM_HOME; then
+  ok "reviewer-shop gets its model and pm-shop's shell gets the project names"
+else
+  bad "reviewer-shop gets its model and pm-shop's shell gets the project names"
+fi
+if [ "$(git -C "$tmp/shop" rev-parse --abbrev-ref HEAD)" = dev ] \
+  && [ "$(git -C "$tmp/shop" rev-parse dev)" = "$(git -C "$tmp/shop" rev-parse main)" ] && ! grep -Eqw 'push' "$tmp/log"; then
+  ok "dev is created from main, checked out, and nothing is pushed"
+else
+  bad "dev is created from main, checked out, and nothing is pushed"
+fi
+if [ "$(cat "$one/backroom/projects")" = "shop $tmp/shop" ]; then ok "the registry holds the project"; else bad "the registry holds the project"; fi
+# Installing again with the same flags updates and changes nothing else.
+echo 'TELEGRAM_BOT_TOKEN=leaked' > "$one/profiles/developer-shop/.env"
+before=$(cat "$one/profiles/pm-shop/.env" "$one/profiles/pm-shop/SOUL.md" "$one/backroom/projects" | shasum)
+out=$(one_run); rc=$?
+if [ "$rc" -eq 0 ] && [ "$before" = "$(cat "$one/profiles/pm-shop/.env" "$one/profiles/pm-shop/SOUL.md" "$one/backroom/projects" | shasum)" ] \
+  && [ "$(grep -c . "$one/backroom/projects")" = 1 ] && [ "$(grep -c '^kanban boards create shop ' "$tmp/log")" = 1 ]; then
+  ok "a second run updates the project and changes nothing else"
+else
+  bad "a second run updates the project and changes nothing else (got $rc)"
+fi
+if grep -q '^TELEGRAM_' "$one/profiles/developer-shop/.env"; then bad "developer-shop loses Telegram settings"; else ok "developer-shop loses Telegram settings"; fi
+# With no token or owner id given, the project's own are kept.
+out=$(one_run TELEGRAM_BOT_TOKEN= TELEGRAM_OWNER_ID=); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq TELEGRAM_BOT_TOKEN=tok-shop "$one/profiles/pm-shop/.env" \
+  && grep -Fxq BACKROOM_OWNER_CHAT_ID=42 "$one/profiles/pm-shop/.env"; then
+  ok "no token or owner id given keeps the project's own"
+else
+  bad "no token or owner id given keeps the project's own (got $rc)"
+fi
+# Models belong to the project: shop's does not reach blog.
+out=$(one_run BACKROOM_REVIEWER_MODEL=rev-s); rc=$?
+out2=$(raw_out HERMES_HOME="$one" STUB_BOARDS="$tmp/boards-one" TELEGRAM_BOT_TOKEN=tok-blog TELEGRAM_OWNER_ID=43 -- --project "$tmp/other" --name blog); rc2=$?
+out3=$(one_run); rc3=$?
+if [ "$rc$rc2$rc3" = 000 ] && grep -Fxq BACKROOM_REVIEWER_MODEL=gpt-6.1-sol "$one/profiles/pm-blog/.env" \
+  && grep -Fxq BACKROOM_REVIEWER_MODEL=rev-s "$one/profiles/pm-shop/.env" \
+  && [ "$(sort "$one/backroom/projects" | tr '\n' ,)" = "blog $tmp/other,shop $tmp/shop," ]; then
+  ok "a second project gets its own models and its own registry line"
+else
+  bad "a second project gets its own models and its own registry line (got $rc$rc2$rc3)"
+fi
+# A checkout with uncommitted changes that is not on dev stops before any change.
+mkproj "$tmp/dirty" "git@github.com:me/dirty.git"; echo more >> "$tmp/dirty/f"
+refuses "uncommitted changes off dev stop the install" 'uncommitted changes' -- --project "$tmp/dirty" --name dirty
+if [ "$(git -C "$tmp/dirty" rev-parse --abbrev-ref HEAD)" = main ]; then ok "the dirty checkout stays on main"; else bad "the dirty checkout stays on main"; fi
+# An origin/dev is the base of a new local dev.
+mkproj "$tmp/fromorigin" "git@github.com:me/fromorigin.git"
+git_as -C "$tmp/fromorigin" commit -q --allow-empty -m remote-dev
+git -C "$tmp/fromorigin" update-ref refs/remotes/origin/dev HEAD; git -C "$tmp/fromorigin" reset -q --hard HEAD~1
+out=$(raw_out HERMES_HOME="$tmp/m-fo" -- --project "$tmp/fromorigin" --name fo); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(git -C "$tmp/fromorigin" rev-parse dev)" = "$(git -C "$tmp/fromorigin" rev-parse origin/dev)" ]; then
+  ok "a missing local dev is created from origin/dev"
+else
+  bad "a missing local dev is created from origin/dev (got $rc)"
+fi
+if [ "$(git -C "$tmp/remote-main" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "a main that is only on origin is the base of dev"; else bad "a main that is only on origin is the base of dev"; fi
+
+# multi-project: update all
+mkproj "$tmp/ablog" "git@github.com:me/ablog.git"
+mkproj "$tmp/ashop" "git@github.com:me/ashop.git"
+all="$tmp/all"; : > "$tmp/log"
+add_proj() { # add_proj <name> <repo> <token> <owner> [VAR=value ...]
+  local n=$1 r=$2 t=$3 o=$4; shift 4
+  raw_out HERMES_HOME="$all" STUB_BOARDS="$tmp/boards-all" TELEGRAM_BOT_TOKEN="$t" TELEGRAM_OWNER_ID="$o" "$@" -- --project "$r" --name "$n"
+}
+all_run() { raw_out HERMES_HOME="$all" STUB_BOARDS="$tmp/boards-all" "$@" --; }
+out=$(add_proj blog "$tmp/ablog" tok-blog 43 BACKROOM_REVIEWER_MODEL=rev-b); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq -- '-p default config set kanban.max_in_progress 2' "$tmp/log" \
+  && grep -Fxq -- '-p default config set kanban.max_in_progress_per_profile 1' "$tmp/log"; then
+  ok "one project: 2 running tasks in all, 1 per profile"
+else
+  bad "one project: 2 running tasks in all, 1 per profile (got $rc)"
+fi
+out=$(add_proj shop "$tmp/ashop" tok-shop 42); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq -- '-p default config set kanban.max_in_progress 4' "$tmp/log"; then
+  ok "two projects: 4 running tasks in all"
+else
+  bad "two projects: 4 running tasks in all (got $rc)"
+fi
+for setting in 'kanban.auto_decompose false' 'kanban.failure_limit 2'; do
+  if grep -Fxq -- "-p default config set $setting" "$tmp/log"; then ok "default keeps $setting"; else bad "default keeps $setting"; fi
+done
+# No flags: every project is updated from main, each keeps its own token, owner and models,
+# whatever the caller's environment holds.
+echo "# changed" >> "$tmp/repo/profiles/pm/SOUL.md"; git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "pm changed"
+echo 'TELEGRAM_BOT_TOKEN=leaked' > "$all/profiles/developer-blog/.env"
+out=$(all_run TELEGRAM_BOT_TOKEN=env-token TELEGRAM_OWNER_ID=99 BACKROOM_REVIEWER_MODEL=env-model BACKROOM_DEVELOPER_MODEL=env-dev); rc=$?
+new_pm=$(git -C "$tmp/repo" show main:profiles/pm/SOUL.md)
+if [ "$rc" -eq 0 ] && [ "$(cat "$all/profiles/pm-blog/SOUL.md")" = "$new_pm" ] && [ "$(cat "$all/profiles/pm-shop/SOUL.md")" = "$new_pm" ]; then
+  ok "no flags updates every project's team"
+else
+  bad "no flags updates every project's team (got $rc)"
+fi
+if grep -Fxq TELEGRAM_BOT_TOKEN=tok-blog "$all/profiles/pm-blog/.env" && grep -Fxq TELEGRAM_BOT_TOKEN=tok-shop "$all/profiles/pm-shop/.env" \
+  && grep -Fxq BACKROOM_OWNER_CHAT_ID=43 "$all/profiles/pm-blog/.env" && grep -Fxq BACKROOM_OWNER_CHAT_ID=42 "$all/profiles/pm-shop/.env"; then
+  ok "no flags keeps each project's own bot token and owner id"
+else
+  bad "no flags keeps each project's own bot token and owner id"
+fi
+if grep -Fxq BACKROOM_REVIEWER_MODEL=rev-b "$all/profiles/pm-blog/.env" && grep -Fxq BACKROOM_REVIEWER_MODEL=gpt-6.1-sol "$all/profiles/pm-shop/.env" \
+  && grep -Fxq BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 "$all/profiles/pm-shop/.env"; then
+  ok "no flags keeps each project's own models"
+else
+  bad "no flags keeps each project's own models"
+fi
+if printf '%s' "$out" | grep -Eq 'tok-|env-token'; then bad "no flags prints no token"; else ok "no flags prints no token"; fi
+if grep -q '^TELEGRAM_' "$all/profiles/developer-blog/.env"; then bad "no flags removes Telegram settings from developer profiles"; else ok "no flags removes Telegram settings from developer profiles"; fi
+if printf '%s' "$out" | grep -q 'hermes -p default gateway restart' && printf '%s' "$out" | grep -Eq 'blog.*ablog' && printf '%s' "$out" | grep -Eq 'shop.*ashop'; then
+  ok "the end message lists every project"
+else
+  bad "the end message lists every project"
+fi
+# One project fails: the rest are still updated, and the failure is named.
+rm -rf "$tmp/ablog"
+echo "# changed again" >> "$tmp/repo/profiles/pm/SOUL.md"; git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "pm changed again"
+out=$(all_run); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'project blog failed' \
+  && [ "$(cat "$all/profiles/pm-shop/SOUL.md")" = "$(git -C "$tmp/repo" show main:profiles/pm/SOUL.md)" ] \
+  && [ "$(cat "$all/backroom/projects" | wc -l | tr -d ' ')" = 2 ]; then
+  ok "a failing project is named, the others are still updated, the registry is kept"
+else
+  bad "a failing project is named, the others are still updated, the registry is kept (got $rc)"
+fi
+# A hermes command that fails inside one project also counts as that project's failure.
+out=$(all_run STUB_FAIL=1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'project shop failed' && printf '%s' "$out" | grep -q 'boom from hermes'; then
+  ok "a failed step in one project is reported and named"
+else
+  bad "a failed step in one project is reported and named (got $rc)"
+fi
 
 exit "$fail"

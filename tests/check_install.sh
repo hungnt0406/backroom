@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Checks the live Backroom install. Run by the owner, not by tests/run.sh.
+# Checks the live Backroom install: every project in the registry, then the
+# shared settings. Run by the owner, not by tests/run.sh.
 # With --rerun, also runs install.sh again and checks that nothing changed.
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -26,76 +27,98 @@ cfg_is() { # cfg_is <profile> <key> <value>
   hermes -p "$1" config get "$2" 2>/dev/null | grep -qiw -- "$3"
 }
 
-for p in pm developer reviewer; do
-  check "$p SOUL.md matches $REF" same_as_ref "profiles/$p/SOUL.md" "$H/profiles/$p/SOUL.md"
-done
-check "runner matches $REF" same_as_ref bin/run-opencode.sh "$H/profiles/developer/bin/run-opencode.sh"
-check "runner is executable" test -x "$H/profiles/developer/bin/run-opencode.sh"
+REG="$H/backroom/projects"
+projects=$(grep -c . "$REG" 2>/dev/null)
+check "a project is registered" test "${projects:-0}" -gt 0
+# Model names are compared whole, literally and case-sensitively (cfg_is is a regex word match).
+rev_matches() { # rev_matches <reviewer profile> <model>
+  [ -n "$2" ] && [ "$(hermes -p "$1" config get model.default 2>/dev/null | tr -d '[:space:]')" = "$2" ]
+}
+envval() { grep "^$2=" "$1" 2>/dev/null | tail -n 1 | cut -d= -f2-; } # envval <file> <key>
 
-check "pm has a Telegram token" grep -q '^TELEGRAM_BOT_TOKEN=.' "$H/profiles/pm/.env"
-check "pm is locked to one user" grep -qE '^TELEGRAM_ALLOWED_USERS=[0-9]+$' "$H/profiles/pm/.env"
-check "pm knows the owner's chat id" grep -qE '^BACKROOM_OWNER_CHAT_ID=[0-9]+$' "$H/profiles/pm/.env"
-check "pm uses the backroom board" grep -q '^HERMES_KANBAN_BOARD=backroom$' "$H/profiles/pm/.env"
-check "pm does not let everyone in" grep -Fxq 'TELEGRAM_ALLOW_ALL_USERS=false' "$H/profiles/pm/.env"
-check "pm knows the repo" grep -Fxq -- "BACKROOM_REPO=$REPO" "$H/profiles/pm/.env"
-for p in developer reviewer; do
-  if grep -q '^TELEGRAM_' "$H/profiles/$p/.env" 2>/dev/null; then
-    bad "$p has no Telegram settings"
+# One team per registered project. fd 3 keeps the checks off the registry's stdin.
+while read -r n path <&3; do
+  [ -n "$n" ] || continue
+  pm="pm-$n"; dv="developer-$n"; rv="reviewer-$n"; env="$H/profiles/$pm/.env"
+  for r in pm:$pm developer:$dv reviewer:$rv; do
+    check "$n: ${r%%:*} SOUL.md matches $REF" same_as_ref "profiles/${r%%:*}/SOUL.md" "$H/profiles/${r#*:}/SOUL.md"
+  done
+  run="$H/profiles/$dv/bin/run-opencode.sh"
+  check "$n: developer runner matches $REF" same_as_ref bin/run-opencode.sh "$run"
+  check "$n: developer runner is executable" test -x "$run"
+
+  check "$n: pm has a Telegram token" grep -q '^TELEGRAM_BOT_TOKEN=.' "$env"
+  check "$n: pm is locked to one user" grep -qE '^TELEGRAM_ALLOWED_USERS=[0-9]+$' "$env"
+  check "$n: pm knows the owner's chat id" grep -qE '^BACKROOM_OWNER_CHAT_ID=[0-9]+$' "$env"
+  check "$n: pm knows its project" grep -Fxq "BACKROOM_PROJECT=$n" "$env"
+  check "$n: pm uses the $n board" grep -Fxq "HERMES_KANBAN_BOARD=$n" "$env"
+  check "$n: pm does not let everyone in" grep -Fxq 'TELEGRAM_ALLOW_ALL_USERS=false' "$env"
+  check "$n: pm knows the repo" grep -Fxq -- "BACKROOM_REPO=$path" "$env"
+  check "$n: pm knows where Backroom is" grep -Fxq -- "BACKROOM_HOME=$REPO" "$env"
+  for p in $dv $rv; do
+    if grep -q '^TELEGRAM_' "$H/profiles/$p/.env" 2>/dev/null; then
+      bad "$n: $p has no Telegram settings"
+    else
+      ok "$n: $p has no Telegram settings"
+    fi
+  done
+
+  check "$n: pm clarify timeout is 180" cfg_is "$pm" agent.clarify_timeout 180
+  check "$n: pm auto-subscribe is off" cfg_is "$pm" kanban.auto_subscribe_on_create false
+  for v in BACKROOM_PROJECT BACKROOM_REPO BACKROOM_HOME BACKROOM_OWNER_CHAT_ID BACKROOM_DEVELOPER_MODEL BACKROOM_REVIEWER_MODEL; do
+    check "$n: pm shell is given $v" cfg_is "$pm" terminal.env_passthrough "$v"
+  done
+  for p in $pm $dv $rv; do
+    check "$n: $p self-improvement is off" cfg_is "$p" auxiliary.background_review.enabled false
+  done
+  if hermes -p "$pm" config get gateway.standalone 2>/dev/null | grep -qiw true; then
+    bad "$n: pm is served by the default gateway (gateway.standalone is true)"
   else
-    ok "$p has no Telegram settings"
+    ok "$n: pm is served by the default gateway"
   fi
-done
+  dev=$(envval "$env" BACKROOM_DEVELOPER_MODEL)
+  rev=$(envval "$env" BACKROOM_REVIEWER_MODEL)
+  check "$n: pm has the developer and reviewer models" test -n "$dev" -a -n "$rev"
+  check "$n: reviewer model is the pm's reviewer model ($rev)" rev_matches "$rv" "$rev"
+  # No grep -q: it would end the listing early and pipefail would call that a failure.
+  check "$n: opencode lists the developer model ($dev)" sh -c 'opencode models 2>/dev/null | grep -Fx -- "$1" >/dev/null' _ "$dev"
 
-check "pm clarify timeout is 180" cfg_is pm agent.clarify_timeout 180
-check "pm auto-subscribe is off" cfg_is pm kanban.auto_subscribe_on_create false
-for v in BACKROOM_REPO BACKROOM_OWNER_CHAT_ID BACKROOM_DEVELOPER_MODEL BACKROOM_REVIEWER_MODEL; do
-  check "pm shell is given $v" cfg_is pm terminal.env_passthrough "$v"
-done
-for p in pm developer reviewer; do
-  check "$p self-improvement is off" cfg_is "$p" auxiliary.background_review.enabled false
-done
+  for s in brainstorming writing-plans; do
+    check "$n: pm has the $s skill" test -f "$H/profiles/$pm/skills/$s/SKILL.md"
+  done
+  check "$n: $n board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*$1([[:space:]]|\$)"' _ "$n"
+  check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev
+  check "$n: checkout is on dev" test "$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null)" = dev
+done 3< "$REG"
+
 # The dispatcher runs in the default profile's gateway and reads these there.
 check "default auto-decompose is off" cfg_is default kanban.auto_decompose false
-check "default runs 2 tasks at once" cfg_is default kanban.max_in_progress 2
+check "default runs $((2 * ${projects:-0})) tasks at once" cfg_is default kanban.max_in_progress "$((2 * ${projects:-0}))"
+check "default runs 1 task per profile" cfg_is default kanban.max_in_progress_per_profile 1
 check "default failure limit is 2" cfg_is default kanban.failure_limit 2
-if hermes -p pm config get gateway.standalone 2>/dev/null | grep -qiw true; then
-  bad "pm is served by the default gateway (gateway.standalone is true)"
-else
-  ok "pm is served by the default gateway"
-fi
-dev=$(grep '^BACKROOM_DEVELOPER_MODEL=' "$H/profiles/pm/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)
-rev=$(grep '^BACKROOM_REVIEWER_MODEL=' "$H/profiles/pm/.env" 2>/dev/null | tail -n 1 | cut -d= -f2-)
-check "pm has the developer and reviewer models" test -n "$dev" -a -n "$rev"
-# Model names are compared whole, literally and case-sensitively (cfg_is is a regex word match).
-rev_matches() { [ -n "$rev" ] && [ "$(hermes -p reviewer config get model.default 2>/dev/null | tr -d '[:space:]')" = "$rev" ]; }
-check "reviewer model is the pm's reviewer model ($rev)" rev_matches
-# No grep -q: it would end the listing early and pipefail would call that a failure.
-check "opencode lists the developer model ($dev)" sh -c 'opencode models 2>/dev/null | grep -Fx -- "$1" >/dev/null' _ "$dev"
-
-for s in brainstorming writing-plans; do
-  check "pm has the $s skill" test -f "$H/profiles/pm/skills/$s/SKILL.md"
-done
-check "backroom board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*backroom([[:space:]]|\$)"'
-check "dev branch exists" git -C "$REPO" show-ref --verify --quiet refs/heads/dev
-check "checkout is on dev" test "$(git -C "$REPO" rev-parse --abbrev-ref HEAD)" = dev
 check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_START "$INSTR")" = 1
 # Never in more than one of the two files opencode reads for it.
 check "headless exception is in only one file" test "$(printf '%s\n' "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" | sort -u | while read -r f; do grep -qs BACKROOM_HEADLESS_START "$f" && echo "$f"; done | wc -l | tr -d ' ')" = 1
 check "a superpowers plugin is loaded by opencode" sh -c '[ -e "$1/plugins/superpowers.js" ] || grep -qs "superpowers\.js" "$1/opencode.json"' _ "$OC"
 
 if [ "${1:-}" = "--rerun" ]; then
+  # install.sh with no flags updates every project and keeps each one's token.
   snapshot() {
-    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$H"/profiles/{pm,developer,reviewer}/{SOUL.md,.env,config.yaml} \
-      "$H/profiles/developer/bin/run-opencode.sh"; do
+    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$REG"; do
       [ -f "$f" ] && shasum "$f"
     done
-    find "$H/profiles/pm/skills/brainstorming" "$H/profiles/pm/skills/writing-plans" \
-      -type f -exec shasum {} + 2>/dev/null | sort
+    while read -r n _ <&3; do
+      [ -n "$n" ] || continue
+      for f in "$H/profiles/pm-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n"/{SOUL.md,.env,config.yaml} \
+        "$H/profiles/reviewer-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n/bin/run-opencode.sh"; do
+        [ -f "$f" ] && shasum "$f"
+      done
+      find "$H/profiles/pm-$n/skills/brainstorming" "$H/profiles/pm-$n/skills/writing-plans" \
+        -type f -exec shasum {} + 2>/dev/null | sort
+    done 3< "$REG"
   }
   before=$(snapshot)
-  TELEGRAM_BOT_TOKEN=$(grep '^TELEGRAM_BOT_TOKEN=' "$H/profiles/pm/.env" | cut -d= -f2-) \
-  TELEGRAM_OWNER_ID=$(grep '^TELEGRAM_ALLOWED_USERS=' "$H/profiles/pm/.env" | cut -d= -f2-) \
-    bash install.sh >/dev/null 2>&1 || bad "second install.sh run exits 0"
+  bash install.sh >/dev/null 2>&1 || bad "second install.sh run exits 0"
   if [ "$before" = "$(snapshot)" ]; then
     ok "second install.sh run changes nothing"
   else

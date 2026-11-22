@@ -1,0 +1,8 @@
+# Migration prints the restore command on its own line
+
+- **Decision** — When pm-backroom cannot subscribe and the old row cannot be put back either, `bin/migrate.sh` prints the restore command on its own indented line, built from the same arguments `sub_add` uses (thread, chat type, delivery mode, platform) and quoted with `printf %q`. The `stop` message then says "Run the command printed above". `sub_add` and the printed command share one builder, `sub_args`.
+- **Context** — The first version printed a hand-written command that dropped `--thread-id`, `--chat-type` and `--delivery-mode`, so following it would have recreated a topic subscription as a non-topic one with CLI defaults. `stop` appends a full stop to its action text, which would stick to the last argument of a command placed inside that text.
+- **Options considered** — Put the command inside the `stop` action text (the trailing `.` would join the last argument, breaking copy and paste); print a second helper script (new file, not needed); build the command separately from `sub_add` (two copies that can drift).
+- **Reasoning** — One builder means the printed command cannot differ from what the migration ran. A separate line keeps it shell-safe to paste.
+- **Impact** — Small change in `bin/migrate.sh`. The test stub in `tests/test_migrate.sh` now keys subscriptions by task, platform, chat and thread, as the real CLI does. Tests run the printed command against the stub and check the exact row comes back, for a telegram topic row, a discord topic row and a DM row.
+- **Next steps** — Reviewer re-checks both findings. No owner action.

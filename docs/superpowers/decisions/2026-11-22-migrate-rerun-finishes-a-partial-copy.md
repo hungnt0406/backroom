@@ -1,0 +1,8 @@
+# A rerun of `--migrate` finishes a partial migration; "already migrated" means the old pm has no bot token
+
+- **Decision** — `--migrate` answers `already migrated` (exit 0, no change) when `pm-backroom` exists and the old `pm` has no `TELEGRAM_BOT_TOKEN` line, or no `.env`. If `pm-backroom` exists and the old `pm` still has the token, the run continues: it skips profiles already copied and repeats the rest, which is safe to repeat. The check for this needs no Hermes command, so a migrated install logs nothing.
+- **Context** — The plan and FR-027 say a run stops with `already migrated` once `pm-backroom` exists. The failure table says that after a failure part way the owner reruns after fixing. Both cannot hold: a failure after the profile copy leaves `pm-backroom` in place, so a rerun would claim success while the old pm still owns the bot.
+- **Options considered** — (a) Literal rule: a partial copy can never be finished by `--migrate`; the owner would delete `pm-backroom` by hand. (b) Use the registry (`backroom` listed): the registry is written in step 2 of 6, before tasks and the bot move. (c) Use the last step's effect, the token on the old pm, as chosen.
+- **Reasoning** — The token removal is the last change before the gateway restart, so it marks a finished migration. It also stays true after the owner deletes the old profiles by hand, which the spec expects. This keeps SC-004 (a failed migration leaves the current bot working) and makes the rerun promise in the failure table real.
+- **Impact** — A second run after a full migration behaves as FR-027 says. A rerun after a failure completes the work. A test covers both, including a failure injected at `assign`.
+- **Next steps** — Task 7 documents the rerun in `docs/troubleshooting.md`.

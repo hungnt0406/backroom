@@ -5,12 +5,13 @@ machine (macOS or Linux). This file is your procedure. Follow it in order.
 
 ## 1. Before you start
 
-- You may run `./install.sh` and write under `~/.hermes` and
+- You may run `./install.sh` (with `--project` and `--name`, or with no flags) and write under `~/.hermes` and
   `~/.config/opencode` only for this install. Nothing else changes.
 - You never type, print, save or paste a bot token, a model key or any other
   secret. When a step needs one, the person types it in their own terminal. You
   also never put one in a file, a command line you echo, or your reply.
 - You never edit the person's `opencode.json`.
+- You never run `./install.sh --migrate`. It replaces the profile an agent may be running in, so only the person runs it, from their own terminal.
 - Run everything from the root of the Backroom clone. If there is no clone, ask
   the person for the repo URL and `git clone` it.
 
@@ -18,7 +19,8 @@ machine (macOS or Linux). This file is your procedure. Follow it in order.
 
 Ask for these, one at a time:
 
-1. `TELEGRAM_BOT_TOKEN`: the token of a new bot from @BotFather. Tell them to
+0. The project: the path of its git repo and a short name (1 to 20 lowercase letters, digits and `-`, starting with a letter; not `pm`, `developer`, `reviewer` or `default`). The repo needs a `main` branch and a github.com `origin`. To install Backroom's own team, the project is this clone and the name is `backroom`.
+1. `TELEGRAM_BOT_TOKEN`: the token of a new bot from @BotFather, one bot for each project. Tell them to
    run `export TELEGRAM_BOT_TOKEN=...` in the terminal themselves. Do not ask
    them to paste it to you.
 2. `TELEGRAM_OWNER_ID`: their numeric Telegram user id. They `export` it too.
@@ -30,8 +32,10 @@ Ask for these, one at a time:
 ## 3. Run
 
 ```bash
-./install.sh
+./install.sh --project <path> --name <name>
 ```
+
+To refresh every project already installed, with no new token, run `./install.sh` with no flags.
 
 It installs Hermes and opencode if they are missing, checks the models, clones
 the pinned superpowers fork if `~/superpowers-fork` is missing, wires opencode
@@ -55,6 +59,12 @@ again; it carries on.
 | `<path> exists and is not a folder` | Ask the person to move it aside, or to set `SUPERPOWERS_DIR` to the superpowers fork, then rerun. |
 | `no <skill> skill in ...` or `no .opencode/plugins/superpowers.js in ...` | `SUPERPOWERS_DIR` points at the wrong folder. Ask the person to point it at the superpowers fork, then rerun. |
 | `set TELEGRAM_BOT_TOKEN (from @BotFather)` or `set TELEGRAM_OWNER_ID ...` | Ask the person to `export` it in their terminal, then rerun. |
+| `--project and --name go together` | Give both flags, or neither. |
+| `no projects installed` | Run it with `--project` and `--name` instead. |
+| `invalid project name` or `project name <name> is reserved` | Ask the person for another name. |
+| `<path> is not a git repo`, `... has no github.com origin` or `... has no main branch` | Ask the person to fix the repo, or give another path. You change nothing in it. |
+| `project name <name> is already used by ...` or `this bot token is already used by project ...` | Ask for another name, or for a new bot's token. Never ask the person to paste the token to you. |
+| `<path> has uncommitted changes and is not on dev` | Ask the person to commit or stash their changes in that repo, then rerun. |
 | `Stopped at: <n>/9 ...` (a step failed) | Show the person the error above it. Earlier steps are done. Rerun after it is fixed. |
 
 If the same message appears twice, stop and ask the person what to do.
@@ -67,16 +77,19 @@ When `./install.sh` prints `Installed`, run:
 bash tests/check_install.sh
 ```
 
-Report `INSTALL OK`, or the `FAIL` lines, to the person. Do not report success
+It checks every installed project; each line starts with the project's name. Report `INSTALL OK`, or the `FAIL` lines, to the person. Do not report success
 before `INSTALL OK`.
 
 ## 6. Notes to tell the person
 
-- One Telegram bot token can serve only one running gateway. A second machine
-  needs its own bot, or the first gateway must be stopped.
+- Every project has its own bot. One gateway serves all of them, and one bot
+  token can serve only one running gateway. A second machine needs its own
+  bots, or the first gateway must be stopped.
+- If the person used Backroom 1.x, they run `./install.sh --migrate` themselves,
+  once, from a terminal (see `docs/setup.md`). You do not.
 - On Linux without a desktop session, the gateway may stop when the person logs
   out unless systemd lingering is on. Tell them to run
   `loginctl enable-linger "$USER"` (it needs sudo). You do not run it.
-- To change a model later, the person exports the new value and runs
-  `./install.sh` again, then restarts the gateway with
+- To change a project's model later, the person exports the new value and runs
+  `./install.sh --project <path> --name <name>` again, then restarts the gateway with
   `hermes -p default gateway restart`.

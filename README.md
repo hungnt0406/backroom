@@ -2,9 +2,9 @@
 
 # 🏚️ Backroom
 
-**A three-agent coding team you run from Telegram.**
+**A three-agent coding team you run from Telegram, for any GitHub repo.**
 
-![version 1.1](https://img.shields.io/badge/version-1.1-blue?style=for-the-badge)
+![version 2.0](https://img.shields.io/badge/version-2.0-blue?style=for-the-badge)
 ![bash 3.2+](https://img.shields.io/badge/bash-3.2%2B-4EAA25?style=for-the-badge&logo=gnubash&logoColor=white)
 ![macOS](https://img.shields.io/badge/macOS-supported-000000?style=for-the-badge&logo=apple&logoColor=white)
 [![powered by Hermes Agent](https://img.shields.io/badge/powered%20by-Hermes%20Agent-8A2BE2?style=for-the-badge)](https://hermes-agent.nousresearch.com/docs)
@@ -16,14 +16,16 @@
 
 ## What is Backroom
 
-Backroom is a small coding team that runs on your Mac. You message a PM bot on
-Telegram with a feature request. The PM asks design questions, writes a spec
+Backroom is a small coding team that runs on your Mac. Install it onto any git
+repo on GitHub and that project gets a team of its own, with its own Telegram
+bot. You message the project's PM bot with a feature request. The PM asks design questions, writes a spec
 and a plan, and puts the work on a Hermes kanban board. A developer (opencode)
 and a reviewer then work through the tasks silently on one `feature/<slug>`
 branch. When the last task is done, the reviewer opens a pull request to `dev`
 and you merge it on GitHub. Reply `promote` and the PM opens a pull request
-from `dev` to `main`; you merge that too, reply `merged`, and the PM reinstalls.
-Backroom builds itself: its first project is this repo.
+from `dev` to `main`; you merge that too and reply `merged`. Backroom builds
+itself: its first project, `backroom`, is this repo, and only that project's PM
+reinstalls Backroom, which updates every project's team.
 
 ## Contents
 
@@ -52,9 +54,9 @@ flowchart LR
 
 | Role | Runs on | Does |
 |---|---|---|
-| **PM** | Hermes profile `pm`, on Telegram | Talks to you, writes the spec and plan, creates the board tasks, reports blocked tasks and the final summary. Never writes code. |
-| **Developer** | Hermes profile `developer`, running opencode with `cliproxy/claude-sonnet-5-5` | Runs opencode headless on a task in its own worktree and reports the outcome to the board. |
-| **Reviewer** | Hermes profile `reviewer`, model `gpt-6.1-sol` | Reviews the diff, runs the tests, then approves or sends the task back. After the last task it reviews the whole feature, pushes the feature branch and opens a pull request to `dev`. |
+| **PM** | Hermes profile `pm-<project>`, on Telegram | Talks to you, writes the spec and plan, creates the board tasks, reports blocked tasks and the final summary. Never writes code. |
+| **Developer** | Hermes profile `developer-<project>`, running opencode with `cliproxy/claude-sonnet-5-5` | Runs opencode headless on a task in its own worktree and reports the outcome to the board. |
+| **Reviewer** | Hermes profile `reviewer-<project>`, model `gpt-6.1-sol` | Reviews the diff, runs the tests, then approves or sends the task back. After the last task it reviews the whole feature, pushes the feature branch and opens a pull request to `dev`. |
 
 ## Features
 
@@ -63,37 +65,44 @@ flowchart LR
 - 🤫 **Silent execution.** After the model question you hear about blocked tasks and one final summary, not progress.
 - 🔀 **Single or split mode.** One developer run for small plans, one task per plan step for larger ones.
 - 🌿 **One branch per feature.** Every task of a feature commits on `feature/<slug>`; you merge two pull requests on GitHub, one to `dev` and one to `main`.
+- 🧩 **Many projects.** One team per project: its own bot, `pm-`, `developer-` and `reviewer-` profiles with their own models, and a kanban board named after the project. One gateway serves them all, and projects never share tasks or repos.
 - 🔒 **Merge lock.** Guards the checkout while the PM fast-forwards `dev`.
 - 🧾 **Decision records.** Choices the agents make on their own are written down, one file each.
 - 🛡️ **Install from `main` only.** A change the agents make reaches the live profiles only after you approve the promotion.
 
 ## Quick start
 
-You need git, curl, a Telegram bot token from @BotFather and your numeric Telegram user id. `install.sh` installs [Hermes Agent](https://hermes-agent.nousresearch.com/docs), opencode and the superpowers fork if they are missing. See [docs/setup.md](docs/setup.md) for details. Setting up with an AI agent? Point it at [INSTALL.md](INSTALL.md).
+You need git, curl, `gh`, a Telegram bot token from @BotFather and your numeric Telegram user id. The project must be a git repo with a `main` branch and a github.com `origin`. `install.sh` installs [Hermes Agent](https://hermes-agent.nousresearch.com/docs), opencode and the superpowers fork if they are missing. See [docs/setup.md](docs/setup.md) for details. Setting up with an AI agent? Point it at [INSTALL.md](INSTALL.md).
+
+Install Backroom onto a project: a path and a short name.
 
 ```bash
 git clone <your-backroom-remote> backroom
 cd backroom
-export TELEGRAM_BOT_TOKEN=<your-bot-token>
+export TELEGRAM_BOT_TOKEN=<the-project's-bot-token>
 export TELEGRAM_OWNER_ID=<your-chat-id>
-./install.sh
+./install.sh --project ~/code/shop --name shop
 hermes -p default gateway restart
 bash tests/run.sh
 ```
 
-Then message your PM bot: *Add a script that …*
+Then message the `shop` bot: *Add a script that …*
+
+To add a second project, create another bot with @BotFather, run `./install.sh --project <path> --name <name>` with that bot's token, and restart the gateway. Each project needs its own bot. `./install.sh` with no flags updates every project and keeps each one's bot and models.
+
+Upgrading from Backroom 1.x? Run `./install.sh --migrate` once, from a terminal. See [docs/setup.md](docs/setup.md#upgrading-from-1x).
 
 ## Repository layout
 
 ```text
 backroom/
 ├── AGENTS.md          test command, branch rules, conventions
-├── install.sh         installs or updates the three Hermes profiles
+├── install.sh         installs, updates or migrates the projects' Hermes profiles
 ├── opencode.json      opencode deny rules for unattended runs
-├── bin/               scripts, including the opencode runner
+├── bin/               scripts, including the opencode runner and the migration
 ├── docs/              guides; docs/superpowers/ holds specs, plans, records
 ├── opencode/          headless-run exception added to opencode's instructions
-├── profiles/          SOUL.md instructions for pm, developer and reviewer
+├── profiles/          SOUL.md instructions for the pm, developer and reviewer roles
 ├── templates/         the spec template the PM copies
 └── tests/             test suite, run with tests/run.sh
 ```
@@ -102,9 +111,9 @@ backroom/
 
 | Doc | What's inside |
 |---|---|
-| [Setup](docs/setup.md) | Prerequisites, the Telegram bot, what `install.sh` does, checking the install |
+| [Setup](docs/setup.md) | Prerequisites, one Telegram bot per project, what `install.sh` does, upgrading from 1.x, checking the install |
 | [Usage](docs/usage.md) | The owner's guide, from a feature request to the pull requests to `dev` and `main` |
-| [Architecture](docs/architecture.md) | Roles, task lifecycle, branches, merge lock, single and split mode |
+| [Architecture](docs/architecture.md) | Projects, roles, task lifecycle, branches, merge lock, single and split mode |
 | [Troubleshooting](docs/troubleshooting.md) | Symptom, cause and fix for the common problems |
 | [Records index](docs/superpowers/README.md) | Every spec, plan, decision and need-review record |
 | [Changelog](CHANGELOG.md) | What changed in each version |
