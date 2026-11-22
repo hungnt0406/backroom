@@ -26,8 +26,11 @@ if [ "$rc" -ne 0 ]; then
 fi
 
 esc=$(printf '\033')
+# A line still holding the prompt's "<reason>" placeholder is an echo of the
+# instructions, not an outcome.
 line=$(sed "s/${esc}\[[0-9;]*[a-zA-Z]//g" "$log" \
   | grep -E '^[[:space:]]*OUTCOME: (DONE[[:space:]]*$|DEVIATION .+|FAILED .+)' \
+  | grep -vF '<reason>' \
   | tail -n 1 \
   | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
 echo "${line:-OUTCOME: FAILED no outcome line}"

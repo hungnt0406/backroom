@@ -35,6 +35,8 @@ check "last outcome line wins" "OUTCOME: FAILED tests red" "OUTCOME: DONE\nOUTCO
 check "colour codes are ignored" "OUTCOME: DONE" "\033[32mOUTCOME: DONE\033[0m"
 check "indented line is accepted" "OUTCOME: DONE" "  OUTCOME: DONE  "
 check "done with trailing words is rejected" "OUTCOME: FAILED no outcome line" "OUTCOME: DONE probably"
+check "echoed prompt template is not an outcome" "OUTCOME: FAILED no outcome line" "OUTCOME: DEVIATION <reason> or OUTCOME: FAILED <reason>.\nstopped early"
+check "template echo after a real line is ignored" "OUTCOME: DONE" "OUTCOME: DONE\n   OUTCOME: FAILED <reason>"
 
 FAKE_OUT="OUTCOME: DONE" bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/prompt.txt" >/dev/null 2>&1
 expected=$(printf '%s\n' run --dir "$tmp/work" -m test/model --auto "do the task")
