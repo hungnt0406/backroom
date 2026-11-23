@@ -866,4 +866,39 @@ else
   bad "a ref without the drawio skill stops before any change (got $rc)"
 fi
 
+# profile-skills: shared and developer skills go into opencode, by folder name.
+if same_skill "profiles/shared/skills/$dw" "$tmp/oc20/skills/drawio"; then
+  ok "opencode gets the shared drawio skill as skills/drawio, marked"
+else
+  bad "opencode gets the shared drawio skill as skills/drawio, marked"
+fi
+if [ "$(cat "$tmp/oc21/skills/drawio/SKILL.md" 2>/dev/null)" = "# profiles/developer/skills/creative/drawio/SKILL.md" ] \
+  && [ ! -e "$tmp/oc21/skills/x" ]; then
+  ok "opencode gets the developer copy, and no reviewer skill"
+else
+  bad "opencode gets the developer copy, and no reviewer skill"
+fi
+mkdir -p "$tmp/oc25/skills/drawio"; echo "# mine" > "$tmp/oc25/skills/drawio/SKILL.md"
+out=$(install_out HERMES_HOME="$tmp/h25" OPENCODE_HOME="$tmp/oc25"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/oc25/skills/drawio/SKILL.md")" = "# mine" ] && [ ! -e "$tmp/oc25/skills/drawio/.installed-by-backroom" ]; then
+  ok "an unmarked opencode skill is left alone"
+else
+  bad "an unmarked opencode skill is left alone (got $rc)"
+fi
+skill_ref clash profiles/developer/skills/other/drawio/SKILL.md
+out=$(install_out HERMES_HOME="$tmp/h26" OPENCODE_HOME="$tmp/oc26" BACKROOM_REF=clash); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -qF "profiles/shared/skills/$dw" && last "$out" | grep -qF profiles/developer/skills/other/drawio \
+  && [ ! -e "$tmp/h26/profiles" ] && [ ! -e "$tmp/oc26/skills" ]; then
+  ok "two skills with one opencode name stop before any change, naming both"
+else
+  bad "two skills with one opencode name stop before any change, naming both (got $rc)"
+fi
+skill_ref clash2 profiles/shared/skills/constraint-driven-development/SKILL.md
+out=$(install_out HERMES_HOME="$tmp/h27" OPENCODE_HOME="$tmp/oc27" BACKROOM_REF=clash2); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -qF opencode/skills/constraint-driven-development; then
+  ok "a shared skill named like an opencode/skills folder stops"
+else
+  bad "a shared skill named like an opencode/skills folder stops (got $rc)"
+fi
+
 exit "$fail"

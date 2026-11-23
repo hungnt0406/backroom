@@ -199,6 +199,19 @@ for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.m
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
+# oc_skills: each skill that goes into opencode's skills folder, as
+# "<name> <source path>", one per line.
+oc_skills() {
+  local s
+  for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills" 2>/dev/null); do echo "$s opencode/skills/$s"; done
+  for s in $(skill_dirs profiles/shared/skills); do
+    has_skill "profiles/developer/skills/$s" && continue
+    echo "${s##*/} profiles/shared/skills/$s"
+  done
+  for s in $(skill_dirs profiles/developer/skills); do echo "${s##*/} profiles/developer/skills/$s"; done
+}
+clash=$(oc_skills | sort | awk '$1 == prev { print $1 ": " prevsrc " and " $2; exit } { prev = $1; prevsrc = $2 }')
+[ -z "$clash" ] || stop "two skills would get the same opencode name, $clash" "Rename one of them, then run install.sh again"
 # A fork folder that exists is used as it is. A missing one is cloned at the
 # pinned commit; a failed clone is removed so the next run clones again. Any
 # other existing path (a file, a dangling link) is never cloned over or removed.
@@ -423,6 +436,13 @@ for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills"); do
   git -C "$HOME_REPO" archive "$REF" "opencode/skills/$s" | tar -x -C "$dst" --strip-components 3
   : > "$dst/.installed-by-backroom"
   did "skill $s"
+done
+for s in $(skill_dirs profiles/shared/skills); do
+  has_skill "profiles/developer/skills/$s" && continue # the developer's copy wins
+  put_skill "profiles/shared/skills/$s" "$OC/skills/${s##*/}"
+done
+for s in $(skill_dirs profiles/developer/skills); do
+  put_skill "profiles/developer/skills/$s" "$OC/skills/${s##*/}"
 done
 
 step "9/9 gateway"
