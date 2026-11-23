@@ -254,4 +254,17 @@ else
   echo "ok   $dw: no download from jgraph/drawio-mcp"
 fi
 
+# profile-skills: diagrams in specs
+has templates/spec-template.md '## Architecture'
+has templates/spec-template.md 'No change to the architecture.'
+has templates/spec-template.md '-architecture.drawio.svg'
+has templates/spec-template.md '-sequence-<flow>.drawio.svg'
+has templates/spec-template.md 'templates/diagrams/sequence.drawio'
+has templates/spec-template.md 'drawio -x -f svg -e -b 10'
+has profiles/pm/SOUL.md 'drawio skill'
+has profiles/pm/SOUL.md 'docs/superpowers/specs/images/'
+has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
+has templates/diagrams/sequence.drawio '<mxfile'
+has templates/diagrams/sequence.drawio 'umlLifeline'
+
 exit "$fail"
