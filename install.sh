@@ -178,16 +178,20 @@ skill_dirs() {
       done
 }
 # put_skill <tree path> <target dir>: copy one skill folder from $REF. A target
-# without the mark is someone else's and is left alone. The mark is written last,
-# so a half-done copy is replaced next time.
+# without the mark is someone else's and is left alone. The copy and its mark
+# are made in a staging folder next to the target and only then swapped in, so
+# a failed copy never leaves an unmarked folder that the next run would take
+# for the owner's. A staging folder left by a killed run is cleared first.
 put_skill() {
-  local src=$1 dst=$2
+  local src=$1 dst=$2 stage
+  stage=$(dirname "$dst")/.${dst##*/}.backroom-new
   if [ -e "$dst" ] && [ ! -f "$dst/.installed-by-backroom" ]; then
     did "skill ${src#profiles/}: left alone, $dst is not Backroom's"; return 0
   fi
-  rm -rf "$dst"; mkdir -p "$dst"
-  git -C "$HOME_REPO" archive "$REF:$src" | tar -x -C "$dst"
-  : > "$dst/.installed-by-backroom"
+  rm -rf "$stage"; mkdir -p "$stage"
+  { git -C "$HOME_REPO" archive "$REF:$src" | tar -x -C "$stage" && : > "$stage/.installed-by-backroom"; } \
+    || { rm -rf "$stage"; return 1; }
+  rm -rf "$dst"; mv "$stage" "$dst"
   did "skill ${src#profiles/}"
 }
 

@@ -901,4 +901,44 @@ else
   bad "a shared skill named like an opencode/skills folder stops (got $rc)"
 fi
 
+# profile-skills: a failed skill copy is repaired by the next install, and an
+# owner's unmarked folder still is not touched. The tar stub does its work and
+# then fails, as a disk-full or interrupted extraction would.
+printf '#!/bin/bash\n/usr/bin/tar "$@"; [ -z "${STUB_TAR_FAIL:-}" ]\n' > "$tmp/stub/tar"; chmod +x "$tmp/stub/tar"
+p28=$tmp/h28/profiles
+mkdir -p "$p28/pm-backroom/skills/$dw"; echo "# old" > "$p28/pm-backroom/skills/$dw/SKILL.md"
+echo stale > "$p28/pm-backroom/skills/$dw/stale.md"; : > "$p28/pm-backroom/skills/$dw/.installed-by-backroom"
+mkdir -p "$p28/reviewer-backroom/skills/$dw"; echo "# mine" > "$p28/reviewer-backroom/skills/$dw/SKILL.md"
+out=$(install_out HERMES_HOME="$tmp/h28" OPENCODE_HOME="$tmp/oc28" STUB_TAR_FAIL=1); rc=$?
+if [ "$rc" -ne 0 ] && [ -f "$p28/pm-backroom/skills/$dw/.installed-by-backroom" ] \
+  && [ -z "$(find "$p28/developer-backroom/skills" -path "*$dw*" 2>/dev/null)" ]; then
+  ok "a failed skill copy stops the install and leaves no half-copied skill"
+else
+  bad "a failed skill copy stops the install and leaves no half-copied skill (got $rc)"
+fi
+out=$(install_out HERMES_HOME="$tmp/h28" OPENCODE_HOME="$tmp/oc28"); rc=$?
+if [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "$p28/pm-backroom/skills/$dw" \
+  && same_skill "profiles/shared/skills/$dw" "$p28/developer-backroom/skills/$dw" \
+  && same_skill "profiles/shared/skills/$dw" "$tmp/oc28/skills/drawio"; then
+  ok "the install after a failed skill copy installs the whole skill"
+else
+  bad "the install after a failed skill copy installs the whole skill (got $rc)"
+fi
+if [ "$(cat "$p28/reviewer-backroom/skills/$dw/SKILL.md")" = "# mine" ] \
+  && [ ! -e "$p28/reviewer-backroom/skills/$dw/.installed-by-backroom" ] \
+  && [ -z "$(find "$p28" -name '*backroom-new*')" ]; then
+  ok "an owner's unmarked skill survives both installs, and no staging folder is left"
+else
+  bad "an owner's unmarked skill survives both installs, and no staging folder is left"
+fi
+# A fresh target with a failed copy, then a retry.
+out=$(install_out HERMES_HOME="$tmp/h29" OPENCODE_HOME="$tmp/oc29" STUB_TAR_FAIL=1); rc=$?
+[ "$rc" -ne 0 ] && [ ! -e "$tmp/h29/profiles/pm-backroom/skills/$dw" ] && f1=1 || f1=0
+out=$(install_out HERMES_HOME="$tmp/h29" OPENCODE_HOME="$tmp/oc29"); rc=$?
+if [ "$f1" = 1 ] && [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "$tmp/h29/profiles/pm-backroom/skills/$dw"; then
+  ok "a skill whose first copy failed is installed by the next install"
+else
+  bad "a skill whose first copy failed is installed by the next install (got $rc)"
+fi
+
 exit "$fail"
