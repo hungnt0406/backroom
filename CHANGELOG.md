@@ -5,6 +5,11 @@ All notable changes to Backroom are listed here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Shared and per-role skills: `profiles/shared/skills/` goes to every role of every project, `profiles/<role>/skills/` to one role, and the shared and developer skills also go to opencode. The first shared skill is jgraph's draw.io skill, pinned at `a7d1ead` with its reference guides.
+- Specs have an `## Architecture` section with draw.io diagrams, and a sequence diagram per user flow for web, app and API projects. Example: `templates/diagrams/sequence.drawio`.
+
 ### Changed
 
 - The docs diagrams ("How it works" in the README, "Task lifecycle" in `docs/architecture.md`) are now greyscale, top-to-bottom draw.io diagrams in `docs/images/`, exported as SVG with the diagram embedded. See `docs/images/README.md` to edit them.
