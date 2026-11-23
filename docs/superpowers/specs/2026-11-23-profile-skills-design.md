@@ -160,11 +160,14 @@ in steps 5 and 8:
   or changes components, or the connections between them, embed
   `![Architecture](images/<spec file name without .md>-architecture.drawio.svg)`
   and add a few lines on what is new and what is unchanged. Otherwise write
-  "No change to the architecture." The diagram follows the style in
+  "No change to the architecture." The section may add other diagrams where a
+  picture explains the design better than text (a flow, a decision, a
+  lifecycle), each named
+  `images/<spec file name without .md>-<topic>.drawio.svg`. Every diagram follows the style in
   `docs/images/README.md` and is exported with
   `drawio -x -f svg -e -b 10 -o <name>.drawio.svg <name>.drawio`.
-- **FR-012** `profiles/pm/SOUL.md` step 2 says the same: draw the diagram with
-  the drawio skill, put the `.drawio` and the `.drawio.svg` in
+- **FR-012** `profiles/pm/SOUL.md` step 2 says the same: draw the diagrams
+  with the drawio skill, put each `.drawio` and `.drawio.svg` in
   `docs/superpowers/specs/images/`, and commit them with the spec.
 
 **Checks, docs and tests**
