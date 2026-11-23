@@ -163,11 +163,40 @@ get_program opencode https://opencode.ai/install
 
 from_ref() { git -C "$HOME_REPO" show "$REF:$1"; }
 
+has_skill() { git -C "$HOME_REPO" cat-file -e "$REF:$1/SKILL.md" 2>/dev/null; } # has_skill <tree path>
+# skill_dirs <tree path>: each skill folder under it on $REF, as <name> or
+# <category>/<name>, one per line. A folder with a SKILL.md is a skill; its
+# subfolders are not searched. A missing tree prints nothing and succeeds
+# (set -e and pipefail are on).
+skill_dirs() {
+  local base=$1 d
+  git -C "$HOME_REPO" ls-tree -r --name-only "$REF" -- "$base" 2>/dev/null \
+    | sed -n "s|^$base/||p" | { grep -E '^[^/]+(/[^/]+)?/SKILL\.md$' || true; } | sed 's|/SKILL\.md$||' \
+    | while read -r d; do
+        case "$d" in */*) ! has_skill "$base/${d%%/*}" || continue ;; esac
+        echo "$d"
+      done
+}
+# put_skill <tree path> <target dir>: copy one skill folder from $REF. A target
+# without the mark is someone else's and is left alone. The mark is written last,
+# so a half-done copy is replaced next time.
+put_skill() {
+  local src=$1 dst=$2
+  if [ -e "$dst" ] && [ ! -f "$dst/.installed-by-backroom" ]; then
+    did "skill ${src#profiles/}: left alone, $dst is not Backroom's"; return 0
+  fi
+  rm -rf "$dst"; mkdir -p "$dst"
+  git -C "$HOME_REPO" archive "$REF:$src" | tar -x -C "$dst"
+  : > "$dst/.installed-by-backroom"
+  did "skill ${src#profiles/}"
+}
+
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
-  opencode/skills/constraint-driven-development/SKILL.md; do
+  opencode/skills/constraint-driven-development/SKILL.md \
+  profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
 # A fork folder that exists is used as it is. A missing one is cloned at the
@@ -213,7 +242,7 @@ check_dev_ready() { # check_dev_ready <repo>: install_project puts the repo on d
 # Installs or updates one project's team: pm-, developer- and reviewer-<name>, the
 # board <name>, the repo's dev branch and the registry line.
 install_project() { # install_project <name> <abs repo>
-  local name=$1 repo=$2 pm=pm-$1 dev=developer-$1 rev=reviewer-$1 role p f tmp note dev_model rev_model
+  local name=$1 repo=$2 pm=pm-$1 dev=developer-$1 rev=reviewer-$1 role p s f tmp note dev_model rev_model
   # Models: a value given now wins, then the one this project's pm already has.
   dev_model=${BACKROOM_DEVELOPER_MODEL:-$(kept "$name" BACKROOM_DEVELOPER_MODEL)}; dev_model=${dev_model:-cliproxy/claude-sonnet-5-5}
   rev_model=${BACKROOM_REVIEWER_MODEL:-$(kept "$name" BACKROOM_REVIEWER_MODEL)}; rev_model=${rev_model:-gpt-6.1-sol}
@@ -290,12 +319,22 @@ install_project() { # install_project <name> <abs repo>
   set_env "$f" BACKROOM_REVIEWER_MODEL "$rev_model"
   did "pm Telegram bot, locked to user $TELEGRAM_OWNER_ID"
 
-  step "5/9 pm skills"
+  step "5/9 skills"
   mkdir -p "$H/profiles/$pm/skills"
   for p in brainstorming writing-plans; do
     rm -rf "$H/profiles/$pm/skills/$p"
     cp -R "$SUPERPOWERS/skills/$p" "$H/profiles/$pm/skills/$p"
     did "$p"
+  done
+  for role in pm developer reviewer; do
+    p=$role-$name
+    for s in $(skill_dirs profiles/shared/skills); do
+      has_skill "profiles/$role/skills/$s" && continue # the role's own copy wins
+      put_skill "profiles/shared/skills/$s" "$H/profiles/$p/skills/$s"
+    done
+    for s in $(skill_dirs "profiles/$role/skills"); do
+      put_skill "profiles/$role/skills/$s" "$H/profiles/$p/skills/$s"
+    done
   done
 
   step "6/9 board and dev branch"

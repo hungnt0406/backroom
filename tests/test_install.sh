@@ -792,4 +792,78 @@ else
   bad "a failed step in one project is reported and named (got $rc)"
 fi
 
+# profile-skills: shared and role skills go into the profiles.
+dw=creative/drawio
+skill_ref() { # skill_ref <ref> <path to a SKILL.md>...: a ref from main that adds each skill
+  local f r=$1; shift
+  git -C "$tmp/repo" checkout -q -b "$r" main
+  for f in "$@"; do mkdir -p "$tmp/repo/$(dirname "$f")"; echo "# $f" > "$tmp/repo/$f"; done
+  git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "$r"
+  git -C "$tmp/repo" checkout -q main
+}
+same_skill() { # same_skill <repo folder> <installed folder>: same files, plus the mark
+  diff -r -x .installed-by-backroom "$1" "$2" >/dev/null 2>&1 && [ -f "$2/.installed-by-backroom" ]
+}
+out=$(install_out HERMES_HOME="$tmp/h20" OPENCODE_HOME="$tmp/oc20"); rc=$?
+for r in pm developer reviewer; do
+  if [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "$tmp/h20/profiles/$r-backroom/skills/$dw"; then
+    ok "$r gets the shared drawio skill, marked"
+  else
+    bad "$r gets the shared drawio skill, marked (got $rc)"
+  fi
+done
+if [ ! -e "$tmp/h20/profiles/shared-backroom" ]; then ok "no shared profile is made"; else bad "no shared profile is made"; fi
+snap() { find "$1" -path '*/skills/*' -type f -exec shasum {} + 2>/dev/null | sort; }
+before=$(snap "$tmp/h20/profiles")
+out=$(install_out HERMES_HOME="$tmp/h20" OPENCODE_HOME="$tmp/oc20"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$before" = "$(snap "$tmp/h20/profiles")" ]; then
+  ok "a second install changes no skill file"
+else
+  bad "a second install changes no skill file (got $rc)"
+fi
+
+skill_ref roleskills profiles/reviewer/skills/x/SKILL.md profiles/developer/skills/creative/drawio/SKILL.md
+out=$(install_out HERMES_HOME="$tmp/h21" OPENCODE_HOME="$tmp/oc21" BACKROOM_REF=roleskills); rc=$?
+p21=$tmp/h21/profiles
+if [ "$rc" -eq 0 ] && [ -f "$p21/reviewer-backroom/skills/x/SKILL.md" ] \
+  && [ ! -e "$p21/pm-backroom/skills/x" ] && [ ! -e "$p21/developer-backroom/skills/x" ]; then
+  ok "a reviewer skill goes only to the reviewer"
+else
+  bad "a reviewer skill goes only to the reviewer (got $rc)"
+fi
+if [ "$(cat "$p21/developer-backroom/skills/$dw/SKILL.md" 2>/dev/null)" = "# profiles/developer/skills/creative/drawio/SKILL.md" ] \
+  && [ ! -e "$p21/developer-backroom/skills/$dw/scripts" ] \
+  && same_skill "profiles/shared/skills/$dw" "$p21/pm-backroom/skills/$dw"; then
+  ok "a role skill at a shared path wins for that role only"
+else
+  bad "a role skill at a shared path wins for that role only"
+fi
+
+mkdir -p "$tmp/h23/profiles/reviewer-backroom/skills/$dw"; echo "# mine" > "$tmp/h23/profiles/reviewer-backroom/skills/$dw/SKILL.md"
+mkdir -p "$tmp/h23/profiles/pm-backroom/skills/$dw"; echo "# old" > "$tmp/h23/profiles/pm-backroom/skills/$dw/SKILL.md"
+echo stale > "$tmp/h23/profiles/pm-backroom/skills/$dw/stale.md"; : > "$tmp/h23/profiles/pm-backroom/skills/$dw/.installed-by-backroom"
+out=$(install_out HERMES_HOME="$tmp/h23" OPENCODE_HOME="$tmp/oc23"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/h23/profiles/reviewer-backroom/skills/$dw/SKILL.md")" = "# mine" ] \
+  && [ ! -e "$tmp/h23/profiles/reviewer-backroom/skills/$dw/.installed-by-backroom" ] \
+  && printf '%s\n' "$out" | grep -qF "skill shared/skills/$dw: left alone, $tmp/h23/profiles/reviewer-backroom/skills/$dw is not Backroom's"; then
+  ok "an unmarked profile skill is left alone, and the install says so"
+else
+  bad "an unmarked profile skill is left alone, and the install says so (got $rc)"
+fi
+if same_skill "profiles/shared/skills/$dw" "$tmp/h23/profiles/pm-backroom/skills/$dw"; then
+  ok "an older marked profile skill is replaced, extra files gone"
+else
+  bad "an older marked profile skill is replaced, extra files gone"
+fi
+
+git -C "$tmp/repo" checkout -q -b nodrawio main
+git -C "$tmp/repo" rm -rq "profiles/shared/skills/$dw"; git_as -C "$tmp/repo" commit -qm nodrawio
+git -C "$tmp/repo" checkout -q main
+out=$(install_out HERMES_HOME="$tmp/h24" OPENCODE_HOME="$tmp/oc24" BACKROOM_REF=nodrawio); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qxF "install.sh: nodrawio has no profiles/shared/skills/$dw/SKILL.md" && [ ! -e "$tmp/h24/profiles" ]; then
+  ok "a ref without the drawio skill stops before any change"
+else
+  bad "a ref without the drawio skill stops before any change (got $rc)"
+fi
+
 exit "$fail"
