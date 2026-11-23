@@ -163,9 +163,20 @@ in steps 5 and 8:
   "No change to the architecture." The section may add other diagrams where a
   picture explains the design better than text (a flow, a decision, a
   lifecycle), each named
-  `images/<spec file name without .md>-<topic>.drawio.svg`. Every diagram follows the style in
+  `images/<spec file name without .md>-<topic>.drawio.svg`. In a project that
+  builds a web app, a mobile or desktop app, or an API that clients call, the
+  section also has a sequence diagram for each user flow the feature adds or
+  changes (for example login, checkout, sync), named
+  `<spec file name without .md>-sequence-<flow>.drawio.svg`. It shows the
+  user, each component, the messages in order (solid arrows for calls,
+  dashed for replies), and an `alt` frame for each failure path the Failure
+  handling table lists. Every diagram follows the style in
   `docs/images/README.md` and is exported with
   `drawio -x -f svg -e -b 10 -o <name>.drawio.svg <name>.drawio`.
+- **FR-011a** Add `templates/diagrams/sequence.drawio`, a greyscale example
+  sequence diagram (a login with a right and a wrong password) that the PM
+  copies and edits to start a sequence diagram. The template's Architecture
+  guidance names it.
 - **FR-012** `profiles/pm/SOUL.md` step 2 says the same: draw the diagrams
   with the drawio skill, put each `.drawio` and `.drawio.svg` in
   `docs/superpowers/specs/images/`, and commit them with the spec.
@@ -178,7 +189,8 @@ in steps 5 and 8:
   `--rerun` snapshot includes the installed shared and role skills.
 - **FR-014** `tests/test_install.sh` covers the acceptance scenarios of user
   stories 1 to 3, and the clash stop of FR-005, using test refs. No network.
-- **FR-015** `tests/test_repo.sh` checks FR-001 to FR-003, FR-011 and FR-012.
+- **FR-015** `tests/test_repo.sh` checks FR-001 to FR-003, FR-011, FR-011a
+  and FR-012.
   `tests/test_docs.sh` checks that every `.drawio.svg` a spec links to exists,
   has a `.drawio` next to it, and embeds its diagram (`content=` holds
   `mxfile`).
@@ -220,6 +232,10 @@ in steps 5 and 8:
   every project installs from the same Backroom repo.
 - The draw.io skill is updated by copying a newer commit, and `SOURCE` is
   updated to match.
+- Whether a project builds a web app, an app or an API is the PM's call from
+  the repo and the request. Backroom itself does not, so this spec has no
+  sequence diagram.
+- A user flow that a feature does not touch gets no sequence diagram.
 
 ## Out of scope
 
