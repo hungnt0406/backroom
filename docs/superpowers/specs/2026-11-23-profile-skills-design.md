@@ -98,6 +98,11 @@ New: the `profiles/shared/skills/` and `profiles/<role>/skills/` folders, the
 skill copies in install steps 5 and 8, and the Architecture section in specs.
 Unchanged: the PM's superpowers skills and `opencode/skills/`.
 
+How `install.sh` installs one skill into one target (a profile, or opencode),
+in steps 5 and 8:
+
+![Installing one skill](images/2026-11-23-profile-skills-install-skill.drawio.svg)
+
 ## Requirements
 
 **Skills in the repo**
