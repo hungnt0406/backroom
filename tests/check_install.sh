@@ -86,6 +86,10 @@ while read -r n path <&3; do
   for s in brainstorming writing-plans; do
     check "$n: pm has the $s skill" test -f "$H/profiles/$pm/skills/$s/SKILL.md"
   done
+  for r in pm developer reviewer; do
+    check "$n: $r has the drawio skill from $REF" \
+      same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$H/profiles/$r-$n/skills/creative/drawio/SKILL.md"
+  done
   check "$n: $n board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*$1([[:space:]]|\$)"' _ "$n"
   check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev
   check "$n: checkout is on dev" test "$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null)" = dev
@@ -102,6 +106,8 @@ check "headless exception is in only one file" test "$(printf '%s\n' "$INSTR" "$
 check "a superpowers plugin is loaded by opencode" sh -c '[ -e "$1/plugins/superpowers.js" ] || grep -qs "superpowers\.js" "$1/opencode.json"' _ "$OC"
 check "opencode has the constraint-driven-development skill from $REF" \
   same_as_ref opencode/skills/constraint-driven-development/SKILL.md "$OC/skills/constraint-driven-development/SKILL.md"
+check "opencode has the drawio skill from $REF" \
+  same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$OC/skills/drawio/SKILL.md"
 
 if [ "${1:-}" = "--rerun" ]; then
   # install.sh with no flags updates every project and keeps each one's token.
@@ -115,9 +121,10 @@ if [ "${1:-}" = "--rerun" ]; then
         "$H/profiles/reviewer-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n/bin/run-opencode.sh"; do
         [ -f "$f" ] && shasum "$f"
       done
-      find "$H/profiles/pm-$n/skills/brainstorming" "$H/profiles/pm-$n/skills/writing-plans" \
+      find "$H/profiles/pm-$n/skills" "$H/profiles/developer-$n/skills" "$H/profiles/reviewer-$n/skills" \
         -type f -exec shasum {} + 2>/dev/null | sort
     done 3< "$REG"
+    find "$OC/skills" -type f -exec shasum {} + 2>/dev/null | sort
   }
   before=$(snapshot)
   bash install.sh >/dev/null 2>&1 || bad "second install.sh run exits 0"

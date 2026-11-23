@@ -163,13 +163,59 @@ get_program opencode https://opencode.ai/install
 
 from_ref() { git -C "$HOME_REPO" show "$REF:$1"; }
 
+has_skill() { git -C "$HOME_REPO" cat-file -e "$REF:$1/SKILL.md" 2>/dev/null; } # has_skill <tree path>
+# skill_dirs <tree path>: each skill folder under it on $REF, as <name> or
+# <category>/<name>, one per line. A folder with a SKILL.md is a skill; its
+# subfolders are not searched. A missing tree prints nothing and succeeds
+# (set -e and pipefail are on).
+skill_dirs() {
+  local base=$1 d
+  git -C "$HOME_REPO" ls-tree -r --name-only "$REF" -- "$base" 2>/dev/null \
+    | sed -n "s|^$base/||p" | { grep -E '^[^/]+(/[^/]+)?/SKILL\.md$' || true; } | sed 's|/SKILL\.md$||' \
+    | while read -r d; do
+        case "$d" in */*) ! has_skill "$base/${d%%/*}" || continue ;; esac
+        echo "$d"
+      done
+}
+# put_skill <tree path> <target dir>: copy one skill folder from $REF. A target
+# without the mark is someone else's and is left alone. The copy and its mark
+# are made in a staging folder next to the target and only then swapped in, so
+# a failed copy never leaves an unmarked folder that the next run would take
+# for the owner's. A staging folder left by a killed run is cleared first.
+put_skill() {
+  local src=$1 dst=$2 stage
+  stage=$(dirname "$dst")/.${dst##*/}.backroom-new
+  if [ -e "$dst" ] && [ ! -f "$dst/.installed-by-backroom" ]; then
+    did "skill ${src#profiles/}: left alone, $dst is not Backroom's"; return 0
+  fi
+  rm -rf "$stage"; mkdir -p "$stage"
+  { git -C "$HOME_REPO" archive "$REF:$src" | tar -x -C "$stage" && : > "$stage/.installed-by-backroom"; } \
+    || { rm -rf "$stage"; return 1; }
+  rm -rf "$dst"; mv "$stage" "$dst"
+  did "skill ${src#profiles/}"
+}
+
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
-  opencode/skills/constraint-driven-development/SKILL.md; do
+  opencode/skills/constraint-driven-development/SKILL.md \
+  profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
 done
+# oc_skills: each skill that goes into opencode's skills folder, as
+# "<name> <source path>", one per line.
+oc_skills() {
+  local s
+  for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills" 2>/dev/null); do echo "$s opencode/skills/$s"; done
+  for s in $(skill_dirs profiles/shared/skills); do
+    has_skill "profiles/developer/skills/$s" && continue
+    echo "${s##*/} profiles/shared/skills/$s"
+  done
+  for s in $(skill_dirs profiles/developer/skills); do echo "${s##*/} profiles/developer/skills/$s"; done
+}
+clash=$(oc_skills | sort | awk '$1 == prev { print $1 ": " prevsrc " and " $2; exit } { prev = $1; prevsrc = $2 }')
+[ -z "$clash" ] || stop "two skills would get the same opencode name, $clash" "Rename one of them, then run install.sh again"
 # A fork folder that exists is used as it is. A missing one is cloned at the
 # pinned commit; a failed clone is removed so the next run clones again. Any
 # other existing path (a file, a dangling link) is never cloned over or removed.
@@ -213,7 +259,7 @@ check_dev_ready() { # check_dev_ready <repo>: install_project puts the repo on d
 # Installs or updates one project's team: pm-, developer- and reviewer-<name>, the
 # board <name>, the repo's dev branch and the registry line.
 install_project() { # install_project <name> <abs repo>
-  local name=$1 repo=$2 pm=pm-$1 dev=developer-$1 rev=reviewer-$1 role p f tmp note dev_model rev_model
+  local name=$1 repo=$2 pm=pm-$1 dev=developer-$1 rev=reviewer-$1 role p s f tmp note dev_model rev_model
   # Models: a value given now wins, then the one this project's pm already has.
   dev_model=${BACKROOM_DEVELOPER_MODEL:-$(kept "$name" BACKROOM_DEVELOPER_MODEL)}; dev_model=${dev_model:-cliproxy/claude-sonnet-5-5}
   rev_model=${BACKROOM_REVIEWER_MODEL:-$(kept "$name" BACKROOM_REVIEWER_MODEL)}; rev_model=${rev_model:-gpt-6.1-sol}
@@ -290,12 +336,22 @@ install_project() { # install_project <name> <abs repo>
   set_env "$f" BACKROOM_REVIEWER_MODEL "$rev_model"
   did "pm Telegram bot, locked to user $TELEGRAM_OWNER_ID"
 
-  step "5/9 pm skills"
+  step "5/9 skills"
   mkdir -p "$H/profiles/$pm/skills"
   for p in brainstorming writing-plans; do
     rm -rf "$H/profiles/$pm/skills/$p"
     cp -R "$SUPERPOWERS/skills/$p" "$H/profiles/$pm/skills/$p"
     did "$p"
+  done
+  for role in pm developer reviewer; do
+    p=$role-$name
+    for s in $(skill_dirs profiles/shared/skills); do
+      has_skill "profiles/$role/skills/$s" && continue # the role's own copy wins
+      put_skill "profiles/shared/skills/$s" "$H/profiles/$p/skills/$s"
+    done
+    for s in $(skill_dirs "profiles/$role/skills"); do
+      put_skill "profiles/$role/skills/$s" "$H/profiles/$p/skills/$s"
+    done
   done
 
   step "6/9 board and dev branch"
@@ -384,6 +440,13 @@ for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills"); do
   git -C "$HOME_REPO" archive "$REF" "opencode/skills/$s" | tar -x -C "$dst" --strip-components 3
   : > "$dst/.installed-by-backroom"
   did "skill $s"
+done
+for s in $(skill_dirs profiles/shared/skills); do
+  has_skill "profiles/developer/skills/$s" && continue # the developer's copy wins
+  put_skill "profiles/shared/skills/$s" "$OC/skills/${s##*/}"
+done
+for s in $(skill_dirs profiles/developer/skills); do
+  put_skill "profiles/developer/skills/$s" "$OC/skills/${s##*/}"
 done
 
 step "9/9 gateway"

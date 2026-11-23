@@ -1,0 +1,12 @@
+Copied from https://github.com/jgraph/drawio-mcp
+Commit: a7d1ead5397200659239269a6fe9ae431cbfe27d
+Copied on: 2026-11-23
+Files: plugins/claude-code/skills/drawio/ (SKILL.md, scripts/), and
+shared/xml-essentials.md, shared/xml-reference.md, shared/mermaid-reference.md
+into references/.
+License: Apache-2.0 (LICENSE, copied from the repo root).
+Change: in SKILL.md, the three links to the shared/<file>.md guides of
+jgraph/drawio-mcp (main branch, on raw.githubusercontent.com) now point to
+references/<file>.md. Nothing else is changed.
+To update: copy the same files from a newer commit, redo that change, and
+update this file.

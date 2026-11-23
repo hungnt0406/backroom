@@ -99,9 +99,20 @@ expect ok   "default runs 1 task per profile"
 case "$out" in *"INSTALL BROKEN"*) ok "a broken project makes the install broken" ;; *) bad "a broken project makes the install broken" ;; esac
 
 expect FAIL "opencode has the constraint-driven-development skill from HEAD"
+expect FAIL "shop: reviewer has the drawio skill from HEAD"
+expect FAIL "opencode has the drawio skill from HEAD"
 mkdir -p "$tmp/oc/skills"; cp -R opencode/skills/constraint-driven-development "$tmp/oc/skills/"
+for r in pm developer reviewer; do
+  mkdir -p "$H/profiles/$r-shop/skills/creative"
+  cp -R profiles/shared/skills/creative/drawio "$H/profiles/$r-shop/skills/creative/"
+done
+cp -R profiles/shared/skills/creative/drawio "$tmp/oc/skills/"
 out=$(run_check)
 expect ok   "opencode has the constraint-driven-development skill from HEAD"
+expect ok   "shop: pm has the drawio skill from HEAD"
+expect ok   "shop: developer has the drawio skill from HEAD"
+expect ok   "shop: reviewer has the drawio skill from HEAD"
+expect ok   "opencode has the drawio skill from HEAD"
 
 # The limit follows the number of registered projects: two projects, not 2.
 cfg default kanban.max_in_progress 2

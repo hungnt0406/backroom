@@ -70,4 +70,13 @@ mentions AGENTS.md 'owner-only'
 if grep -qE '^## \[2\.0\]' CHANGELOG.md; then echo "ok   CHANGELOG.md has a 2.0 entry"; else echo "FAIL CHANGELOG.md has a 2.0 entry"; fail=1; fi
 mentions README.md 'version-2.0'
 
+# Every draw.io image a spec shows (a line that starts with ![) exists, has its source next to it, and embeds its diagram.
+for f in docs/superpowers/specs/*.md; do
+  for l in $(grep -oE '^!\[[^]]*\]\(images/[^) ]+\.drawio\.svg\)' "$f" | sed -E 's/^.*\]\(//; s/\)$//'); do
+    svg="docs/superpowers/specs/$l"; src="${svg%.svg}"
+    if [ -s "$src" ] && grep -q '<mxfile' "$src"; then echo "ok   $src is a draw.io file"; else echo "FAIL $src is a draw.io file"; fail=1; fi
+    if [ -s "$svg" ] && grep -qE 'content="[^"]*mxfile' "$svg"; then echo "ok   $svg embeds its diagram"; else echo "FAIL $svg embeds its diagram"; fail=1; fi
+  done
+done
+
 exit "$fail"
