@@ -234,4 +234,24 @@ has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md 'approve
 has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md '**Alternatives — pros & cons**'
 has CHANGELOG.md 'feature/<slug>'
 
+# profile-skills: the vendored draw.io skill
+dw=profiles/shared/skills/creative/drawio
+has "$dw/SKILL.md" 'name: drawio'
+for r in xml-essentials xml-reference mermaid-reference; do
+  has "$dw/SKILL.md" "references/$r.md"
+done
+has "$dw/references/xml-essentials.md" 'XML rules'
+has "$dw/references/xml-reference.md" 'mxCell'
+has "$dw/references/mermaid-reference.md" 'ermaid'
+has "$dw/scripts/mermaid-to-drawio.js" 'require'
+has "$dw/scripts/find-shapes.js" 'node find-shapes.js'
+has "$dw/LICENSE" 'Apache License'
+has "$dw/SOURCE" 'https://github.com/jgraph/drawio-mcp'
+has "$dw/SOURCE" 'a7d1ead5397200659239269a6fe9ae431cbfe27d'
+if grep -rqF 'raw.githubusercontent.com/jgraph/drawio-mcp' "$dw"; then
+  echo "FAIL $dw: still downloads from jgraph/drawio-mcp"; fail=1
+else
+  echo "ok   $dw: no download from jgraph/drawio-mcp"
+fi
+
 exit "$fail"
