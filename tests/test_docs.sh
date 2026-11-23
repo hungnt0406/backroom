@@ -6,7 +6,7 @@ fail=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-DOCS="README.md INSTALL.md CHANGELOG.md docs/setup.md docs/usage.md docs/architecture.md docs/troubleshooting.md docs/superpowers/README.md"
+DOCS="README.md INSTALL.md CHANGELOG.md docs/setup.md docs/usage.md docs/architecture.md docs/troubleshooting.md docs/superpowers/README.md docs/images/README.md"
 
 # missing_links <file>: prints each relative link in <file> whose target is missing.
 missing_links() {
@@ -35,14 +35,25 @@ for f in $DOCS; do
     for b in $bad; do echo "FAIL $f links to missing $b"; done; fail=1; fi
 done
 
-for f in README.md docs/architecture.md; do
-  if [ -f "$f" ] && grep -q '^```mermaid' "$f"; then echo "ok   $f has a mermaid diagram"; else echo "FAIL $f has a mermaid diagram"; fail=1; fi
-done
-
-# multi-project: the docs describe it.
 mentions() { # mentions <file> <text>
   if grep -qF -- "$2" "$1"; then echo "ok   $1 mentions $2"; else echo "FAIL $1 mentions $2"; fail=1; fi
 }
+
+# Diagrams are draw.io: a .drawio source and an SVG export with the diagram embedded.
+# check_diagram <page> <name> <link as written in the page>
+check_diagram() {
+  local page=$1 name=$2 link=$3 src="docs/images/$2.drawio" svg="docs/images/$2.drawio.svg"
+  if grep -q '^```mermaid' "$page"; then echo "FAIL $page has no mermaid block"; fail=1; else echo "ok   $page has no mermaid block"; fi
+  if grep -qF -- "]($link)" "$page"; then echo "ok   $page shows $link"; else echo "FAIL $page shows $link"; fail=1; fi
+  if [ -s "$src" ] && grep -q '<mxfile' "$src"; then echo "ok   $src is a draw.io file"; else echo "FAIL $src is a draw.io file"; fail=1; fi
+  if [ -s "$svg" ] && grep -q '<svg' "$svg"; then echo "ok   $svg is an svg"; else echo "FAIL $svg is an svg"; fail=1; fi
+  if [ -s "$svg" ] && grep -qE 'content="[^"]*mxfile' "$svg"; then echo "ok   $svg embeds its diagram"; else echo "FAIL $svg embeds its diagram"; fail=1; fi
+}
+check_diagram README.md how-it-works docs/images/how-it-works.drawio.svg
+check_diagram docs/architecture.md task-lifecycle images/task-lifecycle.drawio.svg
+mentions docs/images/README.md 'drawio -x -f svg -e -b 10'
+
+# multi-project: the docs describe it.
 for f in README.md docs/setup.md; do
   mentions "$f" 'install.sh --project'
   mentions "$f" 'install.sh --migrate'
