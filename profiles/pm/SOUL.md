@@ -110,7 +110,16 @@ Copy `$BACKROOM_HOME/templates/spec-template.md` to
 `docs/superpowers/specs/YYYY-MM-DD-<slug>-design.md` in the project repo and
 fill it in. Resolve
 every `NEEDS CLARIFICATION` marker before asking for approval. Write it in the
-feature worktree and commit it there:
+feature worktree and commit it there.
+
+Fill in the Architecture section as the template says. Draw each diagram with
+the drawio skill: greyscale, top to bottom, the style in Backroom's
+`docs/images/README.md`. For a sequence diagram, start from
+`$BACKROOM_HOME/templates/diagrams/sequence.drawio`. Put each `.drawio` and its
+`.drawio.svg` in `docs/superpowers/specs/images/` and commit them with the
+spec (the `git add docs/superpowers/specs` below includes them). Look at each
+export before sending it. If `drawio` is not installed, tell the owner the
+diagram could not be drawn, and wait. Commit the spec:
 
 ```
 git -C "$BACKROOM_REPO/.worktrees/feature/<slug>" add docs/superpowers/specs

@@ -792,4 +792,153 @@ else
   bad "a failed step in one project is reported and named (got $rc)"
 fi
 
+# profile-skills: shared and role skills go into the profiles.
+dw=creative/drawio
+skill_ref() { # skill_ref <ref> <path to a SKILL.md>...: a ref from main that adds each skill
+  local f r=$1; shift
+  git -C "$tmp/repo" checkout -q -b "$r" main
+  for f in "$@"; do mkdir -p "$tmp/repo/$(dirname "$f")"; echo "# $f" > "$tmp/repo/$f"; done
+  git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "$r"
+  git -C "$tmp/repo" checkout -q main
+}
+same_skill() { # same_skill <repo folder> <installed folder>: same files, plus the mark
+  diff -r -x .installed-by-backroom "$1" "$2" >/dev/null 2>&1 && [ -f "$2/.installed-by-backroom" ]
+}
+out=$(install_out HERMES_HOME="$tmp/h20" OPENCODE_HOME="$tmp/oc20"); rc=$?
+for r in pm developer reviewer; do
+  if [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "$tmp/h20/profiles/$r-backroom/skills/$dw"; then
+    ok "$r gets the shared drawio skill, marked"
+  else
+    bad "$r gets the shared drawio skill, marked (got $rc)"
+  fi
+done
+if [ ! -e "$tmp/h20/profiles/shared-backroom" ]; then ok "no shared profile is made"; else bad "no shared profile is made"; fi
+snap() { find "$1" -path '*/skills/*' -type f -exec shasum {} + 2>/dev/null | sort; }
+before=$(snap "$tmp/h20/profiles")
+out=$(install_out HERMES_HOME="$tmp/h20" OPENCODE_HOME="$tmp/oc20"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$before" = "$(snap "$tmp/h20/profiles")" ]; then
+  ok "a second install changes no skill file"
+else
+  bad "a second install changes no skill file (got $rc)"
+fi
+
+skill_ref roleskills profiles/reviewer/skills/x/SKILL.md profiles/developer/skills/creative/drawio/SKILL.md
+out=$(install_out HERMES_HOME="$tmp/h21" OPENCODE_HOME="$tmp/oc21" BACKROOM_REF=roleskills); rc=$?
+p21=$tmp/h21/profiles
+if [ "$rc" -eq 0 ] && [ -f "$p21/reviewer-backroom/skills/x/SKILL.md" ] \
+  && [ ! -e "$p21/pm-backroom/skills/x" ] && [ ! -e "$p21/developer-backroom/skills/x" ]; then
+  ok "a reviewer skill goes only to the reviewer"
+else
+  bad "a reviewer skill goes only to the reviewer (got $rc)"
+fi
+if [ "$(cat "$p21/developer-backroom/skills/$dw/SKILL.md" 2>/dev/null)" = "# profiles/developer/skills/creative/drawio/SKILL.md" ] \
+  && [ ! -e "$p21/developer-backroom/skills/$dw/scripts" ] \
+  && same_skill "profiles/shared/skills/$dw" "$p21/pm-backroom/skills/$dw"; then
+  ok "a role skill at a shared path wins for that role only"
+else
+  bad "a role skill at a shared path wins for that role only"
+fi
+
+mkdir -p "$tmp/h23/profiles/reviewer-backroom/skills/$dw"; echo "# mine" > "$tmp/h23/profiles/reviewer-backroom/skills/$dw/SKILL.md"
+mkdir -p "$tmp/h23/profiles/pm-backroom/skills/$dw"; echo "# old" > "$tmp/h23/profiles/pm-backroom/skills/$dw/SKILL.md"
+echo stale > "$tmp/h23/profiles/pm-backroom/skills/$dw/stale.md"; : > "$tmp/h23/profiles/pm-backroom/skills/$dw/.installed-by-backroom"
+out=$(install_out HERMES_HOME="$tmp/h23" OPENCODE_HOME="$tmp/oc23"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/h23/profiles/reviewer-backroom/skills/$dw/SKILL.md")" = "# mine" ] \
+  && [ ! -e "$tmp/h23/profiles/reviewer-backroom/skills/$dw/.installed-by-backroom" ] \
+  && printf '%s\n' "$out" | grep -qF "skill shared/skills/$dw: left alone, $tmp/h23/profiles/reviewer-backroom/skills/$dw is not Backroom's"; then
+  ok "an unmarked profile skill is left alone, and the install says so"
+else
+  bad "an unmarked profile skill is left alone, and the install says so (got $rc)"
+fi
+if same_skill "profiles/shared/skills/$dw" "$tmp/h23/profiles/pm-backroom/skills/$dw"; then
+  ok "an older marked profile skill is replaced, extra files gone"
+else
+  bad "an older marked profile skill is replaced, extra files gone"
+fi
+
+git -C "$tmp/repo" checkout -q -b nodrawio main
+git -C "$tmp/repo" rm -rq "profiles/shared/skills/$dw"; git_as -C "$tmp/repo" commit -qm nodrawio
+git -C "$tmp/repo" checkout -q main
+out=$(install_out HERMES_HOME="$tmp/h24" OPENCODE_HOME="$tmp/oc24" BACKROOM_REF=nodrawio); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s\n' "$out" | grep -qxF "install.sh: nodrawio has no profiles/shared/skills/$dw/SKILL.md" && [ ! -e "$tmp/h24/profiles" ]; then
+  ok "a ref without the drawio skill stops before any change"
+else
+  bad "a ref without the drawio skill stops before any change (got $rc)"
+fi
+
+# profile-skills: shared and developer skills go into opencode, by folder name.
+if same_skill "profiles/shared/skills/$dw" "$tmp/oc20/skills/drawio"; then
+  ok "opencode gets the shared drawio skill as skills/drawio, marked"
+else
+  bad "opencode gets the shared drawio skill as skills/drawio, marked"
+fi
+if [ "$(cat "$tmp/oc21/skills/drawio/SKILL.md" 2>/dev/null)" = "# profiles/developer/skills/creative/drawio/SKILL.md" ] \
+  && [ ! -e "$tmp/oc21/skills/x" ]; then
+  ok "opencode gets the developer copy, and no reviewer skill"
+else
+  bad "opencode gets the developer copy, and no reviewer skill"
+fi
+mkdir -p "$tmp/oc25/skills/drawio"; echo "# mine" > "$tmp/oc25/skills/drawio/SKILL.md"
+out=$(install_out HERMES_HOME="$tmp/h25" OPENCODE_HOME="$tmp/oc25"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/oc25/skills/drawio/SKILL.md")" = "# mine" ] && [ ! -e "$tmp/oc25/skills/drawio/.installed-by-backroom" ]; then
+  ok "an unmarked opencode skill is left alone"
+else
+  bad "an unmarked opencode skill is left alone (got $rc)"
+fi
+skill_ref clash profiles/developer/skills/other/drawio/SKILL.md
+out=$(install_out HERMES_HOME="$tmp/h26" OPENCODE_HOME="$tmp/oc26" BACKROOM_REF=clash); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -qF "profiles/shared/skills/$dw" && last "$out" | grep -qF profiles/developer/skills/other/drawio \
+  && [ ! -e "$tmp/h26/profiles" ] && [ ! -e "$tmp/oc26/skills" ]; then
+  ok "two skills with one opencode name stop before any change, naming both"
+else
+  bad "two skills with one opencode name stop before any change, naming both (got $rc)"
+fi
+skill_ref clash2 profiles/shared/skills/constraint-driven-development/SKILL.md
+out=$(install_out HERMES_HOME="$tmp/h27" OPENCODE_HOME="$tmp/oc27" BACKROOM_REF=clash2); rc=$?
+if [ "$rc" -ne 0 ] && last "$out" | grep -qF opencode/skills/constraint-driven-development; then
+  ok "a shared skill named like an opencode/skills folder stops"
+else
+  bad "a shared skill named like an opencode/skills folder stops (got $rc)"
+fi
+
+# profile-skills: a failed skill copy is repaired by the next install, and an
+# owner's unmarked folder still is not touched. The tar stub does its work and
+# then fails, as a disk-full or interrupted extraction would.
+printf '#!/bin/bash\n/usr/bin/tar "$@"; [ -z "${STUB_TAR_FAIL:-}" ]\n' > "$tmp/stub/tar"; chmod +x "$tmp/stub/tar"
+p28=$tmp/h28/profiles
+mkdir -p "$p28/pm-backroom/skills/$dw"; echo "# old" > "$p28/pm-backroom/skills/$dw/SKILL.md"
+echo stale > "$p28/pm-backroom/skills/$dw/stale.md"; : > "$p28/pm-backroom/skills/$dw/.installed-by-backroom"
+mkdir -p "$p28/reviewer-backroom/skills/$dw"; echo "# mine" > "$p28/reviewer-backroom/skills/$dw/SKILL.md"
+out=$(install_out HERMES_HOME="$tmp/h28" OPENCODE_HOME="$tmp/oc28" STUB_TAR_FAIL=1); rc=$?
+if [ "$rc" -ne 0 ] && [ -f "$p28/pm-backroom/skills/$dw/.installed-by-backroom" ] \
+  && [ -z "$(find "$p28/developer-backroom/skills" -path "*$dw*" 2>/dev/null)" ]; then
+  ok "a failed skill copy stops the install and leaves no half-copied skill"
+else
+  bad "a failed skill copy stops the install and leaves no half-copied skill (got $rc)"
+fi
+out=$(install_out HERMES_HOME="$tmp/h28" OPENCODE_HOME="$tmp/oc28"); rc=$?
+if [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "$p28/pm-backroom/skills/$dw" \
+  && same_skill "profiles/shared/skills/$dw" "$p28/developer-backroom/skills/$dw" \
+  && same_skill "profiles/shared/skills/$dw" "$tmp/oc28/skills/drawio"; then
+  ok "the install after a failed skill copy installs the whole skill"
+else
+  bad "the install after a failed skill copy installs the whole skill (got $rc)"
+fi
+if [ "$(cat "$p28/reviewer-backroom/skills/$dw/SKILL.md")" = "# mine" ] \
+  && [ ! -e "$p28/reviewer-backroom/skills/$dw/.installed-by-backroom" ] \
+  && [ -z "$(find "$p28" -name '*backroom-new*')" ]; then
+  ok "an owner's unmarked skill survives both installs, and no staging folder is left"
+else
+  bad "an owner's unmarked skill survives both installs, and no staging folder is left"
+fi
+# A fresh target with a failed copy, then a retry.
+out=$(install_out HERMES_HOME="$tmp/h29" OPENCODE_HOME="$tmp/oc29" STUB_TAR_FAIL=1); rc=$?
+[ "$rc" -ne 0 ] && [ ! -e "$tmp/h29/profiles/pm-backroom/skills/$dw" ] && f1=1 || f1=0
+out=$(install_out HERMES_HOME="$tmp/h29" OPENCODE_HOME="$tmp/oc29"); rc=$?
+if [ "$f1" = 1 ] && [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "$tmp/h29/profiles/pm-backroom/skills/$dw"; then
+  ok "a skill whose first copy failed is installed by the next install"
+else
+  bad "a skill whose first copy failed is installed by the next install (got $rc)"
+fi
+
 exit "$fail"
