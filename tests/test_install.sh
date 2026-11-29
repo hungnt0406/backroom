@@ -973,4 +973,22 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude is not installed'; t
 else bad "claude-code/ model without claude stops"; fi
 install_out BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 >/dev/null
 
+# claude-code-support: --target is checked, saved and kept
+T="$tmp/h/backroom/targets"
+out=$(raw_out -- --project "$tmp/repo-proj" --name backroom --target nope); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'invalid target nope'; then ok "an unknown target stops"; else bad "an unknown target stops"; fi
+out=$(raw_out -- --target both); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--target goes with --project and --name'; then ok "--target alone stops"; else bad "--target alone stops"; fi
+install
+if [ "$(grep '^backroom ' "$T")" = "backroom hermes" ]; then ok "a project with no --target is saved as hermes"; else bad "a project with no --target is saved as hermes"; fi
+raw_out -- --project "$tmp/repo-proj" --name backroom --target both >/dev/null
+if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "--target both is saved"; else bad "--target both is saved"; fi
+if grep -Fxq 'TELEGRAM_BOT_TOKEN=fake-token' "$pm/.env"; then ok "both keeps the Hermes team"; else bad "both keeps the Hermes team"; fi
+raw_out -- >/dev/null
+if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "install.sh with no flags keeps each target"; else bad "install.sh with no flags keeps each target"; fi
+raw_out -- --project "$tmp/repo-proj" --name backroom >/dev/null
+if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "no --target keeps an installed project's target"; else bad "no --target keeps an installed project's target"; fi
+raw_out -- --project "$tmp/repo-proj" --name backroom --target hermes >/dev/null
+if [ "$(grep -c '^backroom ' "$T")" = 1 ] && [ "$(grep '^backroom ' "$T")" = "backroom hermes" ]; then ok "one line per project"; else bad "one line per project"; fi
+
 exit "$fail"
