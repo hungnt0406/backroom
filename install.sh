@@ -194,11 +194,24 @@ put_skill() {
   rm -rf "$dst"; mv "$stage" "$dst"
   did "skill ${src#profiles/}"
 }
+# assemble_plugin <dest>: Backroom's Claude Code plugin, the manifest and agents
+# from $REF and every skill opencode gets, each marked as Backroom's.
+assemble_plugin() {
+  local dest=$1 n src
+  mkdir -p "$dest/skills"
+  rm -rf "$dest/.claude-plugin" "$dest/agents"
+  git -C "$HOME_REPO" archive "$REF" claude-plugin/.claude-plugin | tar -x -C "$dest" --strip-components 1
+  if git -C "$HOME_REPO" cat-file -e "$REF:claude-plugin/agents" 2>/dev/null; then
+    git -C "$HOME_REPO" archive "$REF" claude-plugin/agents | tar -x -C "$dest" --strip-components 1
+  fi
+  oc_skills | while read -r n src; do put_skill "$src" "$dest/skills/$n"; done
+}
 
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
+  bin/run-claude.sh claude/settings.json claude-plugin/.claude-plugin/plugin.json \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
@@ -265,8 +278,14 @@ install_project() { # install_project <name> <abs repo>
   rev_model=${BACKROOM_REVIEWER_MODEL:-$(kept "$name" BACKROOM_REVIEWER_MODEL)}; rev_model=${rev_model:-gpt-6.1-sol}
   # No grep -q: it exits at the first match, the listing then dies of SIGPIPE
   # and pipefail reports that as a failure. Read it all; a real failure still counts.
-  opencode models 2>/dev/null | grep -Fx -- "$dev_model" >/dev/null \
-    || stop "opencode does not list the developer model $dev_model" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again"
+  case "$dev_model" in
+    claude-code/*)
+      command -v "${CLAUDE_BIN:-claude}" >/dev/null 2>&1 \
+        || stop "claude is not installed, and the developer model $dev_model needs it" "Install Claude Code (npm install -g @anthropic-ai/claude-code), or choose an opencode model, then run install.sh again" ;;
+    *)
+      opencode models 2>/dev/null | grep -Fx -- "$dev_model" >/dev/null \
+        || stop "opencode does not list the developer model $dev_model" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again" ;;
+  esac
   # The repo is put on dev in step 6.
   check_dev_ready "$repo"
 
@@ -288,6 +307,13 @@ install_project() { # install_project <name> <abs repo>
   from_ref bin/run-opencode.sh > "$H/profiles/$dev/bin/run-opencode.sh"
   chmod +x "$H/profiles/$dev/bin/run-opencode.sh"
   did "bin/run-opencode.sh"
+  from_ref bin/run-claude.sh > "$H/profiles/$dev/bin/run-claude.sh"
+  chmod +x "$H/profiles/$dev/bin/run-claude.sh"
+  from_ref claude/settings.json > "$H/profiles/$dev/bin/claude-settings.json"
+  from_ref opencode/headless-exception.md > "$H/profiles/$dev/bin/claude-headless.md"
+  printf '%s\n' "$SUPERPOWERS" > "$H/profiles/$dev/bin/superpowers-dir"
+  assemble_plugin "$H/profiles/$dev/claude-plugin"
+  did "bin/run-claude.sh and its Claude Code files"
 
   step "3/9 only pm may have Telegram"
   for p in "$dev" "$rev"; do

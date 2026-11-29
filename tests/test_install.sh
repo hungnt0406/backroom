@@ -10,7 +10,7 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
 mkdir "$tmp/repo" "$tmp/stub" "$tmp/h" "$tmp/home" "$tmp/hidden"
-cp -R install.sh profiles bin opencode "$tmp/repo/"
+cp -R install.sh profiles bin opencode claude claude-plugin "$tmp/repo/"
 # A local fork stands in for the real one: two commits, so a test can tell the
 # pinned (first) commit from the tip. The real superpowers.pin is checked in
 # test_repo.sh; the sandbox repo gets a pin that points at the fixture.
@@ -940,5 +940,37 @@ if [ "$f1" = 1 ] && [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "
 else
   bad "a skill whose first copy failed is installed by the next install (got $rc)"
 fi
+
+# claude-code-support: the Claude Code runner and its files are installed
+install
+d="$tmp/h/profiles/developer-backroom"
+for f in bin/run-claude.sh bin/claude-settings.json bin/claude-headless.md bin/superpowers-dir; do
+  if [ -s "$d/$f" ]; then ok "developer has $f"; else bad "developer has $f"; fi
+done
+if [ -x "$d/bin/run-claude.sh" ]; then ok "run-claude.sh is executable"; else bad "run-claude.sh is executable"; fi
+if [ "$(cat "$d/bin/superpowers-dir")" = "$tmp/sp" ]; then ok "superpowers-dir names the fork"; else bad "superpowers-dir names the fork"; fi
+if [ -f "$d/claude-plugin/.claude-plugin/plugin.json" ] && [ -f "$d/claude-plugin/skills/drawio/.installed-by-backroom" ] \
+  && [ -f "$d/claude-plugin/skills/constraint-driven-development/SKILL.md" ]; then
+  ok "developer claude-plugin has the manifest and Backroom's skills"
+else bad "developer claude-plugin has the manifest and Backroom's skills"; fi
+if [ ! -e "$d/claude-plugin/pm.md" ]; then ok "developer claude-plugin has no pm.md"; else bad "developer claude-plugin has no pm.md"; fi
+# A claude-code/ developer model needs claude, not an opencode listing.
+cat > "$tmp/stub/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$STUB_LOG"
+exit 0
+EOF
+chmod +x "$tmp/stub/claude"
+: > "$tmp/log"
+out=$(install_out BACKROOM_DEVELOPER_MODEL=claude-code/opus); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=claude-code/opus' "$pm/.env" && ! grep -q '^opencode models' "$tmp/log"; then
+  ok "claude-code/ model is accepted without asking opencode"
+else bad "claude-code/ model is accepted without asking opencode"; fi
+rm -f "$tmp/stub/claude"
+out=$(install_out HERMES_HOME="$tmp/h-noclaude" BACKROOM_DEVELOPER_MODEL=claude-code/opus); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude is not installed'; then
+  ok "claude-code/ model without claude stops"
+else bad "claude-code/ model without claude stops"; fi
+install_out BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 >/dev/null
 
 exit "$fail"

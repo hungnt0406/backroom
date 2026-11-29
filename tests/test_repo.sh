@@ -290,4 +290,9 @@ else echo "FAIL claude/settings.json denies all opencode.json denies"; fail=1
 fi
 has docs/superpowers/decisions/2026-11-29-claude-code-flags.md '**Decision**'
 
+# claude-code-support: the developer picks its runner by the model prefix
+has profiles/developer/SOUL.md 'claude-code/'
+has profiles/developer/SOUL.md 'bash ~/.hermes/profiles/developer-<project>/bin/run-claude.sh'
+has profiles/developer/SOUL.md 'Never start `claude` yourself'
+
 exit "$fail"
