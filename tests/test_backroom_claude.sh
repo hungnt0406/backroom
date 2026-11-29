@@ -48,4 +48,64 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'install.sh --project'; then 
 out=$(bash bin/backroom-claude 2>&1); rc=$?
 if [ "$rc" -eq 2 ]; then ok "no argument is a usage error"; else bad "no argument is a usage error"; fi
 
+# --open-pr: push only the feature branch, then open or reuse its PR to dev
+git init -q --bare "$tmp/origin.git"
+git -C "$tmp/proj" remote add origin "$tmp/origin.git"
+git -C "$tmp/proj" push -q origin main dev
+git -C "$tmp/proj" worktree add -q "$tmp/proj/.worktrees/feature/thing" -b feature/thing dev
+echo y > "$tmp/proj/.worktrees/feature/thing/g"; git -C "$tmp/proj/.worktrees/feature/thing" add -A
+git_as -C "$tmp/proj/.worktrees/feature/thing" commit -qm thing
+export TMPDIR="$tmp/t"; mkdir -p "$TMPDIR"
+printf 'Add the thing\n\nSpec: docs/x.md\nChecks: tests\n' > "$TMPDIR/backroom-pr-thing.md"
+cat > "$tmp/stub-gh" <<'EOF'
+#!/usr/bin/env bash
+echo "gh $*" >> "$GH_LOG"
+case "$1 $2" in
+  "pr list") printf '%s\n' "${GH_EXISTING:-}" ;;
+  "pr create") echo "https://github.com/me/proj/pull/7" ;;
+esac
+EOF
+chmod +x "$tmp/stub-gh"
+# A git wrapper that logs every push, so the test can check the exact command.
+mkdir -p "$tmp/wrap"
+cat > "$tmp/wrap/git" <<EOF
+#!/usr/bin/env bash
+[ "\$1" = push ] || [ "\$3" = push ] && echo "git \$*" >> "$tmp/pushlog"
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$tmp/wrap/git"
+openpr() { (cd "$1" && PATH="$tmp/wrap:$PATH" GH_BIN="$tmp/stub-gh" GH_LOG="$tmp/ghlog" bash "$OLDPWD/bin/backroom-claude" --open-pr "$2"); }
+here=$(pwd)
+
+: > "$tmp/ghlog"; : > "$tmp/pushlog"
+out=$(cd "$here" && openpr "$tmp/proj" thing 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -Fq 'https://github.com/me/proj/pull/7'; then ok "--open-pr prints the PR link"; else bad "--open-pr prints the PR link: $out"; fi
+if git --git-dir="$tmp/origin.git" show-ref --verify --quiet refs/heads/feature/thing; then ok "feature branch is pushed"; else bad "feature branch is pushed"; fi
+if grep -Eq -- '--force|--force-with-lease|:' "$tmp/pushlog"; then bad "push has no force and no refspec"; else ok "push has no force and no refspec"; fi
+if [ "$(git --git-dir="$tmp/origin.git" rev-parse dev)" = "$(git -C "$tmp/proj" rev-parse dev)" ]; then ok "dev on origin is unchanged"; else bad "dev on origin is unchanged"; fi
+if grep -Fq 'gh pr create --base dev --head feature/thing --title Add the thing' "$tmp/ghlog"; then ok "opens the PR to dev with the file's title"; else bad "opens the PR to dev with the file's title"; fi
+if grep -Fq -- '--body-file' "$tmp/ghlog"; then ok "passes the body from the file"; else bad "passes the body from the file"; fi
+
+: > "$tmp/ghlog"
+out=$(cd "$here" && GH_EXISTING=https://github.com/me/proj/pull/3 openpr "$tmp/proj/.worktrees/feature/thing" thing 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s' "$out" | grep -Fq 'pull/3' && ! grep -q 'pr create' "$tmp/ghlog"; then ok "an open PR is reused"; else bad "an open PR is reused"; fi
+
+for s in dev main 'a:b' 'a b' '-x' 'Up' ''; do
+  : > "$tmp/pushlog"
+  out=$(cd "$here" && openpr "$tmp/proj" "$s" 2>&1); rc=$?
+  if [ "$rc" -ne 0 ] && [ ! -s "$tmp/pushlog" ]; then ok "slug '$s' is refused before pushing"; else bad "slug '$s' is refused before pushing"; fi
+done
+echo dirty > "$tmp/proj/.worktrees/feature/thing/h"
+: > "$tmp/pushlog"
+out=$(cd "$here" && openpr "$tmp/proj" thing 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && [ ! -s "$tmp/pushlog" ] && printf '%s' "$out" | grep -q 'uncommitted'; then ok "uncommitted files stop it"; else bad "uncommitted files stop it"; fi
+rm -f "$tmp/proj/.worktrees/feature/thing/h"
+git -C "$tmp/proj/.worktrees/feature/thing" checkout -q -b other
+out=$(cd "$here" && openpr "$tmp/proj" thing 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'not on feature/thing'; then ok "wrong branch stops it"; else bad "wrong branch stops it"; fi
+git -C "$tmp/proj/.worktrees/feature/thing" checkout -q feature/thing
+rm -f "$TMPDIR/backroom-pr-thing.md"
+out=$(cd "$here" && openpr "$tmp/proj" thing 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'backroom-pr-thing.md'; then ok "a missing PR file stops it"; else bad "a missing PR file stops it"; fi
+
 exit "$fail"

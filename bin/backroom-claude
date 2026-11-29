@@ -31,7 +31,31 @@ start_session() { # start_session <repo>
     --plugin-dir "$CH/plugin"
 }
 
-open_pr() { die "--open-pr is not built yet" 2; }
+open_pr() { # open_pr <slug>: run by the owner, never by an agent
+  local slug=$1 common repo wt pr_file title body url gh=${GH_BIN:-gh}
+  [[ "$slug" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "invalid slug '$slug': use lowercase letters, digits and -"
+  case "$slug" in dev|main) die "slug '$slug' is not a feature" ;; esac
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) || die "run it from inside the project repo"
+  repo=$(dirname "$common")
+  wt="$repo/.worktrees/feature/$slug"
+  [ -d "$wt" ] || die "no worktree $wt"
+  [ "$(git -C "$wt" rev-parse --abbrev-ref HEAD)" = "feature/$slug" ] || die "$wt is not on feature/$slug"
+  [ -z "$(git -C "$wt" status --porcelain)" ] || die "$wt has uncommitted files"
+  pr_file="${TMPDIR:-/tmp}/backroom-pr-$slug.md"
+  [ -s "$pr_file" ] || die "no PR text in $pr_file. Ask the PM to write it"
+  title=$(head -n 1 "$pr_file")
+  [ -n "$title" ] || die "the first line of $pr_file (the PR title) is empty"
+  body=$(mktemp); tail -n +3 "$pr_file" > "$body"
+  # The one push in a Claude Code session: the feature branch, by name, no force.
+  git -C "$wt" push -u origin "feature/$slug" || { rm -f "$body"; die "git push failed"; }
+  url=$(cd "$wt" && "$gh" pr list --head "feature/$slug" --base dev --state open --json url -q '.[0].url // empty')
+  if [ -z "$url" ]; then
+    url=$(cd "$wt" && "$gh" pr create --base dev --head "feature/$slug" --title "$title" --body-file "$body") \
+      || { rm -f "$body"; die "gh pr create failed"; }
+  fi
+  rm -f "$body"
+  echo "$url"
+}
 
 case "${1:-}" in
   '') usage ;;
