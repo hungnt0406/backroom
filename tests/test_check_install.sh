@@ -33,7 +33,7 @@ project() {
   printf '%s %s\n' "$1" "$tmp/$1" >> "$H/backroom/projects"
 }
 run_check() { # run_check [args]: the live check against the sandbox
-  HERMES_HOME="$H" OPENCODE_HOME="$tmp/oc" BACKROOM_REF=HEAD PATH="$tmp/stub:$PATH" STUB_CFG="$tmp/cfg" \
+  HOME="$tmp/home" HERMES_HOME="$H" OPENCODE_HOME="$tmp/oc" BACKROOM_REF=HEAD PATH="$tmp/stub:$PATH" STUB_CFG="$tmp/cfg" \
     bash tests/check_install.sh "$@" 2>&1
 }
 line() { grep -F -- "$1" <<<"$out" | head -n 1; } # the output line holding a label
@@ -82,6 +82,30 @@ sed -i.bak '/^BACKROOM_PROJECT=/d' "$H/profiles/pm-blog/.env"; rm -f "$H/profile
 printf 'BACKROOM_REPO=%s\nHERMES_KANBAN_BOARD=shop\n' "$tmp/shop" >> "$H/profiles/pm-shop/.env"
 cfg default kanban.max_in_progress 4
 cfg default kanban.max_in_progress_per_profile 1
+cp bin/run-claude.sh "$H/profiles/developer-shop/bin/run-claude.sh"
+# cs is a claude-target project: no Hermes profiles, only the Claude Code files.
+mkrepo_on_dev "$tmp/cs"
+printf 'cs %s\n' "$tmp/cs" >> "$H/backroom/projects"
+echo 'cs claude' >> "$H/backroom/targets"
+mkdir -p "$H/backroom/claude/plugin/.claude-plugin" "$tmp/home/.local/bin"
+cp claude/settings.json "$H/backroom/claude/settings.json"
+cp claude-plugin/pm.md "$H/backroom/claude/pm.md"
+cp claude-plugin/.claude-plugin/plugin.json "$H/backroom/claude/plugin/.claude-plugin/plugin.json"
+echo "$tmp/sp" > "$H/backroom/claude/superpowers-dir"
+echo "$PWD" > "$H/backroom/claude/backroom-home"
+cp bin/backroom-claude "$tmp/home/.local/bin/backroom-claude"
+out=$(run_check)
+expect ok   "shop: claude runner matches HEAD"
+expect ok   "cs: claude pm.md matches HEAD"
+expect ok   "cs: claude settings match HEAD"
+expect ok   "cs: backroom-claude matches HEAD"
+expect ok   "cs: dev branch exists"
+if grep -Fq 'cs: pm has a Telegram token' <<<"$out"; then bad "a claude project has no Hermes checks"; else ok "a claude project has no Hermes checks"; fi
+if grep -Fq 'shop: claude pm.md' <<<"$out"; then bad "a hermes project has no Claude Code checks"; else ok "a hermes project has no Claude Code checks"; fi
+echo '# edited' >> "$H/backroom/claude/pm.md"
+out=$(run_check)
+expect FAIL "cs: claude pm.md matches HEAD"
+cp claude-plugin/pm.md "$H/backroom/claude/pm.md"
 out=$(run_check)
 expect ok   "shop: developer runner matches HEAD"
 expect ok   "shop: developer runner is executable"
@@ -118,5 +142,17 @@ expect ok   "opencode has the drawio skill from HEAD"
 cfg default kanban.max_in_progress 2
 out=$(run_check)
 expect FAIL "default runs 4 tasks at once"
+
+# A claude-code/ developer model needs claude, not an opencode listing.
+sed -i.bak 's|^BACKROOM_DEVELOPER_MODEL=.*|BACKROOM_DEVELOPER_MODEL=claude-code/opus|' "$H/profiles/pm-shop/.env"; rm -f "$H/profiles/pm-shop/.env.bak"
+out=$(run_check)
+if grep -Fq 'shop: claude is installed' <<<"$out" && ! grep -Fq 'shop: opencode lists the developer model' <<<"$out"; then
+  ok "a claude-code/ model checks claude, not opencode"; else bad "a claude-code/ model checks claude, not opencode"; fi
+
+# Only claude projects registered: no Hermes shared checks.
+printf 'cs %s\n' "$tmp/cs" > "$H/backroom/projects"
+out=$(run_check)
+if grep -Fq 'default runs' <<<"$out" || grep -Fq 'headless exception' <<<"$out" || grep -Fq 'opencode has the' <<<"$out"; then
+  bad "claude-only installs skip the Hermes and opencode checks"; else ok "claude-only installs skip the Hermes and opencode checks"; fi
 
 if [ "$fail" -eq 0 ]; then echo "check_install tests passed"; else exit 1; fi

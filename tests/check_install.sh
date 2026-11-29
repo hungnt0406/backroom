@@ -36,9 +36,20 @@ rev_matches() { # rev_matches <reviewer profile> <model>
 }
 envval() { grep "^$2=" "$1" 2>/dev/null | tail -n 1 | cut -d= -f2-; } # envval <file> <key>
 
-# One team per registered project. fd 3 keeps the checks off the registry's stdin.
-while read -r n path <&3; do
+# A project's target: one "<name> <target>" line in backroom/targets, none means hermes
+# (the same rule as install.sh's tgt_get).
+target_of() { local t; t=$(sed -n "s/^$1 //p" "$H/backroom/targets" 2>/dev/null | head -n 1); echo "${t:-hermes}"; }
+has_hermes() { case "$1" in hermes|both) return 0 ;; esac; return 1; }
+has_claude() { case "$1" in claude|both) return 0 ;; esac; return 1; }
+hermes_projects=0
+while read -r n _ <&3; do
   [ -n "$n" ] || continue
+  if has_hermes "$(target_of "$n")"; then hermes_projects=$((hermes_projects + 1)); fi
+done 3< "$REG"
+
+# One project's Hermes team. Its checks stay off the registry's stdin (the loop below reads fd 3).
+hermes_project() { # hermes_project <name> <repo path>
+  local n=$1 path=$2 pm dv rv env r p v dev rev run s
   pm="pm-$n"; dv="developer-$n"; rv="reviewer-$n"; env="$H/profiles/$pm/.env"
   for r in pm:$pm developer:$dv reviewer:$rv; do
     check "$n: ${r%%:*} SOUL.md matches $REF" same_as_ref "profiles/${r%%:*}/SOUL.md" "$H/profiles/${r#*:}/SOUL.md"
@@ -46,6 +57,7 @@ while read -r n path <&3; do
   run="$H/profiles/$dv/bin/run-opencode.sh"
   check "$n: developer runner matches $REF" same_as_ref bin/run-opencode.sh "$run"
   check "$n: developer runner is executable" test -x "$run"
+  check "$n: claude runner matches $REF" same_as_ref bin/run-claude.sh "$H/profiles/$dv/bin/run-claude.sh"
 
   check "$n: pm has a Telegram token" grep -q '^TELEGRAM_BOT_TOKEN=.' "$env"
   check "$n: pm is locked to one user" grep -qE '^TELEGRAM_ALLOWED_USERS=[0-9]+$' "$env"
@@ -80,8 +92,11 @@ while read -r n path <&3; do
   rev=$(envval "$env" BACKROOM_REVIEWER_MODEL)
   check "$n: pm has the developer and reviewer models" test -n "$dev" -a -n "$rev"
   check "$n: reviewer model is the pm's reviewer model ($rev)" rev_matches "$rv" "$rev"
-  # No grep -q: it would end the listing early and pipefail would call that a failure.
-  check "$n: opencode lists the developer model ($dev)" sh -c 'opencode models 2>/dev/null | grep -Fx -- "$1" >/dev/null' _ "$dev"
+  case "$dev" in
+    claude-code/*) check "$n: claude is installed" command -v "${CLAUDE_BIN:-claude}" ;;
+    # No grep -q: it would end the listing early and pipefail would call that a failure.
+    *) check "$n: opencode lists the developer model ($dev)" sh -c 'opencode models 2>/dev/null | grep -Fx -- "$1" >/dev/null' _ "$dev" ;;
+  esac
 
   for s in brainstorming writing-plans; do
     check "$n: pm has the $s skill" test -f "$H/profiles/$pm/skills/$s/SKILL.md"
@@ -93,11 +108,31 @@ while read -r n path <&3; do
   check "$n: $n board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*$1([[:space:]]|\$)"' _ "$n"
   check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev
   check "$n: checkout is on dev" test "$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null)" = dev
+}
+
+# One project's Claude Code files. The files are shared; the dev branch is also
+# checked here only when no Hermes part checks it.
+claude_project() { # claude_project <name> <repo path> <target>
+  local n=$1 path=$2
+  check "$n: claude pm.md matches $REF" same_as_ref claude-plugin/pm.md "$H/backroom/claude/pm.md"
+  check "$n: claude settings match $REF" same_as_ref claude/settings.json "$H/backroom/claude/settings.json"
+  check "$n: backroom-claude matches $REF" same_as_ref bin/backroom-claude "$HOME/.local/bin/backroom-claude"
+  if ! has_hermes "$3"; then check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev; fi
+}
+
+# One team per registered project, for its target. fd 3 keeps the checks off the registry's stdin.
+while read -r n path <&3; do
+  [ -n "$n" ] || continue
+  t=$(target_of "$n")
+  if has_hermes "$t"; then hermes_project "$n" "$path"; fi
+  if has_claude "$t"; then claude_project "$n" "$path" "$t"; fi
 done 3< "$REG"
 
+# The Hermes and opencode checks apply only when some project has a Hermes part.
+if [ "$hermes_projects" -gt 0 ]; then
 # The dispatcher runs in the default profile's gateway and reads these there.
 check "default auto-decompose is off" cfg_is default kanban.auto_decompose false
-check "default runs $((2 * ${projects:-0})) tasks at once" cfg_is default kanban.max_in_progress "$((2 * ${projects:-0}))"
+check "default runs $((2 * hermes_projects)) tasks at once" cfg_is default kanban.max_in_progress "$((2 * hermes_projects))"
 check "default runs 1 task per profile" cfg_is default kanban.max_in_progress_per_profile 1
 check "default failure limit is 2" cfg_is default kanban.failure_limit 2
 check "headless exception is present once" test "$(grep -c BACKROOM_HEADLESS_START "$INSTR")" = 1
@@ -108,19 +143,24 @@ check "opencode has the constraint-driven-development skill from $REF" \
   same_as_ref opencode/skills/constraint-driven-development/SKILL.md "$OC/skills/constraint-driven-development/SKILL.md"
 check "opencode has the drawio skill from $REF" \
   same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$OC/skills/drawio/SKILL.md"
+fi
 
 if [ "${1:-}" = "--rerun" ]; then
   # install.sh with no flags updates every project and keeps each one's token.
   snapshot() {
-    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$REG"; do
+    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$REG" "$H/backroom/targets" \
+      "$H/backroom/claude"/{settings.json,pm.md,superpowers-dir,backroom-home} "$HOME/.local/bin/backroom-claude"; do
       [ -f "$f" ] && shasum "$f"
     done
+    find "$H/backroom/claude/plugin" -type f -exec shasum {} + 2>/dev/null | sort
     while read -r n _ <&3; do
       [ -n "$n" ] || continue
       for f in "$H/profiles/pm-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n"/{SOUL.md,.env,config.yaml} \
-        "$H/profiles/reviewer-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n/bin/run-opencode.sh"; do
+        "$H/profiles/reviewer-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n/bin/run-opencode.sh" \
+        "$H/profiles/developer-$n/bin"/{run-claude.sh,claude-settings.json,claude-headless.md,superpowers-dir}; do
         [ -f "$f" ] && shasum "$f"
       done
+      find "$H/profiles/developer-$n/claude-plugin" -type f -exec shasum {} + 2>/dev/null | sort
       find "$H/profiles/pm-$n/skills" "$H/profiles/developer-$n/skills" "$H/profiles/reviewer-$n/skills" \
         -type f -exec shasum {} + 2>/dev/null | sort
     done 3< "$REG"

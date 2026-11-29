@@ -31,6 +31,10 @@ Tap **Go as proposed** to start at once, or reply to change the mode or a model.
 - **single**: the plan has 5 tasks or fewer and should fit one 2-hour run. One developer run builds everything, then one review.
 - **split**: each plan task is built and reviewed on its own, with a 1-hour cap per task.
 
+### Using a Claude Code developer in Hermes
+
+To have the developer code through Claude Code instead of opencode, put the `claude-code/` prefix on the developer model in your reply, for example `Developer: claude-code/opus`. Everything after the prefix (`opus`, `sonnet` or a full model id) goes to `claude --model` unchanged. The board, the PM and the reviewer work as before; only the developer's runner changes (`run-claude.sh` instead of `run-opencode.sh`). Claude Code runs under the same limits as opencode: it cannot push, use `sudo`, run `rm -rf /` or `rm -rf ~`, or touch `~/.ssh` and `~/.hermes`. `claude` must be installed and logged in on the machine.
+
 ## 5. Work runs silently
 
 The PM sends one line, such as `Started: 1 task, single mode.` After that you hear nothing while the developer builds and the reviewer reviews. To look at progress at any time, send:
@@ -86,6 +90,30 @@ gh pr create --repo <owner/repo> --base main --head dev
 ```
 
 If the change touched Backroom itself, run `./install.sh` again afterwards (see [setup](setup.md)).
+
+## Backroom in a Claude Code session
+
+A project installed with `--target claude` or `both` (see [setup](setup.md#hermes-claude-code-or-both)) runs with no Hermes and no Telegram. Start a session in the project repo:
+
+```bash
+backroom-claude <repo>
+```
+
+The session is the PM. It stops without starting Claude Code if the path is not a git repo or the repo has no `dev` branch. The flow is the one above, in the session instead of in Telegram:
+
+- The PM asks design questions, writes the spec and plan on `feature/<slug>`, and asks the mode and model question in the chat (for example developer `sonnet`, reviewer `opus`). It waits for your answer; there is no 3-minute timer.
+- It runs each plan task, one at a time, through the `backroom-developer` subagent, and has each one checked by the `backroom-reviewer` subagent. It retries a failed developer run once and stops after a second failure, and stops when the reviewer rejects a task three times. A deviation gets a need-review record and waits for you, as in Hermes.
+- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and tells you to open it.
+
+No agent pushes in a session. You push the feature branch and open the pull request yourself, from the repo or its worktree:
+
+```bash
+backroom-claude --open-pr <slug>
+```
+
+It checks that the slug is a plain feature name (not `dev` or `main`), that `.worktrees/feature/<slug>` is on `feature/<slug>` with nothing uncommitted, and that the PR file exists. Then it runs `git push -u origin feature/<slug>` (no force, no other branch) and opens a pull request to `dev` with the file's title and body, or reuses an open one, and prints the link. If a check or a command fails it says why and stops.
+
+Merge the pull request on GitHub, then reply `promote` in the session. The PM opens the pull request from `dev` to `main`; merge it and reply `merged`. The PM fast-forwards `dev` and `main` and reports the new `main` commit. It never runs `install.sh` and restarts nothing.
 
 ---
 

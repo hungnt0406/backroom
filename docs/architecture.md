@@ -30,6 +30,19 @@ Three Hermes profiles per project do the work.
 
 The models shown are the defaults; each project's are its own. Each role's instructions live in `profiles/<role>/SOUL.md`, the same for every project, and reach each project's profile through `install.sh`.
 
+## Two harnesses
+
+![Claude Code support architecture](superpowers/specs/images/2026-11-29-claude-code-support-architecture.drawio.svg)
+
+Backroom has two places to run Claude Code, next to opencode. The design is in [the Claude Code support spec](superpowers/specs/2026-11-29-claude-code-support-design.md).
+
+- **A Hermes developer harness.** The developer picks its runner by the model name. `claude-code/<model>` runs `bin/run-claude.sh`, which starts `claude -p` in the task's worktree with `--model <model>`, bypass permission mode, the headless rules, the superpowers plugin and Backroom's skills, and without the owner's own Claude Code settings or session history. Anything else runs `bin/run-opencode.sh`. Both runners print the same `LOG:` and `OUTCOME:` lines and the developer handles them the same way. Set `CLAUDE_BIN` to use another program for `claude`.
+- **A Claude Code session.** `backroom-claude <repo>` starts an interactive session in the project repo with the PM instructions (`claude-plugin/pm.md`) and a plugin holding the `backroom-developer` and `backroom-reviewer` subagents. The session is the PM, writes no code, and runs each plan task through the developer subagent and then the reviewer subagent. No Hermes, Telegram or board is involved.
+
+`claude/settings.json` is the one deny list for every Claude Code run Backroom starts. It denies what `opencode.json` denies (`sudo`, `git push`, `rm -rf /*`, `rm -rf ~*`, and reading or editing `~/.ssh` and `~/.hermes`), and a test fails if the two drift apart. Every run passes it with `--settings`, so it holds in bypass mode and inside subagents.
+
+No agent pushes in a session. The one command that pushes is `backroom-claude --open-pr <slug>`, run by the owner: it pushes `feature/<slug>` by name, with no force, and opens the pull request to `dev`. Each project's harness choice is its target, kept in `$HERMES_HOME/backroom/targets` (see [setup](setup.md#hermes-claude-code-or-both)).
+
 ## Task lifecycle
 
 ![Task lifecycle](images/task-lifecycle.drawio.svg)

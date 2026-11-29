@@ -70,6 +70,16 @@ mentions AGENTS.md 'owner-only'
 if grep -qE '^## \[2\.0\]' CHANGELOG.md; then echo "ok   CHANGELOG.md has a 2.0 entry"; else echo "FAIL CHANGELOG.md has a 2.0 entry"; fail=1; fi
 mentions README.md 'version-2.0'
 
+# claude-code-support: the docs describe the targets and the Claude Code session.
+mentions docs/setup.md '--target hermes|claude|both'
+mentions docs/setup.md 'backroom/targets'
+mentions docs/usage.md 'backroom-claude --open-pr'
+mentions docs/usage.md 'claude-code/'
+mentions docs/architecture.md 'run-claude.sh'
+mentions README.md 'Claude Code'
+mentions INSTALL.md '--target'
+mentions CHANGELOG.md 'claude-code/'
+
 # Every draw.io image a spec shows (a line that starts with ![) exists, has its source next to it, and embeds its diagram.
 for f in docs/superpowers/specs/*.md; do
   for l in $(grep -oE '^!\[[^]]*\]\(images/[^) ]+\.drawio\.svg\)' "$f" | sed -E 's/^.*\]\(//; s/\)$//'); do

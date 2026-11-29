@@ -51,7 +51,7 @@ It works in three phases. Nothing Backroom owns changes until phase 2 passes.
 - **Phase 3, steps.** The nine steps below. Steps 1 to 6 run once for each project being installed; steps 7 to 9 are shared and run once.
 
 1. **Profiles.** Creates the `pm-<name>`, `developer-<name>` and `reviewer-<name>` Hermes profiles (cloned from `default`) if they are missing, and copies each role's `profiles/<role>/SOUL.md` from the ref into its profile.
-2. **Developer runner.** Installs `bin/run-opencode.sh` into the `developer-<name>` profile and makes it executable.
+2. **Developer runner.** Installs `bin/run-opencode.sh` into the `developer-<name>` profile and makes it executable. Next to it go the Claude Code runner `bin/run-claude.sh` (used when the developer model starts with `claude-code/`) and its files: `claude-settings.json` (from `claude/settings.json`), `claude-headless.md`, `superpowers-dir`, and the assembled `claude-plugin/` folder with Backroom's skills.
 3. **Only the PM may have Telegram.** Removes any `TELEGRAM_*` setting from the developer and reviewer profiles.
 4. **Settings.**
    - The reviewer's model is the project's reviewer model (default `gpt-6.1-sol`).
@@ -74,14 +74,44 @@ The installer never waits for input, so the PM can run it after a promotion. Whe
 
 Put the folder (holding a `SKILL.md`) under `profiles/shared/skills/<category>/<name>/` for every role, or `profiles/<role>/skills/<category>/<name>/` for one role. Merge it to `main`, then run `install.sh`. A skill removed from the repo is not removed from the profiles; delete it by hand.
 
+## Hermes, Claude Code or both
+
+Each project is installed for a target:
+
+```bash
+./install.sh --project <path> --name <name> --target hermes|claude|both
+```
+
+- `hermes` (the default for a new project) is everything described above: Telegram, the board and the three profiles.
+- `claude` runs Backroom inside a Claude Code session instead (see [usage](usage.md#backroom-in-a-claude-code-session)). It needs Claude Code installed and logged in (`claude auth login`), the superpowers fork, and the project repo. It needs no Hermes, no Telegram token and no owner id, and creates no profiles, board or bot.
+- `both` does both installs for the project.
+
+A `claude` install registers the project, creates the repo's `dev` branch if it is missing (it never checks it out or pushes it) and sets up, shared by every Claude Code project:
+
+```text
+$HERMES_HOME/backroom/claude/settings.json      the deny list (claude/settings.json)
+$HERMES_HOME/backroom/claude/pm.md              the session PM's instructions
+$HERMES_HOME/backroom/claude/superpowers-dir    the superpowers fork's path
+$HERMES_HOME/backroom/claude/backroom-home      this Backroom clone's path
+$HERMES_HOME/backroom/claude/plugin/            the developer and reviewer subagents and Backroom's skills
+~/.local/bin/backroom-claude                    the launcher
+```
+
+Nothing is written to `~/.claude`. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
+
+Each project's target is saved in `$HERMES_HOME/backroom/targets`, one `<name> <target>` line per project. A project with no line is `hermes`, so projects installed before this option keep working. `./install.sh` with no flags updates every project for its own saved target. `--target` goes with `--project` and `--name`; installing a `hermes` project again with `--target both` keeps its token, owner id and models and adds the Claude Code side. Any other `--target` value stops the installer before it changes anything.
+
+A Hermes project can also use Claude Code as its developer, whatever its target: give the developer model as `claude-code/<model>`, for example `BACKROOM_DEVELOPER_MODEL=claude-code/opus`. The installer then checks that `claude` is installed instead of asking `opencode models`.
+
 ## Environment variables
 
 | Variable | Used by | Meaning |
 |---|---|---|
+| `CLAUDE_BIN` | `install.sh`, `run-claude.sh`, `backroom-claude` | The Claude Code program. Default `claude`. Tests set it to a fake. |
 | `BACKROOM_REF` | `install.sh`, `tests/check_install.sh` | The branch the installer reads files from. Default `main`. |
 | `TELEGRAM_BOT_TOKEN` | `install.sh` | The project's bot token from @BotFather. Required the first time a project is installed. On a later run it may be left out; the installer keeps the token that project's PM already has. |
 | `TELEGRAM_OWNER_ID` | `install.sh` | Your numeric Telegram user id. Required the first time a project is installed; kept after that. |
-| `BACKROOM_DEVELOPER_MODEL` | `install.sh` | The model opencode runs for the developer. Default `cliproxy/claude-sonnet-5-5`. Must be listed by `opencode models`. A value given now wins, then the one that project's PM already has, then the default. |
+| `BACKROOM_DEVELOPER_MODEL` | `install.sh` | The model the developer runs. Default `cliproxy/claude-sonnet-5-5`. Must be listed by `opencode models`, or start with `claude-code/` to use Claude Code. A value given now wins, then the one that project's PM already has, then the default. |
 | `BACKROOM_REVIEWER_MODEL` | `install.sh` | The reviewer's model. Default `gpt-6.1-sol`. Not checked against a provider list. Chosen the same way. |
 | `SUPERPOWERS_DIR` | `install.sh` | Where the superpowers fork is, or is cloned to. Default `~/superpowers-fork`. |
 | `OPENCODE_INSTRUCTIONS` | `install.sh`, `tests/check_install.sh` | Overrides the file that gets the headless section. |
@@ -153,7 +183,7 @@ One Telegram bot token can serve only one running gateway.
 bash tests/check_install.sh
 ```
 
-It checks the live Hermes install on your machine, once for every registered project (each line starts with the project's name), then the shared settings. It ends with `INSTALL OK` or `INSTALL BROKEN`. Add `--rerun` to also run `install.sh` with no flags and confirm that nothing changes. This check is yours to run; the test suite (`bash tests/run.sh`) does not run it.
+It checks the live install on your machine, once for every registered project for its target (each line starts with the project's name): the Hermes team for `hermes` and `both`, the Claude Code files for `claude` and `both`. The shared Hermes and opencode settings are checked only if some project has a Hermes part. It ends with `INSTALL OK` or `INSTALL BROKEN`. Add `--rerun` to also run `install.sh` with no flags and confirm that nothing changes. This check is yours to run; the test suite (`bash tests/run.sh`) does not run it.
 
 ## When to re-run the installer
 

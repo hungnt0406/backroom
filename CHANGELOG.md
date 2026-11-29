@@ -7,6 +7,9 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- Claude Code as a developer harness: a developer model that starts with `claude-code/` (for example `claude-code/opus`) runs `bin/run-claude.sh` instead of `run-opencode.sh`. `claude/settings.json` is the deny list for every Claude Code run, and a test checks it denies what `opencode.json` denies.
+- Backroom in a Claude Code session: `backroom-claude <repo>` starts a session where Claude Code is the PM and the `backroom-developer` and `backroom-reviewer` subagents do the work, with no Hermes or Telegram. `backroom-claude --open-pr <slug>` pushes the feature branch and opens its pull request to `dev`.
+- `install.sh --target hermes|claude|both` installs a project for Hermes, Claude Code or both. Each project's target is kept in `backroom/targets`; `install.sh` with no flags updates each project for its own target, and `tests/check_install.sh` checks each for its target.
 - Shared and per-role skills: `profiles/shared/skills/` goes to every role of every project, `profiles/<role>/skills/` to one role, and the shared and developer skills also go to opencode. The first shared skill is jgraph's draw.io skill, pinned at `a7d1ead` with its reference guides.
 - Specs have an `## Architecture` section with draw.io diagrams, and a sequence diagram per user flow for web, app and API projects. Example: `templates/diagrams/sequence.drawio`.
 
