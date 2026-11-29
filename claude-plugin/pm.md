@@ -132,8 +132,13 @@ In split mode, run one plan task at a time, in plan order. In single mode, run
 the whole plan once. For each run:
 
 1. Record the base before the first developer run of that task, in your notes:
-   `base: ` followed by `git -C <worktree> rev-parse HEAD`. Reviews use it.
-2. Start `backroom-developer` with the Task tool, with the plan's developer
+   `base: ` followed by `git -C <worktree> rev-parse HEAD`. Reviews use it, and
+   it never changes during the task.
+2. Before every developer run, including a retry after FAILED or CHANGES,
+   record the start in your notes: `start: ` followed by
+   `git -C <worktree> rev-parse HEAD`, replacing the previous start. The DONE
+   check uses it.
+3. Start `backroom-developer` with the Task tool, with the plan's developer
    model as the Task call's model. The prompt is:
 
 ```
@@ -159,10 +164,11 @@ A reviewer rejected the previous attempt. Fix exactly these findings and nothing
 A previous attempt failed: <reason>
 ```
 
-3. Read the last `OUTCOME:` line of the developer's answer. No `OUTCOME:` line
+4. Read the last `OUTCOME:` line of the developer's answer. No `OUTCOME:` line
    counts as `OUTCOME: FAILED no outcome line`.
    - `DONE`: check that `git -C <worktree> status --porcelain` prints nothing
-     and that `git -C <worktree> log <base>..HEAD` shows a commit. If not,
+     and that `git -C <worktree> log <start>..HEAD` shows a commit (commits
+     from earlier attempts do not count). If not,
      treat it as `FAILED work was not committed`. Otherwise start
      `backroom-reviewer`, with the plan's reviewer model as the Task call's
      model. Use the same five lines as above, and add `Base: <base>` and
@@ -170,7 +176,7 @@ A previous attempt failed: <reason>
    - `FAILED`: run the developer once more with the failure block. A second
      failure: tell the owner `failed twice: <reason>` and wait.
    - `DEVIATION`: see "Deviations".
-4. Read the last `OUTCOME:` line of the reviewer's answer. No line counts as a
+5. Read the last `OUTCOME:` line of the reviewer's answer. No line counts as a
    rejection with the summary `no outcome line`.
    - `APPROVED`: go on to the next task.
    - `CHANGES` in round 1 or 2: run the developer again with the findings
