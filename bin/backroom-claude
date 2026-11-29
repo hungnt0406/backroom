@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Starts a Backroom Claude Code session in a project repo, or (--open-pr)
+# pushes a finished feature branch and opens its pull request to dev.
+# Usage: backroom-claude <repo>
+#        backroom-claude --open-pr <slug>
+set -uo pipefail
+die() { echo "backroom-claude: $1" >&2; exit "${2:-1}"; }
+usage() { echo "usage: backroom-claude <repo> | backroom-claude --open-pr <slug>" >&2; exit 2; }
+CH=${BACKROOM_CLAUDE_HOME:-${HERMES_HOME:-$HOME/.hermes}/backroom/claude}
+bin=${CLAUDE_BIN:-claude}
+
+start_session() { # start_session <repo>
+  local repo=$1 sp f
+  [ -d "$repo" ] && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "$repo is not a git repo"
+  repo=$(cd "$repo" && pwd)
+  git -C "$repo" show-ref --verify --quiet refs/heads/dev || die "$repo has no dev branch. Run install.sh --project $repo --name <name> --target claude"
+  for f in settings.json pm.md superpowers-dir plugin/.claude-plugin; do
+    [ -e "$CH/$f" ] || die "Backroom for Claude Code is not installed ($CH/$f is missing). Run install.sh --project $repo --name <name> --target claude"
+  done
+  sp=$(head -n 1 "$CH/superpowers-dir")
+  # install.sh writes backroom-home; a launcher run from a checkout falls back to it.
+  BACKROOM_HOME=$(head -n 1 "$CH/backroom-home" 2>/dev/null || (cd "$(dirname "$0")/.." && pwd))
+  export BACKROOM_HOME
+  cd "$repo" || die "cannot enter $repo"
+  exec "$bin" \
+    --permission-mode bypassPermissions \
+    --settings "$CH/settings.json" \
+    --setting-sources "project,local" \
+    --append-system-prompt-file "$CH/pm.md" \
+    --plugin-dir "$sp" \
+    --plugin-dir "$CH/plugin"
+}
+
+open_pr() { die "--open-pr is not built yet" 2; }
+
+case "${1:-}" in
+  '') usage ;;
+  --open-pr) [ $# -eq 2 ] || usage; open_pr "$2" ;;
+  -*) usage ;;
+  *) [ $# -eq 1 ] || usage; start_session "$1" ;;
+esac
