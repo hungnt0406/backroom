@@ -267,4 +267,27 @@ has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
 has templates/diagrams/sequence.drawio '<mxfile'
 has templates/diagrams/sequence.drawio 'umlLifeline'
 
+# claude-code-support: Claude Code denies everything opencode denies
+has claude/settings.json '"deny"'
+if python3 - <<'PYEOF'
+import json, sys
+oc = json.load(open("opencode.json"))["permission"]
+cc = json.load(open("claude/settings.json"))["permissions"]["deny"]
+need = []
+for pat, v in oc["bash"].items():
+    if v == "deny":
+        need.append("Bash(%s)" % pat)
+for pat, v in oc["external_directory"].items():
+    if v == "deny":
+        base = pat[:-2] if pat.endswith("/*") else pat
+        need += ["Read(%s/**)" % base, "Edit(%s/**)" % base]
+missing = [n for n in need if n not in cc]
+if missing:
+    print("missing: " + ", ".join(missing)); sys.exit(1)
+PYEOF
+then echo "ok   claude/settings.json denies all opencode.json denies"
+else echo "FAIL claude/settings.json denies all opencode.json denies"; fail=1
+fi
+has docs/superpowers/decisions/2026-11-29-claude-code-flags.md '**Decision**'
+
 exit "$fail"
