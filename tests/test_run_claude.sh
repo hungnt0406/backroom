@@ -57,5 +57,11 @@ if printf '%s\n' "$args" | grep -Fxq 'do the task'; then echo "ok   passes the p
 if [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/work" && pwd)" ]; then echo "ok   runs in the workdir"; else echo "FAIL runs in the workdir"; fail=1; fi
 if printf '%s\n' "$args" | grep -Eq -- '^--(bare|dangerously-skip-permissions)$'; then echo "FAIL no --bare or skip-permissions"; fail=1; else echo "ok   no --bare or skip-permissions"; fi
 if grep -q '^LOG: ' "$tmp/err"; then echo "ok   prints LOG on stderr"; else echo "FAIL prints LOG on stderr"; fail=1; fi
+# A prompt file given relative to the caller's directory is read from there, not
+# from the workdir, even when the workdir holds a file of the same name.
+echo "the wrong prompt" > "$tmp/work/prompt.txt"
+(cd "$tmp" && FAKE_OUT="OUTCOME: DONE" bash "$tmp/prof/bin/run-claude.sh" "$tmp/work" opus prompt.txt) >/dev/null 2>&1
+if [ "$(tail -n 1 "$tmp/args")" = "do the task" ]; then echo "ok   relative prompt file is read from the caller's directory"; else echo "FAIL relative prompt file is read from the caller's directory: got '$(tail -n 1 "$tmp/args")'"; fail=1; fi
+rm -f "$tmp/work/prompt.txt"
 if bash "$tmp/prof/bin/run-claude.sh" "$tmp/nope" opus "$tmp/prompt.txt" >/dev/null 2>&1; then echo "FAIL usage error exits non-zero"; fail=1; else echo "ok   usage error exits non-zero"; fi
 exit "$fail"

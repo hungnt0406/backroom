@@ -12,6 +12,9 @@ fi
 workdir=$1
 model=$2
 prompt_file=$3
+# Read the prompt now: a relative path means the caller's directory, and the run
+# below changes into the workdir.
+prompt=$(cat "$prompt_file") || { echo "run-claude.sh: cannot read $prompt_file" >&2; exit 2; }
 here=$(cd "$(dirname "$0")" && pwd)
 plugin=$(cd "$here/../claude-plugin" 2>/dev/null && pwd) || { echo "run-claude.sh: no $here/../claude-plugin" >&2; exit 2; }
 superpowers=$(head -n 1 "$here/superpowers-dir" 2>/dev/null)
@@ -34,7 +37,7 @@ echo "LOG: $log" >&2
     --append-system-prompt-file "$here/claude-headless.md" \
     --plugin-dir "$superpowers" \
     --plugin-dir "$plugin" \
-    "$(cat "$prompt_file")" ) >"$log" 2>&1 </dev/null
+    "$prompt" ) >"$log" 2>&1 </dev/null
 rc=$?
 
 # A crashed run is a failure even if it printed DONE before dying.
