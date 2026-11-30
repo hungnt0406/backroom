@@ -1,7 +1,7 @@
 # Claude Code support: design
 
 **Date:** 2026-11-29
-**Status:** Draft, awaiting review
+**Status:** Approved 2026-11-29; story 3, story 5 and FR-007/FR-020 revised by owner decision 2026-11-30 (`docs/superpowers/need-review/2026-11-30-claude-target-checkout-on-dev.md`)
 
 ## Summary
 
@@ -83,6 +83,9 @@ in the Requirements.
 2. **Given** a path that is not a git repo, **when** the owner runs
    `backroom-claude <path>`, **then** it stops and says why, without
    starting `claude`.
+2b. **Given** a repo whose checkout is not on `dev`, **when** the owner runs
+   `backroom-claude <repo>`, **then** it stops without starting `claude` and
+   says to run `git checkout dev`.
 3. **Given** an approved spec and plan, **when** the PM runs a plan task,
    **then** the developer subagent works on `feature/<slug>` in its worktree,
    commits there, and ends with one `OUTCOME: DONE`, `DEVIATION <reason>` or
@@ -144,8 +147,11 @@ target is kept.
 2. **Given** `--target claude`, **when** the installer runs, **then** it needs
    no Hermes, Telegram token or owner id; it checks `claude` is installed and
    logged in, sets up the superpowers fork, installs `backroom-claude` into
-   `~/.local/bin`, and registers the project; it creates no Hermes profiles,
-   board or bot.
+   `~/.local/bin`, puts the repo's checkout on `dev` and registers the
+   project; it creates no Hermes profiles, board or bot.
+2b. **Given** `--target claude` and a checkout that is not on `dev` and has
+   uncommitted changes, **when** the installer runs, **then** it stops before
+   changing anything, as the Hermes install does.
 3. **Given** `--target both`, **when** the installer runs, **then** it does
    both installs.
 4. **Given** projects installed with different targets, **when** the
@@ -217,7 +223,7 @@ gateway, opencode, the registry format and the branch rules.
 **Claude Code session**
 
 - **FR-007** `bin/backroom-claude <repo>` must check the path is a git repo
-  with a `dev` branch, then start `claude` in it with `--plugin-dir` for
+  with a `dev` branch and that its checkout is on `dev`, then start `claude` in it with `--plugin-dir` for
   `claude-plugin/` and the superpowers fork, and
   `--settings claude/settings.json`. It must write nothing to `~/.claude` or
   the repo.
@@ -266,7 +272,9 @@ gateway, opencode, the registry format and the branch rules.
   id, and must not create profiles, a board or a bot.
 - **FR-020** The `claude` target must check that `claude` is installed and
   logged in, set up the superpowers fork, install `backroom-claude` into
-  `~/.local/bin`, and register the project.
+  `~/.local/bin`, put the repo's checkout on `dev` (refusing first, before
+  any change, if it is not on `dev` and has uncommitted changes), and
+  register the project.
 - **FR-021** The `hermes` target must check `claude` instead of
   `opencode models` when the developer model starts with `claude-code/`, and
   always install `run-claude.sh` next to `run-opencode.sh`.
@@ -290,6 +298,8 @@ gateway, opencode, the registry format and the branch rules.
 | `--target claude` and `claude` is not logged in | `install.sh` stops and says to run `claude auth login` |
 | `--target` has another value | `install.sh` stops before changing anything |
 | `backroom-claude` is given a path that is not a git repo | It stops without starting `claude` |
+| `backroom-claude` is given a repo whose checkout is not on `dev` | It stops without starting `claude` and says to run `git checkout dev` |
+| `--target claude` on a checkout that is not on `dev` and has uncommitted changes | `install.sh` stops before changing anything |
 | `--open-pr` with a bad slug, wrong branch or uncommitted files | It stops before pushing and says why |
 | `git push` or `gh pr create` fails | It prints the error and exits non-zero; nothing is retried |
 | A session subagent tries `git push` | Claude Code denies it |

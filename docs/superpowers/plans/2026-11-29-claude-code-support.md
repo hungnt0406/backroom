@@ -49,7 +49,7 @@ tests/check_install.sh, tests/test_check_install.sh   live checks per target (Ta
 docs/setup.md, docs/usage.md, docs/architecture.md, README.md, INSTALL.md, CHANGELOG.md   docs (Task 10)
 ```
 
-Tasks run in order, one at a time. Task 2 needs Task 1's flags. Task 3 needs Task 2. Tasks 4 and 5 can run in parallel with each other. Task 6 needs Tasks 4 and 5. Task 7 needs Task 6. Task 9 needs Tasks 6 and 8. Task 10 is last.
+Tasks run in order, one at a time. Task 2 needs Task 1's flags. Task 3 needs Task 2. Tasks 4 and 5 can run in parallel with each other. Task 6 needs Tasks 4 and 5. Task 7 needs Task 6. Task 9 needs Tasks 6 and 8. Task 10 follows. Task 11 (added after the final review) is last.
 
 ## Installed layout (used by Tasks 2, 3, 6, 8, 9)
 
@@ -1098,4 +1098,87 @@ git commit -m "feat: install.sh --target claude sets up Backroom for Claude Code
 ```bash
 git add tests/check_install.sh tests/test_check_install.sh tests/test_docs.sh docs README.md INSTALL.md CHANGELOG.md
 git commit -m "docs: Claude Code targets, live checks per target"
+```
+
+---
+
+### Task 11: The claude target puts the checkout on `dev`
+
+Added 2026-11-30 after the final review found that a `--target claude` install left the checkout on `main`, so the session PM's promotion (which needs the checkout on `dev`) could never start. Owner decision: `docs/superpowers/need-review/2026-11-30-claude-target-checkout-on-dev.md`. This replaces the "claude-only path does not check out `dev`" note in Task 9.
+
+**Files:**
+- Modify: `install.sh` (`install_claude_project`, and the pre-change checks of the claude target)
+- Modify: `bin/backroom-claude` (`start_session`)
+- Modify: `tests/test_install.sh`, `tests/test_backroom_claude.sh`
+- Modify: `docs/setup.md` (the claude target section), `docs/usage.md` (the session section)
+
+**Interfaces:**
+- Consumes: `check_dev_ready <repo>` in `install.sh` (stops when the checkout is not on `dev` and `git status --porcelain` is not empty).
+- Produces: nothing new for other tasks.
+
+- [ ] **Step 1: Write the failing tests.**
+  - In `tests/test_install.sh`, replace the check `claude target leaves the checkout on main` with:
+
+```bash
+if [ "$(git -C "$tmp/repo-c" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "claude target puts the checkout on dev"; else bad "claude target puts the checkout on dev"; fi
+```
+
+    and append, after the claude-target tests:
+
+```bash
+# A claude-target project whose checkout is off dev with uncommitted work is refused before any change.
+mkproj "$tmp/repo-c2" "git@github.com:me/repo-c2.git"
+echo dirty >> "$tmp/repo-c2/f"
+out=$(env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
+  PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$tmp/hc3" SUPERPOWERS_DIR="$tmp/sp" \
+  OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main \
+  bash "$tmp/repo/install.sh" --project "$tmp/repo-c2" --name cproj2 --target claude 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'has uncommitted changes and is not on dev' \
+  && [ "$(git -C "$tmp/repo-c2" rev-parse --abbrev-ref HEAD)" = main ] && [ ! -e "$tmp/hc3/backroom/projects" ]; then
+  ok "claude target refuses a dirty checkout off dev before any change"
+else bad "claude target refuses a dirty checkout off dev before any change"; fi
+```
+
+    The `claude` stub must be on the PATH for this test: an earlier test removes `$tmp/cstub/claude`, so write it again with the same heredoc as Task 9 first.
+  - In `tests/test_backroom_claude.sh`, before the not-a-repo test, add:
+
+```bash
+git -C "$tmp/proj" checkout -q main
+rm -f "$tmp/args"
+out=$(bash bin/backroom-claude "$tmp/proj" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && [ ! -e "$tmp/args" ] && printf '%s' "$out" | grep -Fq 'git checkout dev'; then ok "a checkout off dev stops"; else bad "a checkout off dev stops"; fi
+git -C "$tmp/proj" checkout -q dev
+```
+
+    and make the fixture repo start on `dev` (`git -C "$tmp/proj" checkout -q dev` right after `git -C "$tmp/proj" branch dev`) so the first launch test still starts claude. Check the `--open-pr` tests still pass with the checkout on `dev`.
+
+- [ ] **Step 2: Run** `bash tests/test_install.sh; bash tests/test_backroom_claude.sh`. Expected: the new lines FAIL.
+
+- [ ] **Step 3: install.sh.**
+  - In the claude target's checks before any change (where `check_project` runs for a claude-only project, in both `one` and `all` modes), call `check_dev_ready "$P_PATH"`. For `both`, `install_project` already calls it; do not call it twice in a way that changes output order of existing tests.
+  - At the end of `install_claude_project`, before `reg_add`:
+
+```bash
+  [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$repo" checkout dev
+  did "repo checkout on dev"
+```
+
+    and change the `did "dev branch"` line to stay as it is. Never push.
+
+- [ ] **Step 4: bin/backroom-claude.** In `start_session`, right after the `dev` branch check:
+
+```bash
+  [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] \
+    || die "$repo is not on dev. Backroom keeps the checkout on dev; run git -C $repo checkout dev, then start again"
+```
+
+- [ ] **Step 5: Docs.** `docs/setup.md`: the claude target puts the repo's checkout on `dev`, and refuses if the checkout has uncommitted changes and is not on `dev`. `docs/usage.md`: `backroom-claude` starts only when the checkout is on `dev`.
+
+- [ ] **Step 6: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 7: Commit**
+
+```bash
+git add install.sh bin/backroom-claude tests/test_install.sh tests/test_backroom_claude.sh docs/setup.md docs/usage.md
+git commit -m "fix: claude target keeps the checkout on dev, as promotion needs"
 ```
