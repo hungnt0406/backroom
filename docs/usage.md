@@ -99,7 +99,7 @@ A project installed with `--target claude` or `both` (see [setup](setup.md#herme
 backroom-claude <repo>
 ```
 
-The session is the PM. It stops without starting Claude Code if the path is not a git repo or the repo has no `dev` branch. The flow is the one above, in the session instead of in Telegram:
+The session is the PM. It stops without starting Claude Code if the path is not a git repo, the repo has no `dev` branch, or the repo's checkout is not on `dev` (run `git checkout dev` in the repo, then start again). The flow is the one above, in the session instead of in Telegram:
 
 - The PM asks design questions, writes the spec and plan on `feature/<slug>`, and asks the mode and model question in the chat (for example developer `sonnet`, reviewer `opus`). It waits for your answer; there is no 3-minute timer.
 - It runs each plan task, one at a time, through the `backroom-developer` subagent, and has each one checked by the `backroom-reviewer` subagent. It retries a failed developer run once and stops after a second failure, and stops when the reviewer rejects a task three times. A deviation gets a need-review record and waits for you, as in Hermes.

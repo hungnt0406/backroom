@@ -131,6 +131,12 @@ check_project() { # check_project <name> <path>
   P_PATH=$p
 }
 
+check_dev_ready() { # check_dev_ready <repo>: the install puts the repo on dev; refuse before any change if it cannot
+  if [ "$(git -C "$1" rev-parse --abbrev-ref HEAD)" != dev ] && [ -n "$(git -C "$1" status --porcelain)" ]; then
+    stop "$1 has uncommitted changes and is not on dev" "Commit or stash them, then run install.sh again"
+  fi
+}
+
 # Phase 1: programs. The official installers put their commands here.
 PATH="$PATH:$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.hermes/bin"; export PATH
 for c in git curl; do
@@ -174,6 +180,8 @@ case "$MODE" in
     P_TARGET=${TARGET:-$(tgt_get "$P_NAME")}
     ! has_hermes "$P_TARGET" || creds "$P_NAME"
     check_project "$P_NAME" "$P_PATH"
+    # A hermes part checks this in install_project.
+    ! has_claude "$P_TARGET" || has_hermes "$P_TARGET" || check_dev_ready "$P_PATH"
     need "$P_TARGET" ;;
 esac
 if [ "$NEED_CLAUDE" -eq 1 ]; then
@@ -307,12 +315,6 @@ set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   rm -f "$tmp"
 }
 
-check_dev_ready() { # check_dev_ready <repo>: install_project puts the repo on dev; refuse before any change if it cannot
-  if [ "$(git -C "$1" rev-parse --abbrev-ref HEAD)" != dev ] && [ -n "$(git -C "$1" status --porcelain)" ]; then
-    stop "$1 has uncommitted changes and is not on dev" "Commit or stash them, then run install.sh again"
-  fi
-}
-
 # Installs or updates one project's team: pm-, developer- and reviewer-<name>, the
 # board <name>, the repo's dev branch and the registry line.
 install_project() { # install_project <name> <abs repo>
@@ -443,7 +445,7 @@ install_project() { # install_project <name> <abs repo>
 }
 
 # Installs or updates one project for Claude Code: the repo's dev branch and
-# its registry line. No profiles, board or bot, and the checkout is left as it is.
+# its registry line, with the checkout put on dev. No profiles, board or bot.
 install_claude_project() { # install_claude_project <name> <abs repo>
   local name=$1 repo=$2
   step "claude: project $name"
@@ -454,6 +456,8 @@ install_claude_project() { # install_claude_project <name> <abs repo>
     fi
   fi
   did "dev branch"
+  [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$repo" checkout dev
+  did "repo checkout on dev"
   reg_add "$name" "$repo"
 }
 # The files every Claude Code project shares, and the launcher.
@@ -507,6 +511,7 @@ else
       t=$(tgt_get "$n")
       ! has_hermes "$t" || creds "$n"
       check_project "$n" "$(reg_path "$n")"
+      ! has_claude "$t" || has_hermes "$t" || check_dev_ready "$P_PATH"
       if has_hermes "$t"; then install_project "$n" "$P_PATH"; fi
       if has_claude "$t"; then install_claude_project "$n" "$P_PATH"; fi
     ) &

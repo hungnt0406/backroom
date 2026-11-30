@@ -86,7 +86,7 @@ Each project is installed for a target:
 - `claude` runs Backroom inside a Claude Code session instead (see [usage](usage.md#backroom-in-a-claude-code-session)). It needs Claude Code installed and logged in (`claude auth login`), the superpowers fork, and the project repo. It needs no Hermes, no Telegram token and no owner id, and creates no profiles, board or bot.
 - `both` does both installs for the project.
 
-A `claude` install registers the project, creates the repo's `dev` branch if it is missing (it never checks it out or pushes it) and sets up, shared by every Claude Code project:
+A `claude` install registers the project, creates the repo's `dev` branch if it is missing, puts the repo's checkout on `dev` (the promotion step needs it there; it never pushes) and sets up, shared by every Claude Code project:
 
 ```text
 $HERMES_HOME/backroom/claude/settings.json      the deny list (claude/settings.json)
@@ -97,7 +97,7 @@ $HERMES_HOME/backroom/claude/plugin/            the developer and reviewer subag
 ~/.local/bin/backroom-claude                    the launcher
 ```
 
-Nothing is written to `~/.claude`. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
+If the checkout is not on `dev` and has uncommitted changes, the installer stops before changing anything; commit or stash them and run it again. Nothing is written to `~/.claude`. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
 
 Each project's target is saved in `$HERMES_HOME/backroom/targets`, one `<name> <target>` line per project. A project with no line is `hermes`, so projects installed before this option keep working. `./install.sh` with no flags updates every project for its own saved target. `--target` goes with `--project` and `--name`; installing a `hermes` project again with `--target both` keeps its token, owner id and models and adds the Claude Code side. Any other `--target` value stops the installer before it changes anything.
 

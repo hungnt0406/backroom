@@ -1035,7 +1035,7 @@ if [ ! -e "$c/plugin/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the 
 if [ -x "$tmp/chome/.local/bin/backroom-claude" ] && cmp -s bin/backroom-claude "$tmp/chome/.local/bin/backroom-claude"; then ok "backroom-claude is on the PATH"; else bad "backroom-claude is on the PATH"; fi
 if grep -Fxq "cproj $tmp/repo-c" "$tmp/hc/backroom/projects" && grep -Fxq 'cproj claude' "$tmp/hc/backroom/targets"; then ok "the project is registered as claude"; else bad "the project is registered as claude"; fi
 if git -C "$tmp/repo-c" show-ref --verify --quiet refs/heads/dev; then ok "claude target creates dev"; else bad "claude target creates dev"; fi
-if [ "$(git -C "$tmp/repo-c" rev-parse --abbrev-ref HEAD)" = main ]; then ok "claude target leaves the checkout on main"; else bad "claude target leaves the checkout on main"; fi
+if [ "$(git -C "$tmp/repo-c" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "claude target puts the checkout on dev"; else bad "claude target puts the checkout on dev"; fi
 if [ ! -e "$tmp/chome/.claude" ]; then ok "nothing is written to ~/.claude"; else bad "nothing is written to ~/.claude"; fi
 if printf '%s' "$out" | grep -Fq 'start it with: backroom-claude'; then ok "the summary says how to start a session"; else bad "the summary says how to start a session"; fi
 if ! printf '%s' "$out" | grep -Fq 'gateway'; then ok "no gateway note for a claude-only install"; else bad "no gateway note for a claude-only install"; fi
@@ -1053,5 +1053,24 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude auth login' && [ ! -
 rm "$tmp/cstub/claude"
 out=$(claude_out HERMES_HOME="$tmp/hc2"); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude is not installed' && [ ! -e "$tmp/hc2/backroom/projects" ]; then ok "no claude stops before any change"; else bad "no claude stops before any change"; fi
+
+# A claude-target project whose checkout is off dev with uncommitted work is refused before any change.
+cat > "$tmp/cstub/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$STUB_LOG"
+[ "$1 $2" = "auth status" ] && printf '{"loggedIn": %s}\n' "${STUB_CLAUDE_LOGGED_IN:-true}"
+exit 0
+EOF
+chmod +x "$tmp/cstub/claude"
+mkproj "$tmp/repo-c2" "git@github.com:me/repo-c2.git"
+echo dirty >> "$tmp/repo-c2/f"
+out=$(env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
+  PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$tmp/hc3" SUPERPOWERS_DIR="$tmp/sp" \
+  OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main \
+  bash "$tmp/repo/install.sh" --project "$tmp/repo-c2" --name cproj2 --target claude 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'has uncommitted changes and is not on dev' \
+  && [ "$(git -C "$tmp/repo-c2" rev-parse --abbrev-ref HEAD)" = main ] && [ ! -e "$tmp/hc3/backroom/projects" ]; then
+  ok "claude target refuses a dirty checkout off dev before any change"
+else bad "claude target refuses a dirty checkout off dev before any change"; fi
 
 exit "$fail"

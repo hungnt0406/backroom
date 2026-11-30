@@ -21,6 +21,7 @@ mkdir -p "$tmp/home"
 
 git init -q -b main "$tmp/proj"; echo x > "$tmp/proj/f"; git -C "$tmp/proj" add -A; git_as -C "$tmp/proj" commit -qm init
 git -C "$tmp/proj" branch dev
+git -C "$tmp/proj" checkout -q dev
 before=$(git -C "$tmp/proj" status --porcelain; ls -A "$tmp/home")
 
 bash bin/backroom-claude "$tmp/proj"; rc=$?
@@ -37,6 +38,11 @@ if [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/proj" && pwd)" ]; then ok "runs in t
 if grep -Fxq "BACKROOM_HOME=$(pwd)" "$tmp/args.env" || grep -q '^BACKROOM_HOME=/' "$tmp/args.env"; then ok "sets BACKROOM_HOME"; else bad "sets BACKROOM_HOME"; fi
 if [ "$before" = "$(git -C "$tmp/proj" status --porcelain; ls -A "$tmp/home")" ]; then ok "writes nothing to the repo or home"; else bad "writes nothing to the repo or home"; fi
 
+git -C "$tmp/proj" checkout -q main
+rm -f "$tmp/args"
+out=$(bash bin/backroom-claude "$tmp/proj" 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && [ ! -e "$tmp/args" ] && printf '%s' "$out" | grep -Fq 'git checkout dev'; then ok "a checkout off dev stops"; else bad "a checkout off dev stops"; fi
+git -C "$tmp/proj" checkout -q dev
 rm -f "$tmp/args"
 out=$(bash bin/backroom-claude "$tmp/nope" 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && [ ! -e "$tmp/args" ] && printf '%s' "$out" | grep -q 'not a git repo'; then ok "a path that is not a repo stops"; else bad "a path that is not a repo stops"; fi

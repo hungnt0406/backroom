@@ -14,6 +14,8 @@ start_session() { # start_session <repo>
   [ -d "$repo" ] && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 || die "$repo is not a git repo"
   repo=$(cd "$repo" && pwd)
   git -C "$repo" show-ref --verify --quiet refs/heads/dev || die "$repo has no dev branch. Run install.sh --project $repo --name <name> --target claude"
+  [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] \
+    || die "$repo is not on dev. Backroom keeps the checkout on dev; run cd $repo && git checkout dev, then start again"
   for f in settings.json pm.md superpowers-dir plugin/.claude-plugin; do
     [ -e "$CH/$f" ] || die "Backroom for Claude Code is not installed ($CH/$f is missing). Run install.sh --project $repo --name <name> --target claude"
   done
