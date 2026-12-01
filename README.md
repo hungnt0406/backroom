@@ -27,6 +27,8 @@ from `dev` to `main`; you merge that too and reply `merged`. Backroom builds
 itself: its first project, `backroom`, is this repo, and only that project's PM
 reinstalls Backroom, which updates every project's team.
 
+Backroom runs on Hermes (with Telegram) or in Claude Code. In Hermes, a developer model that starts with `claude-code/` makes Claude Code the developer instead of opencode. With `install.sh --target claude`, there is no Hermes or Telegram at all: you run `backroom-claude <repo>`, the Claude Code session is the PM, and developer and reviewer subagents do the work. See [setup](docs/setup.md#hermes-claude-code-or-both) and [usage](docs/usage.md#backroom-in-a-claude-code-session).
+
 ## Contents
 
 - [How it works](#how-it-works)
