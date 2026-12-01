@@ -1,0 +1,260 @@
+# Backroom in plain Claude Code (/backroom:pm) and launcher without a path: design
+
+**Date:** 2026-12-02
+**Status:** Draft, awaiting review
+
+## Summary
+
+Today a Backroom Claude Code session only starts with
+`backroom-claude <repo>`. This feature does three things. `backroom-claude`
+with no path uses the repo you are in. The Backroom plugin gets a
+`/backroom:pm` command, and `install.sh` can install the plugin into Claude
+Code for your whole account or for one repo, so the PM starts from any plain
+`claude` session. And in a session, a `git push` now asks you first instead of
+being blocked; force pushes, deletions and pushes to `main` or `dev` stay
+blocked.
+
+## User stories
+
+### 1. Start the launcher from inside the repo (P1)
+
+**Independent test:** run `backroom-claude` with no argument from the repo,
+from a subfolder and from a feature worktree, with a fake `claude`.
+
+**Acceptance scenarios**
+
+1. **Given** the shell is in a registered repo or any subfolder of it, **when**
+   the owner runs `backroom-claude`, **then** the session starts in that repo's
+   top folder, as `backroom-claude <repo>` does.
+2. **Given** the shell is in `<repo>/.worktrees/feature/<slug>`, **when** the
+   owner runs `backroom-claude`, **then** the session starts in `<repo>`, the
+   main checkout.
+3. **Given** the shell is not in a git repo, **when** the owner runs
+   `backroom-claude`, **then** it says so, names `backroom-claude <repo>`, and
+   does not start `claude`.
+4. **Given** a path, **when** the owner runs `backroom-claude <repo>`, **then**
+   it behaves as today. `backroom-claude --open-pr <slug>` is unchanged.
+
+### 2. Start the PM from plain Claude Code (P1)
+
+**Independent test:** install with `--claude-scope user` against a test Claude
+config folder (`CLAUDE_CONFIG_DIR`), then run `claude -p "/backroom:pm"` in a
+registered repo and in an unregistered one.
+
+**Acceptance scenarios**
+
+1. **Given** the plugin is installed and the session is in a registered
+   `claude` or `both` project, **when** the owner types `/backroom:pm`,
+   **then** the session follows the session PM's instructions for that project
+   (text typed after the command is the owner's first request).
+2. **Given** the session is in a repo that is not a registered `claude` or
+   `both` project, **when** the owner types `/backroom:pm`, **then** it says
+   the repo is not a Backroom project, names the `install.sh` command, and does
+   nothing else.
+3. **Given** the plugin is installed, **when** a session starts, **then** the
+   `backroom-developer` and `backroom-reviewer` subagents and the skills the PM
+   and the subagents name are available, without the superpowers plugin being
+   installed.
+4. **Given** `/backroom:pm` runs under the owner's own permission settings,
+   **when** the PM runs a command, **then** Claude Code asks as it normally
+   would. Nothing in the plugin turns permission prompts off.
+
+### 3. Install the plugin for the account or for one repo (P1)
+
+**Independent test:** run `install.sh` with each scope in the sandbox, with a
+fake `claude` that logs its arguments.
+
+**Acceptance scenarios**
+
+1. **Given** `--target claude` or `both` and `--claude-scope user`, **when**
+   `install.sh` runs, **then** it adds Backroom's local marketplace and
+   installs `backroom@backroom-local` with `--scope user`, using `claude
+   plugin` commands, and writes nothing into `~/.claude` itself.
+2. **Given** `--claude-scope repo`, **when** `install.sh` runs, **then** it
+   runs the same commands with `--scope local` from the project repo, and the
+   repo's `.claude/settings.local.json` is ignored by git (if `git check-ignore`
+   says it is not, the installer adds it to `.git/info/exclude`). No file is
+   added to the repo's commits.
+3. **Given** `--claude-scope none`, or no `--claude-scope` for a new project,
+   **when** `install.sh` runs, **then** no `claude plugin` command runs, as
+   today.
+4. **Given** a project's scope was saved, **when** `install.sh` runs with no
+   flags, **then** it updates the plugin in the same scope (marketplace update,
+   then plugin update) and the session files as today.
+5. **Given** `--claude-scope` with a `hermes` target, or a value other than
+   `none`, `user` or `repo`, **when** `install.sh` runs, **then** it stops
+   before changing anything.
+
+### 4. Pushes ask first; dangerous pushes stay blocked (P1)
+
+**Independent test:** feed the guard hook JSON inputs for each case and check
+its output; and one live check (plan task 1) that an `ask` from the hook shows
+a prompt in an interactive `bypassPermissions` session.
+
+**Acceptance scenarios**
+
+1. **Given** a session in a registered `claude` or `both` project (launcher or
+   `/backroom:pm`), **when** a `git push` of a feature branch is about to run,
+   **then** the owner is asked to approve it; on approval it runs.
+2. **Given** the same, **when** the push has `--force`, `-f`,
+   `--force-with-lease`, `--force-if-includes`, `--mirror`, `--all`,
+   `--delete`, `-d`, a refspec starting with `+` or `:`, or targets `main` or
+   `dev` (a refspec `main`, `dev`, `<x>:main`, `<x>:dev`,
+   `refs/heads/main|dev`, or no refspec while the current branch is `main` or
+   `dev`), **then** it is denied, with the reason shown.
+3. **Given** a repo that is not a registered `claude` or `both` project,
+   **when** any command runs, **then** the hook does nothing.
+4. **Given** a headless run (the Hermes developer's `run-claude.sh`), **when**
+   a push is tried, **then** it is still denied, as today.
+
+## Architecture
+
+![Architecture](images/2026-12-02-backroom-claude-auto-repo-architecture.drawio.svg)
+
+New: the plugin's `/backroom:pm` command, its push guard hook and a small
+`backroom-project` script both use, a local marketplace folder that
+`install.sh` builds, the `--claude-scope` option and its saved scopes, and a
+session settings file without the `git push` deny. Changed: `backroom-claude`
+works out the repo when given no path. Unchanged: the Hermes side,
+`run-claude.sh` and its deny list, the subagents, `--open-pr`, and the
+registry and targets files.
+
+How the guard hook decides, for every Bash command in a session that has the
+plugin:
+
+![Push guard](images/2026-12-02-backroom-claude-auto-repo-push-guard.drawio.svg)
+
+## Requirements
+
+**Launcher**
+
+- **FR-001** `backroom-claude` with no argument uses the main checkout of the
+  git repo the shell is in: the parent of
+  `git rev-parse --path-format=absolute --git-common-dir`. Outside a git repo it
+  stops with exit 1 and a message naming `backroom-claude <repo>`. Every other
+  check of `start_session` is unchanged.
+- **FR-002** The launcher passes `--settings` a new session settings file,
+  `$HERMES_HOME/backroom/claude/session-settings.json`, installed from a new
+  `claude/session-settings.json`: the deny list of `claude/settings.json`
+  without `Bash(git push*)`. `claude/settings.json` itself is unchanged and is
+  still what `run-claude.sh` uses.
+
+**Plugin**
+
+- **FR-003** `claude-plugin/bin/backroom-project` (bash) prints, for a
+  directory, `project: <name>` and `backroom_home: <path>` if the directory's
+  main checkout is a registered project whose target is `claude` or `both`, and
+  otherwise `not a Backroom project: <reason>` with exit 1. It reads the
+  registry, targets file and Backroom home from `backroom.conf` in the plugin
+  folder, which `install.sh` writes.
+- **FR-004** `claude-plugin/commands/pm.md` is generated by `install.sh` when it
+  builds the plugin: a short header, then the text of `claude-plugin/pm.md`
+  unchanged. The header runs `backroom-project` on the session's working
+  directory first; if it fails, the PM says the repo is not a Backroom project,
+  names `install.sh --project <path> --name <name> --target claude`, and stops.
+  Otherwise it takes Backroom's home from the printed `backroom_home:` line
+  where `pm.md` says `BACKROOM_HOME`, and treats `$ARGUMENTS` as the owner's
+  first message. One PM text, two ways in.
+- **FR-005** `claude-plugin/hooks/hooks.json` registers
+  `claude-plugin/hooks/push-guard` as a `PreToolUse` hook on `Bash`. The hook is
+  bash with sed and grep only (no new dependency). It reads the command and
+  `cwd` from its JSON input, runs `backroom-project` on `cwd`, and does nothing
+  unless it is a Backroom project and the command holds `git push`. Then it
+  returns `permissionDecision: deny` with a reason for the cases in story 4
+  scenario 2, and `permissionDecision: ask` for any other push.
+- **FR-006** The plugin bundles every superpowers skill that `claude-plugin/pm.md`
+  or the two agent files name, copied from the superpowers fork at install
+  time, in addition to the skills it bundles today. A test fails if a named
+  skill is missing from the built plugin.
+- **FR-007** The built plugin's `plugin.json` version is the version in the
+  repo plus `+<short commit of the install ref>`, so `claude plugin update`
+  sees each new install.
+
+**install.sh**
+
+- **FR-008** `install.sh` builds the plugin in
+  `$HERMES_HOME/backroom/claude/marketplace/backroom/` with a
+  `marketplace.json` for a marketplace named `backroom-local` next to it. The
+  launcher's `--plugin-dir` points at that folder.
+- **FR-009** `--claude-scope none|user|repo` goes with `--project`, `--name`
+  and a `claude` or `both` target. It is saved per project in
+  `$HERMES_HOME/backroom/claude-scopes`, one `<name> <scope>` line. A project
+  with no line is `none`.
+- **FR-010** For `user`: if `backroom-local` is not in
+  `claude plugin marketplace list`, `claude plugin marketplace add <dir>
+  --scope user`; else `claude plugin marketplace update backroom-local`. Then
+  `claude plugin install backroom@backroom-local --scope user`, or
+  `claude plugin update backroom@backroom-local --scope user` if it is
+  installed. For `repo`: the same with `--scope local`, run from the project
+  repo, then the git-ignore check of story 3 scenario 2.
+- **FR-011** `install.sh` with no flags does FR-010 for each project's saved
+  scope. A `user` install is done once per run, however many projects have it.
+- **FR-012** A `claude plugin` command that fails stops the installer with the
+  command's output and the step.
+
+**PM, docs and checks**
+
+- **FR-013** `claude-plugin/pm.md`: the owner may now push with approval. After
+  the final review, the PM offers to open the PR: on the owner's yes it runs
+  `backroom-claude --open-pr <slug>`, and the push asks the owner. The PM and
+  the subagents still never push in any other way.
+- **FR-014** `tests/check_install.sh` checks, for a project with scope `user` or
+  `repo`, that `claude plugin list` shows `backroom@backroom-local` enabled in
+  that scope. `docs/usage.md` and `docs/setup.md` describe `backroom-claude`
+  with no path, `/backroom:pm`, `--claude-scope`, the push prompt, and how to
+  remove the plugin (`claude plugin uninstall backroom@backroom-local
+  --scope user|local`). The CHANGELOG gets an entry.
+- **FR-015** The plan's first task checks on the owner's Claude Code, and
+  records the result as a decision: a hook `ask` shows an approval prompt in an
+  interactive `bypassPermissions` session; `${CLAUDE_PLUGIN_ROOT}` and the
+  command's inline shell run in a plugin command; `claude plugin` commands
+  give the results FR-010 relies on. If one does not hold, the developer stops
+  with a deviation.
+
+## Failure handling
+
+| Failure | Result |
+|---|---|
+| `backroom-claude` with no path outside a git repo | Stops, names `backroom-claude <repo>`, starts nothing. |
+| `/backroom:pm` outside a Backroom project | Says so, names the install command, does nothing else. |
+| The hook cannot read its input | It returns `ask` for any input holding `git push`, and nothing otherwise. A push never runs unasked in a Backroom project. |
+| A push is denied | Claude Code shows the hook's reason; the PM tells the owner and does not retry another way. |
+| A `claude plugin` command fails during install | The installer stops at that step with the output; a rerun retries. |
+| `.claude/settings.local.json` would be committed | The installer adds it to `.git/info/exclude`. |
+| Interactive `ask` does not prompt in bypass mode (plan task 1) | Deviation: the developer stops; the owner decides. |
+
+## Success criteria
+
+- **SC-001** From inside a registered repo or one of its worktrees,
+  `backroom-claude` starts the session with no argument.
+- **SC-002** After one install with a scope, `/backroom:pm` starts the PM in a
+  plain `claude` session in that project, and says "not a Backroom project"
+  elsewhere.
+- **SC-003** In a Backroom session the owner can approve a feature-branch push,
+  and no force push, deletion or push to `main` or `dev` runs.
+- **SC-004** Nothing is written to `~/.claude` except by `claude plugin`
+  commands, and nothing to a project's commits.
+- **SC-005** `bash tests/run.sh` prints `ALL PASSED`.
+
+## Assumptions
+
+- The slug stays `backroom-claude-auto-repo`, the branch made when the feature
+  was only the launcher change.
+- Pushes to `dev` are blocked as well as `main`: `dev` only moves by merged
+  pull requests and fast-forwards, as in every Backroom flow.
+- In a plain `claude` session the owner's own permission settings apply, so
+  the PM asks before many commands. The launcher stays the hands-off way.
+- The launcher still loads the superpowers plugin, so a launcher session may
+  list a superpowers skill twice (as `superpowers:` and `backroom:`). That is
+  harmless.
+- `--claude-scope none` does not remove a plugin installed before; the docs
+  give the uninstall command.
+- Tests use a fake `claude`; no test runs the real one.
+
+## Out of scope
+
+- Writing the plugin or settings into `~/.claude` or a repo's committed
+  `.claude/` by hand.
+- Removing the plugin automatically when the scope changes.
+- `/backroom:pm` for `hermes`-only projects.
+- Changes to the Hermes side or to `run-claude.sh`.
