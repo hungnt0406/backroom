@@ -32,8 +32,10 @@ Ask for these, one at a time:
 ## 3. Run
 
 ```bash
-./install.sh --project <path> --name <name>
+./install.sh --project <path> --name <name> [--target hermes|claude|both]
 ```
+
+`--target` defaults to `hermes` for a new project. Use `claude` to run Backroom inside a Claude Code session instead (no Hermes, no Telegram token and no owner id; Claude Code must be installed and logged in, which only the person can do with `claude auth login`), or `both`. Ask the person which they want before you run it. A project keeps its target on later runs.
 
 To refresh every project already installed, with no new token, run `./install.sh` with no flags.
 
@@ -60,6 +62,9 @@ again; it carries on.
 | `no <skill> skill in ...` or `no .opencode/plugins/superpowers.js in ...` | `SUPERPOWERS_DIR` points at the wrong folder. Ask the person to point it at the superpowers fork, then rerun. |
 | `set TELEGRAM_BOT_TOKEN (from @BotFather)` or `set TELEGRAM_OWNER_ID ...` | Ask the person to `export` it in their terminal, then rerun. |
 | `--project and --name go together` | Give both flags, or neither. |
+| `invalid target <value>` or `--target goes with --project and --name` | Use `--target hermes`, `claude` or `both`, together with `--project` and `--name`. |
+| `claude is not installed` | Ask the person to install Claude Code (`npm install -g @anthropic-ai/claude-code`), then rerun. |
+| `claude is not logged in` | The person runs `claude auth login`. Then rerun. |
 | `no projects installed` | Run it with `--project` and `--name` instead. |
 | `invalid project name` or `project name <name> is reserved` | Ask the person for another name. |
 | `<path> is not a git repo`, `... has no github.com origin` or `... has no main branch` | Ask the person to fix the repo, or give another path. You change nothing in it. |

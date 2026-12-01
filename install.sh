@@ -51,24 +51,29 @@ stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit
 
 # Which projects to work on. --project and --name go together; neither updates
 # every registered project; --migrate is the one-time move from the old install.
-MODE=''; P_NAME=''; P_PATH=''; migrate=0
+MODE=''; P_NAME=''; P_PATH=''; TARGET=''; migrate=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --project|--name)
-      [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name>"
+      [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]"
       if [ "$1" = --project ]; then P_PATH=$2; else P_NAME=$2; fi
       shift 2 ;;
+    --target)
+      [ $# -ge 2 ] || stop "--target needs a value" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
+      TARGET=$2; shift 2 ;;
     --migrate) migrate=1; shift ;;
-    *) stop "unknown option $1" "Run install.sh --project <path> --name <name>" ;;
+    *) stop "unknown option $1" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]" ;;
   esac
 done
 if [ "$migrate" -eq 1 ]; then
-  [ -z "$P_PATH$P_NAME" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
+  [ -z "$P_PATH$P_NAME$TARGET" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
   MODE=migrate
 elif [ -n "$P_PATH" ] && [ -n "$P_NAME" ]; then MODE=one
 elif [ -z "$P_PATH$P_NAME" ]; then MODE=all
 else stop "--project and --name go together" "Give both, or neither to update every project"
 fi
+[ -z "$TARGET" ] || [ "$MODE" = one ] || stop "--target goes with --project and --name" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
+case "$TARGET" in ''|hermes|claude|both) ;; *) stop "invalid target $TARGET" "Use --target hermes, claude or both" ;; esac
 
 # The registry: one line per project, "<name> <absolute repo path>". No secrets,
 # and never inside a repo.
@@ -84,6 +89,20 @@ reg_add() { # reg_add <name> <abs path>: add the project, or replace its line
   cat "$tmp" > "$REGISTRY"
   rm -f "$tmp"
 }
+
+# The targets: one line per project, "<name> <hermes|claude|both>". No line means hermes.
+TARGETS="$H/backroom/targets"
+tgt_get() { local t; t=$(sed -n "s/^$1 //p" "$TARGETS" 2>/dev/null | head -n 1); echo "${t:-hermes}"; }
+tgt_set() { # tgt_set <name> <target>
+  local tmp
+  mkdir -p "$(dirname "$TARGETS")"; touch "$TARGETS"
+  tmp=$(mktemp)
+  grep -v "^$1 " "$TARGETS" > "$tmp" || true
+  printf '%s %s\n' "$1" "$2" >> "$tmp"
+  cat "$tmp" > "$TARGETS"; rm -f "$tmp"
+}
+has_hermes() { case "$1" in hermes|both) return 0 ;; esac; return 1; }
+has_claude() { case "$1" in claude|both) return 0 ;; esac; return 1; }
 
 # Every check on a project, before anything changes. Sets P_PATH to the absolute
 # path. It sets rather than prints because stop must run in this shell: in a
@@ -112,6 +131,12 @@ check_project() { # check_project <name> <path>
   P_PATH=$p
 }
 
+check_dev_ready() { # check_dev_ready <repo>: the install puts the repo on dev; refuse before any change if it cannot
+  if [ "$(git -C "$1" rev-parse --abbrev-ref HEAD)" != dev ] && [ -n "$(git -C "$1" status --porcelain)" ]; then
+    stop "$1 has uncommitted changes and is not on dev" "Commit or stash them, then run install.sh again"
+  fi
+}
+
 # Phase 1: programs. The official installers put their commands here.
 PATH="$PATH:$HOME/.local/bin:$HOME/.opencode/bin:$HOME/.hermes/bin"; export PATH
 for c in git curl; do
@@ -132,20 +157,40 @@ creds() { # creds <name>: the bot token and owner id given now, else the project
   [ -n "$TELEGRAM_BOT_TOKEN" ] || stop "no bot token" "Create a bot with @BotFather, set TELEGRAM_BOT_TOKEN to its token, then run install.sh again"
   [ -n "$TELEGRAM_OWNER_ID" ] || stop "no owner id" "Find your numeric Telegram user ID, set TELEGRAM_OWNER_ID to it, then run install.sh again"
 }
+# Which parts this run sets up: Hermes (profiles, board, opencode, gateway) and
+# Claude Code (the session launcher). Each is 1 if any project being worked on has it.
+NEED_HERMES=0; NEED_CLAUDE=0
+need() { # need <target>
+  if has_hermes "$1"; then NEED_HERMES=1; fi
+  if has_claude "$1"; then NEED_CLAUDE=1; fi
+}
 case "$MODE" in
   # bin/migrate.sh only defines functions. Its first check needs no Hermes command, so a
   # migrated install answers at once.
-  migrate) . "$HOME_REPO/bin/migrate.sh"; migrate_check ;;
-  all) [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>" ;;
+  migrate) . "$HOME_REPO/bin/migrate.sh"; migrate_check; NEED_HERMES=1 ;;
+  all)
+    [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>"
+    for n in $(reg_names); do need "$(tgt_get "$n")"; done ;;
   one)
     [[ "$P_NAME" =~ ^[a-z][a-z0-9-]{0,19}$ ]] \
       || stop "invalid project name $P_NAME" "Use 1 to 20 lowercase letters, digits and -, starting with a letter"
     case "$P_NAME" in
       pm|developer|reviewer|default) stop "project name $P_NAME is reserved" "Choose another --name" ;;
     esac
-    creds "$P_NAME"
-    check_project "$P_NAME" "$P_PATH" ;;
+    P_TARGET=${TARGET:-$(tgt_get "$P_NAME")}
+    ! has_hermes "$P_TARGET" || creds "$P_NAME"
+    check_project "$P_NAME" "$P_PATH"
+    # A hermes part checks this in install_project.
+    ! has_claude "$P_TARGET" || has_hermes "$P_TARGET" || check_dev_ready "$P_PATH"
+    need "$P_TARGET" ;;
 esac
+if [ "$NEED_CLAUDE" -eq 1 ]; then
+  command -v "${CLAUDE_BIN:-claude}" >/dev/null 2>&1 \
+    || stop "claude is not installed" "Install Claude Code (npm install -g @anthropic-ai/claude-code), then run install.sh again"
+  # No grep -q here either: see the opencode models check below.
+  "${CLAUDE_BIN:-claude}" auth status 2>/dev/null | grep -E '"loggedIn":[[:space:]]*true' >/dev/null \
+    || stop "claude is not logged in" "Run claude auth login, then run install.sh again"
+fi
 get_program() { # get_program <name> <url> [installer args...]: install <name> if missing
   local name=$1 url=$2 script rc=0; shift 2
   command -v "$name" >/dev/null 2>&1 && return 0
@@ -158,8 +203,10 @@ get_program() { # get_program <name> <url> [installer args...]: install <name> i
   hash -r
   command -v "$name" >/dev/null 2>&1 || stop "$name was installed but is not on the PATH" "Open a new shell, then run install.sh again"
 }
-get_program hermes https://hermes-agent.nousresearch.com/install.sh --skip-setup
-get_program opencode https://opencode.ai/install
+if [ "$NEED_HERMES" -eq 1 ]; then
+  get_program hermes https://hermes-agent.nousresearch.com/install.sh --skip-setup
+  get_program opencode https://opencode.ai/install
+fi
 
 from_ref() { git -C "$HOME_REPO" show "$REF:$1"; }
 
@@ -194,11 +241,25 @@ put_skill() {
   rm -rf "$dst"; mv "$stage" "$dst"
   did "skill ${src#profiles/}"
 }
+# assemble_plugin <dest>: Backroom's Claude Code plugin, the manifest and agents
+# from $REF and every skill opencode gets, each marked as Backroom's.
+assemble_plugin() {
+  local dest=$1 n src
+  mkdir -p "$dest/skills"
+  rm -rf "$dest/.claude-plugin" "$dest/agents"
+  git -C "$HOME_REPO" archive "$REF" claude-plugin/.claude-plugin | tar -x -C "$dest" --strip-components 1
+  if git -C "$HOME_REPO" cat-file -e "$REF:claude-plugin/agents" 2>/dev/null; then
+    git -C "$HOME_REPO" archive "$REF" claude-plugin/agents | tar -x -C "$dest" --strip-components 1
+  fi
+  oc_skills | while read -r n src; do put_skill "$src" "$dest/skills/$n"; done
+}
 
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
+  bin/run-claude.sh claude/settings.json claude-plugin/.claude-plugin/plugin.json \
+  bin/backroom-claude claude-plugin/pm.md claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
@@ -231,13 +292,17 @@ fi
 for s in brainstorming writing-plans; do
   [ -f "$SUPERPOWERS/skills/$s/SKILL.md" ] || stop "no $s skill in $SUPERPOWERS/skills" "Point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
 done
-[ -f "$SUPERPOWERS/.opencode/plugins/superpowers.js" ] \
+[ "$NEED_HERMES" -eq 0 ] || [ -f "$SUPERPOWERS/.opencode/plugins/superpowers.js" ] \
   || stop "no .opencode/plugins/superpowers.js in $SUPERPOWERS" "Point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
+[ "$NEED_CLAUDE" -eq 0 ] || [ -f "$SUPERPOWERS/.claude-plugin/plugin.json" ] \
+  || stop "no .claude-plugin/plugin.json in $SUPERPOWERS" "Point SUPERPOWERS_DIR at the superpowers fork, then run install.sh again"
 
 # Phase 2: Hermes must have a model before anything is changed.
 # Hermes prints "not set" on stderr, so only stdout is read.
-m=$(hermes -p default config get model.default 2>/dev/null | tr -d '[:space:]') || m=''
-[ -n "$m" ] || stop "Hermes has no model" "Run hermes setup, then run install.sh again"
+if [ "$NEED_HERMES" -eq 1 ]; then
+  m=$(hermes -p default config get model.default 2>/dev/null | tr -d '[:space:]') || m=''
+  [ -n "$m" ] || stop "Hermes has no model" "Run hermes setup, then run install.sh again"
+fi
 
 set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   local file=$1 key=$2 value=$3 tmp
@@ -250,12 +315,6 @@ set_env() { # set_env <file> <KEY> <value>: replace or append KEY=value
   rm -f "$tmp"
 }
 
-check_dev_ready() { # check_dev_ready <repo>: install_project puts the repo on dev; refuse before any change if it cannot
-  if [ "$(git -C "$1" rev-parse --abbrev-ref HEAD)" != dev ] && [ -n "$(git -C "$1" status --porcelain)" ]; then
-    stop "$1 has uncommitted changes and is not on dev" "Commit or stash them, then run install.sh again"
-  fi
-}
-
 # Installs or updates one project's team: pm-, developer- and reviewer-<name>, the
 # board <name>, the repo's dev branch and the registry line.
 install_project() { # install_project <name> <abs repo>
@@ -265,8 +324,14 @@ install_project() { # install_project <name> <abs repo>
   rev_model=${BACKROOM_REVIEWER_MODEL:-$(kept "$name" BACKROOM_REVIEWER_MODEL)}; rev_model=${rev_model:-gpt-6.1-sol}
   # No grep -q: it exits at the first match, the listing then dies of SIGPIPE
   # and pipefail reports that as a failure. Read it all; a real failure still counts.
-  opencode models 2>/dev/null | grep -Fx -- "$dev_model" >/dev/null \
-    || stop "opencode does not list the developer model $dev_model" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again"
+  case "$dev_model" in
+    claude-code/*)
+      command -v "${CLAUDE_BIN:-claude}" >/dev/null 2>&1 \
+        || stop "claude is not installed, and the developer model $dev_model needs it" "Install Claude Code (npm install -g @anthropic-ai/claude-code), or choose an opencode model, then run install.sh again" ;;
+    *)
+      opencode models 2>/dev/null | grep -Fx -- "$dev_model" >/dev/null \
+        || stop "opencode does not list the developer model $dev_model" "Run opencode auth login, or set BACKROOM_DEVELOPER_MODEL to a model opencode models lists, then run install.sh again" ;;
+  esac
   # The repo is put on dev in step 6.
   check_dev_ready "$repo"
 
@@ -288,6 +353,13 @@ install_project() { # install_project <name> <abs repo>
   from_ref bin/run-opencode.sh > "$H/profiles/$dev/bin/run-opencode.sh"
   chmod +x "$H/profiles/$dev/bin/run-opencode.sh"
   did "bin/run-opencode.sh"
+  from_ref bin/run-claude.sh > "$H/profiles/$dev/bin/run-claude.sh"
+  chmod +x "$H/profiles/$dev/bin/run-claude.sh"
+  from_ref claude/settings.json > "$H/profiles/$dev/bin/claude-settings.json"
+  from_ref opencode/headless-exception.md > "$H/profiles/$dev/bin/claude-headless.md"
+  printf '%s\n' "$SUPERPOWERS" > "$H/profiles/$dev/bin/superpowers-dir"
+  assemble_plugin "$H/profiles/$dev/claude-plugin"
+  did "bin/run-claude.sh and its Claude Code files"
 
   step "3/9 only pm may have Telegram"
   for p in "$dev" "$rev"; do
@@ -372,11 +444,46 @@ install_project() { # install_project <name> <abs repo>
   reg_add "$name" "$repo"
 }
 
+# Installs or updates one project for Claude Code: the repo's dev branch and
+# its registry line, with the checkout put on dev. No profiles, board or bot.
+install_claude_project() { # install_claude_project <name> <abs repo>
+  local name=$1 repo=$2
+  step "claude: project $name"
+  if ! git -C "$repo" show-ref --verify --quiet refs/heads/dev; then
+    if git -C "$repo" show-ref --verify --quiet refs/remotes/origin/dev; then git -C "$repo" branch dev origin/dev
+    elif git -C "$repo" show-ref --verify --quiet refs/heads/main; then git -C "$repo" branch dev main
+    else git -C "$repo" branch dev origin/main
+    fi
+  fi
+  did "dev branch"
+  [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] || quiet git -C "$repo" checkout dev
+  did "repo checkout on dev"
+  reg_add "$name" "$repo"
+}
+# The files every Claude Code project shares, and the launcher.
+install_claude_shared() {
+  local c="$H/backroom/claude"
+  step "claude: session files and launcher"
+  mkdir -p "$c" "$HOME/.local/bin"
+  from_ref claude/settings.json > "$c/settings.json"
+  from_ref claude-plugin/pm.md > "$c/pm.md"
+  printf '%s\n' "$SUPERPOWERS" > "$c/superpowers-dir"
+  printf '%s\n' "$HOME_REPO" > "$c/backroom-home"
+  assemble_plugin "$c/plugin"
+  did "$c"
+  from_ref bin/backroom-claude > "$HOME/.local/bin/backroom-claude"
+  chmod +x "$HOME/.local/bin/backroom-claude"
+  did "$HOME/.local/bin/backroom-claude"
+}
+
 # The board limits go to the default profile: one dispatcher works every board on
 # this machine, reading these from it. Each project runs one task at a time.
+# Only projects with a Hermes part have a board.
 apply_limits() {
-  local n
-  n=$(reg_names | grep -c .) || true
+  local n=0 p
+  for p in $(reg_names); do
+    if has_hermes "$(tgt_get "$p")"; then n=$((n + 1)); fi
+  done
   quiet hermes -p default config set kanban.auto_decompose false
   quiet hermes -p default config set kanban.max_in_progress_per_profile 1
   quiet hermes -p default config set kanban.max_in_progress $((2 * n))
@@ -388,7 +495,9 @@ apply_limits() {
 
 failed=''
 if [ "$MODE" = one ]; then
-  install_project "$P_NAME" "$P_PATH"
+  if has_hermes "$P_TARGET"; then install_project "$P_NAME" "$P_PATH"; fi
+  if has_claude "$P_TARGET"; then install_claude_project "$P_NAME" "$P_PATH"; fi
+  tgt_set "$P_NAME" "$P_TARGET"
 else
   # Each project runs in its own background subshell, so that one failing project
   # (stop or a failed command) does not end the run. A subshell in an || list
@@ -399,68 +508,75 @@ else
       trap on_exit EXIT
       # A project keeps its own token, owner and models, never the caller's.
       unset BACKROOM_DEVELOPER_MODEL BACKROOM_REVIEWER_MODEL; TELEGRAM_BOT_TOKEN=''; TELEGRAM_OWNER_ID=''
-      creds "$n"
+      t=$(tgt_get "$n")
+      ! has_hermes "$t" || creds "$n"
       check_project "$n" "$(reg_path "$n")"
-      install_project "$n" "$P_PATH"
+      ! has_claude "$t" || has_hermes "$t" || check_dev_ready "$P_PATH"
+      if has_hermes "$t"; then install_project "$n" "$P_PATH"; fi
+      if has_claude "$t"; then install_claude_project "$n" "$P_PATH"; fi
     ) &
     wait $! || failed="$failed $n"
   done
 fi
-apply_limits
+[ "$NEED_CLAUDE" -eq 0 ] || install_claude_shared
+need_restart=0
+if [ "$NEED_HERMES" -eq 1 ]; then
+  apply_limits
 
-step "7/9 opencode headless exception"
-# shortcut: an existing block is left as it is; delete it by hand to refresh it.
-mkdir -p "$(dirname "$INSTR")"; touch "$INSTR"
-if grep -q 'BACKROOM_HEADLESS_START' "$INSTR"; then
-  did "already in $INSTR"
-else
-  printf '\n' >> "$INSTR"
-  from_ref opencode/headless-exception.md >> "$INSTR"
-  did "added to $INSTR"
-fi
-
-step "8/9 opencode superpowers plugin and skills"
-# opencode loads every file in plugins/ with no opencode.json, which is never edited.
-if [ -e "$OC/plugins/superpowers.js" ] || [ -L "$OC/plugins/superpowers.js" ] || grep -qs 'superpowers\.js' "$OC/opencode.json"; then
-  did "already loaded by opencode"
-else
-  mkdir -p "$OC/plugins"
-  ln -s "$SUPERPOWERS/.opencode/plugins/superpowers.js" "$OC/plugins/superpowers.js"
-  did "linked $OC/plugins/superpowers.js"
-fi
-# Each folder in opencode/skills/ is copied whole. A folder of the same name is
-# replaced only if it holds the marker this step writes, so a skill the owner
-# wrote stays.
-for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills"); do
-  dst="$OC/skills/$s"
-  if [ -e "$dst" ] && [ ! -f "$dst/.installed-by-backroom" ]; then
-    did "skill $s: left alone, $dst is not Backroom's"; continue
+  step "7/9 opencode headless exception"
+  # shortcut: an existing block is left as it is; delete it by hand to refresh it.
+  mkdir -p "$(dirname "$INSTR")"; touch "$INSTR"
+  if grep -q 'BACKROOM_HEADLESS_START' "$INSTR"; then
+    did "already in $INSTR"
+  else
+    printf '\n' >> "$INSTR"
+    from_ref opencode/headless-exception.md >> "$INSTR"
+    did "added to $INSTR"
   fi
-  rm -rf "$dst"; mkdir -p "$dst"
-  git -C "$HOME_REPO" archive "$REF" "opencode/skills/$s" | tar -x -C "$dst" --strip-components 3
-  : > "$dst/.installed-by-backroom"
-  did "skill $s"
-done
-for s in $(skill_dirs profiles/shared/skills); do
-  has_skill "profiles/developer/skills/$s" && continue # the developer's copy wins
-  put_skill "profiles/shared/skills/$s" "$OC/skills/${s##*/}"
-done
-for s in $(skill_dirs profiles/developer/skills); do
-  put_skill "profiles/developer/skills/$s" "$OC/skills/${s##*/}"
-done
 
-step "9/9 gateway"
-# Set up only when none is installed or running; a running one is never restarted.
-# The pattern is from docs/superpowers/decisions/2026-11-15-fresh-install-probes.md.
-gw=$(hermes -p default gateway status 2>&1) || true
-if printf '%s\n' "$gw" | grep -Eq 'Gateway is running|Gateway is supervised|Gateway service is (registered|not loaded)|[Gg]ateway service is (running|stopped)|Launchd plist:'; then
-  did "already set up"
-  need_restart=1
-else
-  quiet hermes -p default gateway install
-  quiet hermes -p default gateway start
-  did "installed and started"
-  need_restart=0
+  step "8/9 opencode superpowers plugin and skills"
+  # opencode loads every file in plugins/ with no opencode.json, which is never edited.
+  if [ -e "$OC/plugins/superpowers.js" ] || [ -L "$OC/plugins/superpowers.js" ] || grep -qs 'superpowers\.js' "$OC/opencode.json"; then
+    did "already loaded by opencode"
+  else
+    mkdir -p "$OC/plugins"
+    ln -s "$SUPERPOWERS/.opencode/plugins/superpowers.js" "$OC/plugins/superpowers.js"
+    did "linked $OC/plugins/superpowers.js"
+  fi
+  # Each folder in opencode/skills/ is copied whole. A folder of the same name is
+  # replaced only if it holds the marker this step writes, so a skill the owner
+  # wrote stays.
+  for s in $(git -C "$HOME_REPO" ls-tree --name-only "$REF:opencode/skills"); do
+    dst="$OC/skills/$s"
+    if [ -e "$dst" ] && [ ! -f "$dst/.installed-by-backroom" ]; then
+      did "skill $s: left alone, $dst is not Backroom's"; continue
+    fi
+    rm -rf "$dst"; mkdir -p "$dst"
+    git -C "$HOME_REPO" archive "$REF" "opencode/skills/$s" | tar -x -C "$dst" --strip-components 3
+    : > "$dst/.installed-by-backroom"
+    did "skill $s"
+  done
+  for s in $(skill_dirs profiles/shared/skills); do
+    has_skill "profiles/developer/skills/$s" && continue # the developer's copy wins
+    put_skill "profiles/shared/skills/$s" "$OC/skills/${s##*/}"
+  done
+  for s in $(skill_dirs profiles/developer/skills); do
+    put_skill "profiles/developer/skills/$s" "$OC/skills/${s##*/}"
+  done
+
+  step "9/9 gateway"
+  # Set up only when none is installed or running; a running one is never restarted.
+  # The pattern is from docs/superpowers/decisions/2026-11-15-fresh-install-probes.md.
+  gw=$(hermes -p default gateway status 2>&1) || true
+  if printf '%s\n' "$gw" | grep -Eq 'Gateway is running|Gateway is supervised|Gateway service is (registered|not loaded)|[Gg]ateway service is (running|stopped)|Launchd plist:'; then
+    did "already set up"
+    need_restart=1
+  else
+    quiet hermes -p default gateway install
+    quiet hermes -p default gateway start
+    did "installed and started"
+    need_restart=0
+  fi
 fi
 
 finished=1
@@ -470,12 +586,20 @@ if [ -n "$failed" ]; then
   for n in $failed; do printf 'install.sh: project %s failed. Fix it, then run install.sh again.\n' "$n" >&2; done
   exit 1
 fi
-printf '\n%s✓ Installed.%s Projects, each with its own bot and board:\n' "$green$bold" "$off"
-for n in $(reg_names); do printf '  %s  board %s  %s\n' "$n" "$n" "$(reg_path "$n")"; done
-if [ "$need_restart" -eq 1 ]; then
-  echo "The default gateway serves them. Restart it to load the settings:"
-  echo "  hermes -p default gateway restart"
+if [ "$NEED_HERMES" -eq 1 ]; then
+  printf '\n%s✓ Installed.%s Projects, each Hermes project with its own bot and board:\n' "$green$bold" "$off"
 else
-  echo "The default gateway is running and serves them."
+  printf '\n%s✓ Installed.%s Projects:\n' "$green$bold" "$off"
+fi
+for n in $(reg_names); do
+  t=$(tgt_get "$n")
+  if has_hermes "$t"; then printf '  %s  board %s  %s\n' "$n" "$n" "$(reg_path "$n")"; fi
+  if has_claude "$t"; then printf '  %s  claude  %s  start it with: backroom-claude %s\n' "$n" "$(reg_path "$n")" "$(reg_path "$n")"; fi
+done
+if [ "$NEED_HERMES" -eq 1 ] && [ "$need_restart" -eq 1 ]; then
+  echo "The default gateway serves the Hermes projects. Restart it to load the settings:"
+  echo "  hermes -p default gateway restart"
+elif [ "$NEED_HERMES" -eq 1 ]; then
+  echo "The default gateway is running and serves the Hermes projects."
 fi
 printf '%s  Check the install with: bash tests/check_install.sh%s\n' "$dim" "$off"

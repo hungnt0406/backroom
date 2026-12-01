@@ -17,7 +17,7 @@ git_as() { git -c user.name=test -c user.email=test@example.invalid "$@"; }
 
 H="$tmp/h"
 mkdir "$tmp/repo" "$tmp/stub" "$H" "$tmp/home"
-cp -R install.sh profiles bin opencode superpowers.pin "$tmp/repo/"
+cp -R install.sh profiles bin opencode claude claude-plugin superpowers.pin "$tmp/repo/"
 # The Backroom repo is a GitHub project too: it needs an origin and main.
 git -C "$tmp/repo" init -q -b main
 git -C "$tmp/repo" remote add origin git@github.com:me/backroom.git

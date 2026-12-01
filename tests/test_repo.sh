@@ -267,4 +267,94 @@ has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
 has templates/diagrams/sequence.drawio '<mxfile'
 has templates/diagrams/sequence.drawio 'umlLifeline'
 
+# claude-code-support: Claude Code denies everything opencode denies
+has claude/settings.json '"deny"'
+if python3 - <<'PYEOF'
+import json, sys
+oc = json.load(open("opencode.json"))["permission"]
+cc = json.load(open("claude/settings.json"))["permissions"]["deny"]
+need = []
+for pat, v in oc["bash"].items():
+    if v == "deny":
+        need.append("Bash(%s)" % pat)
+for pat, v in oc["external_directory"].items():
+    if v == "deny":
+        base = pat[:-2] if pat.endswith("/*") else pat
+        need += ["Read(%s/**)" % base, "Edit(%s/**)" % base]
+missing = [n for n in need if n not in cc]
+if missing:
+    print("missing: " + ", ".join(missing)); sys.exit(1)
+PYEOF
+then echo "ok   claude/settings.json denies all opencode.json denies"
+else echo "FAIL claude/settings.json denies all opencode.json denies"; fail=1
+fi
+has docs/superpowers/decisions/2026-11-29-claude-code-flags.md '**Decision**'
+
+# claude-code-support: the developer picks its runner by the model prefix
+has profiles/developer/SOUL.md 'claude-code/'
+has profiles/developer/SOUL.md 'bash ~/.hermes/profiles/developer-<project>/bin/run-claude.sh'
+has profiles/developer/SOUL.md 'Never start `claude` yourself'
+
+# claude-code-support: session subagents
+a=claude-plugin/agents
+has $a/backroom-developer.md 'name: backroom-developer'
+has $a/backroom-developer.md 'BACKROOM SESSION TASK'
+has $a/backroom-developer.md 'constraint-driven-development'
+has $a/backroom-developer.md 'test-driven development'
+has $a/backroom-developer.md 'docs/superpowers/decisions/'
+has $a/backroom-developer.md 'docs/superpowers/need-review/'
+has $a/backroom-developer.md 'Never push'
+has $a/backroom-developer.md 'OUTCOME: DONE'
+has $a/backroom-developer.md 'OUTCOME: DEVIATION'
+has $a/backroom-developer.md 'OUTCOME: FAILED'
+has $a/backroom-reviewer.md 'name: backroom-reviewer'
+has $a/backroom-reviewer.md 'BACKROOM SESSION TASK'
+has $a/backroom-reviewer.md 'Round 1: read the diff before'
+has $a/backroom-reviewer.md 'Round 2: run the work'
+has $a/backroom-reviewer.md 'Round 3: audit strictly against the spec'
+has $a/backroom-reviewer.md 'It was introduced by this change'
+has $a/backroom-reviewer.md 'merge-tree --write-tree'
+has $a/backroom-reviewer.md 'OUTCOME: APPROVED'
+has $a/backroom-reviewer.md 'OUTCOME: CHANGES'
+has $a/backroom-reviewer.md 'OUTCOME: DEVIATION'
+has $a/backroom-reviewer.md 'Never edit the work under review'
+lacks $a/backroom-reviewer.md 'git push'
+lacks $a/backroom-reviewer.md 'gh pr create'
+lacks $a/backroom-developer.md 'kanban_'
+lacks $a/backroom-reviewer.md 'kanban_'
+
+# claude-code-support: the session PM
+p=claude-plugin/pm.md
+has $p '# Backroom PM (Claude Code session)'
+has $p 'You never write code'
+has $p 'at most 10 questions per feature'
+has $p 'git -C "$repo" worktree add "$repo/.worktrees/feature/<slug>" -b feature/<slug> origin/dev'
+has $p 'templates/spec-template.md'
+has $p 'writing-plans'
+has $p 'Mode:'
+has $p 'Developer model:'
+has $p 'Reviewer model:'
+has $p 'backroom-developer'
+has $p 'backroom-reviewer'
+has $p 'BACKROOM SESSION TASK'
+has $p 'base: '
+has $p '`start: ` followed by'
+has $p 'Before every developer run, including a retry after FAILED or CHANGES'
+has $p 'log <start>..HEAD'
+lacks $p 'log <base>..HEAD'
+has $p 'A reviewer rejected the previous attempt'
+has $p 'A previous attempt failed'
+has $p 'docs/superpowers/need-review/'
+has $p 'backroom-pr-<slug>.md'
+has $p 'backroom-claude --open-pr <slug>'
+has $p 'gh pr create --base main --head dev'
+has $p 'merge --ff-only origin/dev'
+has $p 'backroom-merge.lock'
+has $p 'Never push'
+lacks $p 'kanban'
+lacks $p 'Telegram'
+lacks $p '[SILENT]'
+lacks $p 'install.sh'
+lacks $p 'gateway'
+
 exit "$fail"

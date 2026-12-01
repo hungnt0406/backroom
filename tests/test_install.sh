@@ -10,7 +10,7 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
 mkdir "$tmp/repo" "$tmp/stub" "$tmp/h" "$tmp/home" "$tmp/hidden"
-cp -R install.sh profiles bin opencode "$tmp/repo/"
+cp -R install.sh profiles bin opencode claude claude-plugin "$tmp/repo/"
 # A local fork stands in for the real one: two commits, so a test can tell the
 # pinned (first) commit from the tip. The real superpowers.pin is checked in
 # test_repo.sh; the sandbox repo gets a pin that points at the fixture.
@@ -54,6 +54,10 @@ for s in brainstorming writing-plans; do
   echo "# $s" > "$tmp/sp/skills/$s/SKILL.md"
 done
 mkdir -p "$tmp/sp/.opencode/plugins"; echo "// plugin" > "$tmp/sp/.opencode/plugins/superpowers.js"
+# The Claude Code plugin manifest, which only the claude target needs.
+mkdir -p "$tmp/sp/.claude-plugin"; echo '{}' > "$tmp/sp/.claude-plugin/plugin.json"
+# A fork folder with skills and the opencode plugin, but no Claude Code manifest.
+cp -R "$tmp/sp" "$tmp/sp-noclaude"; rm -rf "$tmp/sp-noclaude/.claude-plugin"
 # A fork folder that has the plugin but no skills.
 mkdir -p "$tmp/sp-noskills/.opencode/plugins"; echo "// plugin" > "$tmp/sp-noskills/.opencode/plugins/superpowers.js"
 echo "existing instructions" > "$tmp/instr.md"
@@ -940,5 +944,133 @@ if [ "$f1" = 1 ] && [ "$rc" -eq 0 ] && same_skill "profiles/shared/skills/$dw" "
 else
   bad "a skill whose first copy failed is installed by the next install (got $rc)"
 fi
+
+# claude-code-support: the Claude Code runner and its files are installed
+install
+d="$tmp/h/profiles/developer-backroom"
+for f in bin/run-claude.sh bin/claude-settings.json bin/claude-headless.md bin/superpowers-dir; do
+  if [ -s "$d/$f" ]; then ok "developer has $f"; else bad "developer has $f"; fi
+done
+if [ -x "$d/bin/run-claude.sh" ]; then ok "run-claude.sh is executable"; else bad "run-claude.sh is executable"; fi
+if [ "$(cat "$d/bin/superpowers-dir")" = "$tmp/sp" ]; then ok "superpowers-dir names the fork"; else bad "superpowers-dir names the fork"; fi
+if [ -f "$d/claude-plugin/.claude-plugin/plugin.json" ] && [ -f "$d/claude-plugin/skills/drawio/.installed-by-backroom" ] \
+  && [ -f "$d/claude-plugin/skills/constraint-driven-development/SKILL.md" ]; then
+  ok "developer claude-plugin has the manifest and Backroom's skills"
+else bad "developer claude-plugin has the manifest and Backroom's skills"; fi
+if [ ! -e "$d/claude-plugin/pm.md" ]; then ok "developer claude-plugin has no pm.md"; else bad "developer claude-plugin has no pm.md"; fi
+# A claude-code/ developer model needs claude, not an opencode listing.
+cat > "$tmp/stub/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$STUB_LOG"
+exit 0
+EOF
+chmod +x "$tmp/stub/claude"
+: > "$tmp/log"
+out=$(install_out BACKROOM_DEVELOPER_MODEL=claude-code/opus); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'BACKROOM_DEVELOPER_MODEL=claude-code/opus' "$pm/.env" && ! grep -q '^opencode models' "$tmp/log"; then
+  ok "claude-code/ model is accepted without asking opencode"
+else bad "claude-code/ model is accepted without asking opencode"; fi
+rm -f "$tmp/stub/claude"
+out=$(install_out HERMES_HOME="$tmp/h-noclaude" BACKROOM_DEVELOPER_MODEL=claude-code/opus); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude is not installed'; then
+  ok "claude-code/ model without claude stops"
+else bad "claude-code/ model without claude stops"; fi
+install_out BACKROOM_DEVELOPER_MODEL=cliproxy/claude-sonnet-5-5 >/dev/null
+
+# claude-code-support: --target is checked, saved and kept
+T="$tmp/h/backroom/targets"
+out=$(raw_out -- --project "$tmp/repo-proj" --name backroom --target nope); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'invalid target nope'; then ok "an unknown target stops"; else bad "an unknown target stops"; fi
+out=$(raw_out -- --target both); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--target goes with --project and --name'; then ok "--target alone stops"; else bad "--target alone stops"; fi
+install
+if [ "$(grep '^backroom ' "$T")" = "backroom hermes" ]; then ok "a project with no --target is saved as hermes"; else bad "a project with no --target is saved as hermes"; fi
+# A claude that is installed and logged in, for every run with a claude part.
+cat > "$tmp/stub/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$STUB_LOG"
+[ "$1 $2" = "auth status" ] && printf '{"loggedIn": true}\n'
+exit 0
+EOF
+chmod +x "$tmp/stub/claude"
+raw_out -- --project "$tmp/repo-proj" --name backroom --target both >/dev/null
+if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "--target both is saved"; else bad "--target both is saved"; fi
+if grep -Fxq 'TELEGRAM_BOT_TOKEN=fake-token' "$pm/.env"; then ok "both keeps the Hermes team"; else bad "both keeps the Hermes team"; fi
+if [ -s "$tmp/h/backroom/claude/pm.md" ] && [ -x "$tmp/home/.local/bin/backroom-claude" ]; then ok "both adds the Claude Code side"; else bad "both adds the Claude Code side"; fi
+raw_out -- >/dev/null
+if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "install.sh with no flags keeps each target"; else bad "install.sh with no flags keeps each target"; fi
+raw_out -- --project "$tmp/repo-proj" --name backroom >/dev/null
+if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "no --target keeps an installed project's target"; else bad "no --target keeps an installed project's target"; fi
+raw_out -- --project "$tmp/repo-proj" --name backroom --target hermes >/dev/null
+if [ "$(grep -c '^backroom ' "$T")" = 1 ] && [ "$(grep '^backroom ' "$T")" = "backroom hermes" ]; then ok "one line per project"; else bad "one line per project"; fi
+rm -f "$tmp/stub/claude"
+
+# claude-code-support: --target claude needs no Hermes
+mkdir -p "$tmp/cstub"
+cat > "$tmp/cstub/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$STUB_LOG"
+[ "$1 $2" = "auth status" ] && printf '{"loggedIn": %s}\n' "${STUB_CLAUDE_LOGGED_IN:-true}"
+exit 0
+EOF
+chmod +x "$tmp/cstub/claude"
+mkproj "$tmp/repo-c" "git@github.com:me/repo-c.git"
+claude_out() { # claude_out [VAR=value ...]: install repo-c as "cproj", claude target, no hermes or opencode
+  env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
+    PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$tmp/hc" SUPERPOWERS_DIR="$tmp/sp" \
+    OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main "$@" \
+    bash "$tmp/repo/install.sh" --project "$tmp/repo-c" --name cproj --target claude 2>&1
+}
+mkdir -p "$tmp/chome"
+out=$(claude_out); rc=$?
+c="$tmp/hc/backroom/claude"
+if [ "$rc" -eq 0 ]; then ok "claude target installs with no Hermes, token or owner id"; else bad "claude target installs with no Hermes, token or owner id: $out"; fi
+if [ ! -d "$tmp/hc/profiles" ]; then ok "claude target creates no Hermes profiles"; else bad "claude target creates no Hermes profiles"; fi
+if [ ! -e "$tmp/instr-c.md" ]; then ok "claude target leaves opencode alone"; else bad "claude target leaves opencode alone"; fi
+for f in settings.json pm.md superpowers-dir backroom-home plugin/.claude-plugin/plugin.json plugin/agents/backroom-developer.md plugin/agents/backroom-reviewer.md plugin/skills/drawio/SKILL.md plugin/skills/constraint-driven-development/SKILL.md; do
+  if [ -s "$c/$f" ]; then ok "claude home has $f"; else bad "claude home has $f"; fi
+done
+if [ "$(cat "$c/backroom-home")" = "$tmp/repo" ]; then ok "backroom-home names the Backroom repo"; else bad "backroom-home names the Backroom repo"; fi
+if [ ! -e "$c/plugin/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the plugin has no pm.md"; fi
+if [ -x "$tmp/chome/.local/bin/backroom-claude" ] && cmp -s bin/backroom-claude "$tmp/chome/.local/bin/backroom-claude"; then ok "backroom-claude is on the PATH"; else bad "backroom-claude is on the PATH"; fi
+if grep -Fxq "cproj $tmp/repo-c" "$tmp/hc/backroom/projects" && grep -Fxq 'cproj claude' "$tmp/hc/backroom/targets"; then ok "the project is registered as claude"; else bad "the project is registered as claude"; fi
+if git -C "$tmp/repo-c" show-ref --verify --quiet refs/heads/dev; then ok "claude target creates dev"; else bad "claude target creates dev"; fi
+if [ "$(git -C "$tmp/repo-c" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "claude target puts the checkout on dev"; else bad "claude target puts the checkout on dev"; fi
+if [ ! -e "$tmp/chome/.claude" ]; then ok "nothing is written to ~/.claude"; else bad "nothing is written to ~/.claude"; fi
+if printf '%s' "$out" | grep -Fq 'start it with: backroom-claude'; then ok "the summary says how to start a session"; else bad "the summary says how to start a session"; fi
+if ! printf '%s' "$out" | grep -Fq 'gateway'; then ok "no gateway note for a claude-only install"; else bad "no gateway note for a claude-only install"; fi
+# No flags: the saved claude target is kept and still needs no Hermes.
+out=$(env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
+  PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$tmp/hc" SUPERPOWERS_DIR="$tmp/sp" \
+  OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main bash "$tmp/repo/install.sh" 2>&1); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(grep '^cproj ' "$tmp/hc/backroom/targets")" = "cproj claude" ] && [ ! -d "$tmp/hc/profiles" ]; then
+  ok "install.sh with no flags keeps a claude project"; else bad "install.sh with no flags keeps a claude project: $out"; fi
+out=$(claude_out SUPERPOWERS_DIR="$tmp/sp-noclaude" HERMES_HOME="$tmp/hc3"); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'no .claude-plugin/plugin.json' && [ ! -e "$tmp/hc3/backroom/projects" ]; then
+  ok "a fork with no Claude Code manifest stops the claude target"; else bad "a fork with no Claude Code manifest stops the claude target"; fi
+out=$(claude_out STUB_CLAUDE_LOGGED_IN=false HERMES_HOME="$tmp/hc4"); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude auth login' && [ ! -e "$tmp/hc4/backroom/projects" ]; then ok "claude not logged in stops"; else bad "claude not logged in stops"; fi
+rm "$tmp/cstub/claude"
+out=$(claude_out HERMES_HOME="$tmp/hc2"); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude is not installed' && [ ! -e "$tmp/hc2/backroom/projects" ]; then ok "no claude stops before any change"; else bad "no claude stops before any change"; fi
+
+# A claude-target project whose checkout is off dev with uncommitted work is refused before any change.
+cat > "$tmp/cstub/claude" <<'EOF'
+#!/usr/bin/env bash
+echo "claude $*" >> "$STUB_LOG"
+[ "$1 $2" = "auth status" ] && printf '{"loggedIn": %s}\n' "${STUB_CLAUDE_LOGGED_IN:-true}"
+exit 0
+EOF
+chmod +x "$tmp/cstub/claude"
+mkproj "$tmp/repo-c2" "git@github.com:me/repo-c2.git"
+echo dirty >> "$tmp/repo-c2/f"
+out=$(env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
+  PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$tmp/hc3" SUPERPOWERS_DIR="$tmp/sp" \
+  OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main \
+  bash "$tmp/repo/install.sh" --project "$tmp/repo-c2" --name cproj2 --target claude 2>&1); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'has uncommitted changes and is not on dev' \
+  && [ "$(git -C "$tmp/repo-c2" rev-parse --abbrev-ref HEAD)" = main ] && [ ! -e "$tmp/hc3/backroom/projects" ]; then
+  ok "claude target refuses a dirty checkout off dev before any change"
+else bad "claude target refuses a dirty checkout off dev before any change"; fi
 
 exit "$fail"
