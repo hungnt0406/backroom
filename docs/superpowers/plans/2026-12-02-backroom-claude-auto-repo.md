@@ -424,3 +424,40 @@ Also change "Never push." in the Never list and the promotion section to "Never 
 - [ ] **Step 6: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
 
 - [ ] **Step 7: Commit** `git add claude-plugin/pm.md tests docs CHANGELOG.md && git commit -m "docs: /backroom:pm, --claude-scope and push approval"`
+
+---
+
+### Task 7: The push guard asks only for exact safe forms
+
+Added 2026-12-02 after the final review (`t_0cf63d3a`) found two more pushes of `main` that the guard only asked about: `b=main; git push origin "$b"` and `git checkout main && git push origin`. Owner decision: `docs/superpowers/need-review/2026-12-02-push-guard-allowlist.md`. The guard becomes an allowlist (spec story 4 scenario 2c, FR-005).
+
+**Files:**
+- Modify: `claude-plugin/hooks/push-guard`, `tests/test_push_guard.sh`
+- Create: a decision record in `docs/superpowers/decisions/` for any choice the plan does not make
+
+- [ ] **Step 1: Failing tests.** In `tests/test_push_guard.sh`, using valid hook JSON as the existing tests do, with the project checkout on `feature/x` (no upstream) unless a case says otherwise:
+  - ask: `git push -u origin feature/x`, `git push --set-upstream origin feature/x`, `git push origin feature/x`, `git push origin fix-1.2_b`, `git push` (on `feature/x`, no upstream), `git push` (on `feature/x` with upstream `origin/feature/x`), `backroom-claude --open-pr my-feature`.
+  - deny, each with a reason that contains `git push -u origin <branch>`: `b=main; git push origin "$b"`, `b=dev; git push origin "$b"`, `git push origin $b`, `git checkout main && git push origin`, `git switch dev && git push origin`, `git push origin "feature/x"`, `git push origin feature/x; echo hi`, `git push origin feature/x && echo hi`, `echo hi && git push origin feature/x`, `git push origin main`, `git push origin dev`, `git push origin HEAD`, `git push origin refs/heads/feature/x`, `git push origin feature/x:main`, `git push upstream feature/x`, `git push -f origin feature/x`, `git push --no-verify origin feature/x`, `git push origin feature/x feature/y`, `git push origin \\<newline>feature/x`, `git -c push.default=matching push`, `backroom-claude --open-pr main`, `backroom-claude --open-pr x; git push origin main`, `GIT_DIR=.git git push origin feature/x`.
+  - deny `git push` when: the checkout is on `main`; on `dev`; detached; on `feature/x` with upstream `origin/main`; with `push.default` set to `matching` or `upstream`.
+  - deny `git push origin feature/x` when the repo has `remote.origin.push` set.
+  - deny for unreadable input holding `push`; nothing for unreadable input without it.
+  - none: `git stash push -m x`, `git status`, `echo push`, and any push in an unregistered or Hermes-only repo.
+  Remove or rewrite the existing tests that expect `ask` for forms that are now denied (for example `cd sub && git push origin feature/x` and continued feature pushes).
+
+- [ ] **Step 2: Run** `bash tests/test_push_guard.sh`. Expected: the new lines FAIL.
+
+- [ ] **Step 3: Rewrite the decision part of `push-guard`.** Keep the input reading, `backroom-project` check and JSON output. Replace the parsing and deny lists with:
+  - A command is a push if, after removing every `stash push`, it matches `(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)` and holds `git`, or it holds `--open-pr`. Not a push: print nothing.
+  - Trim leading and trailing spaces. The command must hold only letters, digits, spaces and `._/-:=+` characters is NOT the test; the test is that the whole trimmed command matches one of these anchored regexes (one or more spaces between words, nothing else):
+    - `^git push (-u |--set-upstream )?origin ([A-Za-z0-9][A-Za-z0-9._/-]*)$` with the branch not `main`, `dev`, `HEAD`, not starting with `refs/`, and `git -C "$cwd" config --get-all remote.origin.push` empty;
+    - `^git push$` with the checks of story 4 scenario 2c (`git -C "$cwd" symbolic-ref -q --short HEAD`, `git -C "$cwd" rev-parse --abbrev-ref --symbolic-full-name @{u}`, `git -C "$cwd" config push.default`);
+    - `^backroom-claude --open-pr ([a-z0-9][a-z0-9-]*)$` with the slug not `main` or `dev`.
+  - Match: `ask`, reason `Backroom: push needs your OK`. No match: `deny`, reason `Backroom: only these pushes are allowed here: git push -u origin <branch>, git push origin <branch>, git push (on a feature branch), backroom-claude --open-pr <slug>. Run one of them by itself from the project folder.`
+  - Unreadable input holding `push`: `deny` with the same reason.
+  - bash 3.2, sed and grep only.
+
+- [ ] **Step 4: Docs.** In `docs/usage.md`, replace the list of blocked pushes with the list of allowed forms and the sentence that every other push is blocked.
+
+- [ ] **Step 5: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 6: Commit** `git add claude-plugin/hooks/push-guard tests/test_push_guard.sh docs/usage.md docs/superpowers/decisions && git commit -m "fix: the push guard asks only for exact safe push forms"`

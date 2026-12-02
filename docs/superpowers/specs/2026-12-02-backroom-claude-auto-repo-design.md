@@ -111,6 +111,27 @@ a prompt in an interactive `bypassPermissions` session.
    is denied, with a reason that says to run a plain `git push` from the
    project folder instead. A plain `git push` or `git push -u origin
    feature/<slug>` from the session's folder still asks.
+2c. **Given** the same, **when** a command holds a push (a `git` command with a
+   `push` subcommand other than `git stash push`, or `backroom-claude
+   --open-pr`), **then** the guard asks only if the whole command is exactly
+   one of these safe forms, and denies everything else, with a reason that
+   lists the safe forms (owner decision,
+   `docs/superpowers/need-review/2026-12-02-push-guard-allowlist.md`):
+   - `git push -u origin <branch>`, `git push --set-upstream origin <branch>`
+     or `git push origin <branch>`, where `<branch>` is plain text (letters,
+     digits, `.`, `_`, `/`, `-`, starting with a letter or digit), is not
+     `main`, `dev` or `HEAD`, does not start with `refs/`, and the repo has no
+     `remote.origin.push` setting;
+   - `git push`, only if the current branch is not `main`, `dev` or detached,
+     its upstream is unset or `origin/<the same name>`, and `push.default` is
+     unset, `simple` or `current`;
+   - `backroom-claude --open-pr <slug>`, with `<slug>` as `--open-pr` accepts
+     it and not `main` or `dev`.
+
+   A command with anything else (a variable, a quote, `;`, `&&`, `|`, a line
+   continuation, a branch switch before the push, an extra option) is denied.
+   This replaces the deny lists of scenarios 2 and 2b as the rule; their cases
+   stay denied.
 3. **Given** a repo that is not a registered `claude` or `both` project,
    **when** any command runs, **then** the hook does nothing.
 4. **Given** a headless run (the Hermes developer's `run-claude.sh`), **when**
@@ -180,6 +201,9 @@ plugin:
   in doubt it denies: the guard only asks for a push whose repo and target it
   can read for certain from the command text and the session's folder (owner
   decision, `docs/superpowers/need-review/2026-12-02-push-guard-deny-when-unsure.md`).
+  The guard is an allowlist: it asks only for the exact safe forms of story 4
+  scenario 2c and denies every other command that holds a push
+  (`docs/superpowers/need-review/2026-12-02-push-guard-allowlist.md`).
 - **FR-006** The plugin bundles every superpowers skill that `claude-plugin/pm.md`
   or the two agent files name, copied from the superpowers fork at install
   time, in addition to the skills it bundles today. A test fails if a named
@@ -237,7 +261,7 @@ plugin:
 |---|---|
 | `backroom-claude` with no path outside a git repo | Stops, names `backroom-claude <repo>`, starts nothing. |
 | `/backroom:pm` outside a Backroom project | Says so, names the install command, does nothing else. |
-| The hook cannot read its input | It returns `ask` for any input holding `git push`, and nothing otherwise. A push never runs unasked in a Backroom project. |
+| The hook cannot read its input | It returns `deny` for any input holding `push`, and nothing otherwise. A push never runs unasked in a Backroom project. |
 | A push is denied | Claude Code shows the hook's reason; the PM tells the owner and does not retry another way. |
 | The guard cannot read where a push goes (`-C`, `--git-dir`, command substitution, `eval` and the like) | Denied, with a reason that names the plain form to use. |
 | A `claude plugin` command fails during install | The installer stops at that step with the output; a rerun retries. |
