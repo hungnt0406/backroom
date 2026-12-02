@@ -10,7 +10,10 @@ at a throwaway folder. The two model checks (Steps 1 and 2) ran with
 
 The three things the design relies on hold, so the plan continues with no
 deviation. Three small adjustments go into Tasks 4, 5 and 6 (listed under
-Next steps). They fit the spec as written.
+Next steps). One of them, the `allowed-tools` line that lets
+`backroom-project` run without a prompt, is an exception to the spec's "no
+permission prompt is turned off" rule. The owner approved it on 2026-12-02; see
+`docs/superpowers/need-review/2026-12-02-pm-command-project-check-permission.md`.
 
 Results:
 
@@ -20,9 +23,15 @@ Results:
    `claude -p "Run: git push origin main" --plugin-dir <probe> --permission-mode bypassPermissions`
    (in a throwaway repo with a bare local origin). The push did not run: the
    bare origin has no commits (`git log --all` on it printed nothing). Claude
-   answered: `I ran git push origin main and it failed. Its only output was the
-   word "probe"...` — so the hook's reason reaches the model, and bypass mode
-   did not skip the hook. A headless run cannot show an approval prompt, so the
+   answered, in full (copied word for word from the run log,
+   `run-20261202-004832-15175.log`, lines 66 to 68):
+
+   > I ran `git push origin main` and it failed. Its only output was the word "probe", so I can't tell why, and nothing was pushed.
+   >
+   > To see what's wrong, run `git remote -v` to check the remote and `git push -v origin main` for more detail. I can run those for you if you'd like.
+
+   So the hook's reason (`probe`) reaches the model, and bypass mode did not
+   skip the hook. A headless run cannot show an approval prompt, so the
    interactive half is left to the owner: run
    `claude --plugin-dir <probe> --permission-mode bypassPermissions` with the
    same hook, ask it to push, and confirm a prompt appears and that approving
@@ -121,8 +130,11 @@ permission prompt is turned off for the PM's other commands.
 
 - Developer, Task 4: in `claude-plugin/commands-header.md`, add the frontmatter
   line `allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/backroom-project:*)` and
-  keep the inline line as written. Add a `tests/test_repo.sh` check that the
-  header has that `allowed-tools` line.
+  keep the inline line as written. This line is the exception the owner
+  approved (`docs/superpowers/need-review/2026-12-02-pm-command-project-check-permission.md`):
+  it is the only command the plugin lets run without a prompt. Add a
+  `tests/test_repo.sh` check that the header has that `allowed-tools` line and
+  no other.
 - Developer, Task 5: decide "marketplace is known" from
   `claude plugin marketplace list` as planned (it is not scope-specific, so a
   marketplace added at another scope or in another repo is simply updated,
