@@ -1,18 +1,17 @@
 #!/usr/bin/env bash
-# PreToolUse hook for Bash. In a Backroom claude project, a `git push` asks the
-# owner first; force, delete, mirror, all, and anything aimed at main or dev is
-# denied. `backroom-claude --open-pr` runs its own git push inside the launcher,
-# where no hook sees it, so that command asks too. Elsewhere it prints nothing.
+# PreToolUse hook for Bash. In a Backroom claude project the guard is an
+# allowlist: a command that holds a push (a git `push`, or `backroom-claude
+# --open-pr`, which pushes inside the launcher where no hook sees it) asks the
+# owner only if it is exactly one of the safe forms below; every other push is
+# denied. Elsewhere, and for commands without a push, it prints nothing.
 # Reads the hook JSON on stdin.
 set -uo pipefail
+export LC_ALL=C
 
-# `git`, optional global options (-C x, -c x=y, --git-dir x, --opt[=v]), then `push`.
-G='(^|[^[:alnum:]_./-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|-[-[:alnum:]]+(=[^[:space:]]+)?))*[[:space:]]+push([[:space:]]|$)'
-# `git` straight into an option and any words up to `push`: a global option with an
-# argument G cannot read (-C "a b"). Only used to find pushes that must be denied.
-U='(^|[^[:alnum:]_./-])git[[:space:]]+-[^;&|]*[[:space:]]push([[:space:]]|$)'
-# `backroom-claude ... --open-pr`: the launcher pushes feature/<slug> and opens the PR.
-O='(^|[^[:alnum:]_-])backroom-claude([[:space:]]+[^;&|]*)?[[:space:]]--open-pr([[:space:]]|$)'
+# a push: the word push (words like push-x do not count) with the word git, or --open-pr
+P='(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)'
+GIT='(^|[^[:alnum:]_-])git([^[:alnum:]_-]|$)'
+NO="Backroom: only these pushes are allowed here: git push -u origin <branch>, git push origin <branch>, git push (on a feature branch), backroom-claude --open-pr <slug>. Run one of them by itself from the project folder."
 
 say() { # say <ask|deny> <reason>
   local r
@@ -22,92 +21,53 @@ say() { # say <ask|deny> <reason>
 }
 
 in=$(cat)
-ph=$(printf '\001'); nl=$(printf '\003')
-# jstr <key>: the JSON string value of "key", unescaped (\n and \t become separators).
-# A shell line continuation (an odd run of backslashes, then a newline) is removed first,
-# as bash does; \\ is paired before \n so a literal backslash plus n is not a newline.
+ph=$(printf '\001')
+# jstr <key>: the JSON string value of "key", unescaped. \n becomes ; and \t a space, so a
+# newline can never look like a plain space; any other escape keeps its backslash. \\ is
+# paired first so a literal backslash plus n is not a newline.
 jstr() {
   printf '%s' "$in" \
     | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" \
-    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/$nl/g; s/\\\\t/ /g; s/\\\\\"/\"/g" \
-    | sed -E -e ':a' -e "s/(^|[^$ph])(($ph$ph)*)$ph$nl/\\1\\2/" -e 'ta' \
-    | sed "s/$nl/;/g; s/$ph/\\\\/g"
+    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/;/g; s/\\\\t/ /g; s/\\\\\"/\"/g; s/$ph/\\\\/g"
 }
 cmd=$(jstr command)
 if [ -z "$cmd" ]; then
-  if printf '%s' "$in" | grep -Eq "$G|$O"; then say ask "Backroom: could not read the command; check this push"; fi
+  if printf '%s' "$in" | grep -Eq "$P|--open-pr"; then say deny "$NO"; fi
   exit 0
 fi
-cmd=$(printf '%s' "$cmd" | tr -d "'\"") # quotes only hide words from the matches below
-printf '%s' "$cmd" | grep -Eq "$G|$U|$O" || exit 0
+pushy=$(printf '%s' "$cmd" | sed -E 's/stash[[:space:]]+push//g')
+if ! { printf '%s' "$pushy" | grep -Eq "$P" && printf '%s' "$pushy" | grep -Eq "$GIT"; } \
+  && ! printf '%s' "$cmd" | grep -Fq -- '--open-pr'; then exit 0; fi
 
 cwd=$(jstr cwd); cwd=${cwd:-.}
 "$(dirname "$0")/../bin/backroom-project" "$cwd" >/dev/null 2>&1 || exit 0
 
-# When the repo, folder or branch of a push cannot be read for certain, deny.
-unsure() {
-  if printf '%s' "$cmd" | grep -Eq "$G|$U"; then
-    say deny "Backroom: cannot tell where this push goes; run a plain git push from the project folder"
+n=$(printf '%s' "$cmd" | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')
+lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+# a name that is, or could be read as, a protected branch or HEAD
+protected() { case "$(lc "$1")" in main|dev|head|refs/*) return 0 ;; esac; return 1; }
+remote_push_set() { [ -n "$(git -C "$cwd" config --get-all remote.origin.push 2>/dev/null)" ]; }
+
+# git push [-u|--set-upstream] origin <branch>
+b=$(printf '%s' "$n" | sed -nE 's#^git push (-u |--set-upstream )?origin ([A-Za-z0-9][A-Za-z0-9._/-]*)$#\2#p')
+if [ -n "$b" ] && ! protected "$b" && ! remote_push_set; then say ask "Backroom: push needs your OK"; fi
+
+# git push, on a feature branch that pushes to the same name on origin
+if [ "$n" = "git push" ]; then
+  cur=$(git -C "$cwd" symbolic-ref -q --short HEAD 2>/dev/null)
+  up=$(git -C "$cwd" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) || up=
+  pd=$(git -C "$cwd" config push.default 2>/dev/null)
+  if [ -n "$cur" ] && ! protected "$cur" && ! remote_push_set \
+    && { [ -z "$up" ] || [ "$up" = "origin/$cur" ]; } \
+    && case "$pd" in ''|simple|current) true ;; *) false ;; esac; then
+    say ask "Backroom: push needs your OK"
   fi
-  say deny "Backroom: cannot tell where this --open-pr push goes; run backroom-claude --open-pr <slug> by itself from the project folder"
-}
-nsep=$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g')
-printf '%s' "$cmd" | grep -Eq '\$\(|`|GIT_(DIR|WORK_TREE)=|(^|[^[:alnum:]_])(eval|xargs)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(ba|z|da)?sh[[:space:]]+-[[:alnum:]]*c' && unsure
-printf '%s' "$cmd" | grep -Eo "$G|$U" | grep -E '(^|[[:space:]])(-C|--git-dir|--work-tree)|core\.worktree' >/dev/null && unsure
-# a cd must stay inside the checkout the session started in
-d=$(cd "$cwd" 2>/dev/null && pwd -P) || unsure
-top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)
-while IFS= read -r part; do
-  printf '%s' "$part" | grep -Eq '^[[:space:]({]*(cd|pushd)([[:space:]]|$)' || continue
-  t=$(printf '%s' "$part" | sed -E 's/^[[:space:]({]*(cd|pushd)[[:space:]]*//; s/[[:space:]]+$//')
-  case "$t" in ''|-*|*'$'*|*'~'*|*'*'*|*'?'*|*'['*) unsure ;; /*) c=$t ;; *) c=$d/$t ;; esac
-  d=$(cd "$c" 2>/dev/null && pwd -P) || unsure
-  [ "$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" = "$top" ] || unsure
-done <<EOF
-$(printf '%s' "$nsep" | tr ';' '\n')
-EOF
-if ! printf '%s' "$cmd" | grep -Eq "$G"; then
-  printf '%s' "$cmd" | grep -Eq "$O" && say ask "Backroom: backroom-claude --open-pr pushes the feature branch and opens a pull request; needs your OK"
-  exit 0
 fi
 
-deny() { say deny "Backroom: $1 is blocked; pushes to main and dev only happen by merged pull requests"; }
-cur=
-branch() { [ -n "$cur" ] || cur=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null); printf '%s' "$cur"; }
-protected() { case "$1" in main|dev|refs/heads/main|refs/heads/dev) return 0 ;; esac; return 1; }
+# backroom-claude --open-pr <slug>
+s=$(printf '%s' "$n" | sed -nE 's#^backroom-claude --open-pr ([a-z0-9][a-z0-9-]*)$#\1#p')
+if [ -n "$s" ] && [ "$s" != main ] && [ "$s" != dev ]; then
+  say ask "Backroom: backroom-claude --open-pr pushes the feature branch and opens a pull request; needs your OK"
+fi
 
-set -f
-# Every `git push` starts its own line, marked with $mk, so a later mention
-# (a comment, a substitution) never hides an earlier push.
-mk=$(printf '\002')
-marked=$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g')
-while printf '%s' "$marked" | grep -Eq "$G"; do
-  marked=$(printf '%s' "$marked" | sed -E "s/$G/\\1;$mk /g")
-done
-while IFS= read -r part; do
-  case "$part" in "$mk"*) ;; *) continue ;; esac
-  rest=$(printf '%s' "${part#"$mk"}" | tr -d "'\"()\`")
-  remote=; nref=0; want_repo=0
-  for w in $rest; do
-    if [ "$want_repo" -eq 1 ]; then remote=$w; want_repo=0; continue; fi
-    case "$w" in
-      --force|--force-with-lease|--force-with-lease=*|--force-if-includes|--mirror|--all|--delete) deny "$w" ;;
-      --repo=*) remote=${w#--repo=} ;;
-      --repo) want_repo=1 ;;
-      --*) ;;
-      -*[fd]*) deny "$w" ;;
-      -*) ;;
-      *)
-        if [ -z "$remote" ]; then remote=$w; continue; fi
-        nref=$((nref + 1))
-        case "$w" in +*|:*) deny "the refspec $w" ;; esac
-        dst=${w##*:}
-        case "$dst" in ''|HEAD|@) dst=$(branch) ;; esac
-        if protected "$dst"; then deny "a push to $dst"; fi ;;
-    esac
-  done
-  if [ "$nref" -eq 0 ] && protected "$(branch)"; then deny "a push from $(branch)"; fi
-done <<EOF
-$(printf '%s' "$marked" | tr ';' '\n')
-EOF
-say ask "Backroom: push needs your OK"
+say deny "$NO"

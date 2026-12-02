@@ -6,6 +6,8 @@ fail=0
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
+# the guard reads push.default and remote settings: keep the owner's git config out of it
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
 git_as() { git -c user.name=t -c user.email=t@example.invalid "$@"; }
 for r in proj other hproj; do
   git init -q -b main "$tmp/$r"; echo x > "$tmp/$r/f"; git -C "$tmp/$r" add -A; git_as -C "$tmp/$r" commit -qm i
@@ -25,148 +27,98 @@ out=$(bash "$bp" "$tmp/other"); rc=$?
 [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q '^not a Backroom project' && ok "an unregistered repo is not a project" || bad "an unregistered repo is not a project"
 bash "$bp" "$tmp/hproj" >/dev/null && bad "a hermes-only project is not a claude project" || ok "a hermes-only project is not a claude project"
 
+# The guard asks only for exact safe push forms and denies every other push.
 guard() { # guard <cwd> <command>: the guard's decision, or "none"
   local o
   o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | bash "$g")
-  case "$o" in *'"deny"'*) echo deny ;; *'"ask"'*) echo ask ;; '') echo none ;; *) echo "bad:$o" ;; esac
+  case "$o" in *'"deny"'*'git push -u origin <branch>'*) echo deny ;; *'"deny"'*) echo "deny-without-forms" ;; *'"ask"'*) echo ask ;; '') echo none ;; *) echo "bad:$o" ;; esac
 }
-expect() { # expect <decision> <cwd> <command>
+expect() { # expect <ask|deny|none> <cwd> <command>; a deny must list the safe forms
   local d; d=$(guard "$2" "$3")
   [ "$d" = "$1" ] && ok "$1: $3" || bad "$1: $3 (got $d)"
 }
-expect ask  "$tmp/proj" "git push -u origin feature/x"
-expect ask  "$tmp/proj" "git push"
-expect ask  "$tmp/proj" "cd sub && git push origin feature/x"
-expect none "$tmp/proj" "git status"
+G=$tmp/proj
+
+# ask: the exact safe forms, on a feature branch with no upstream
+for c in "git push -u origin feature/x" "git push --set-upstream origin feature/x" "git push origin feature/x" \
+  "git push origin fix-1.2_b" "git push" "backroom-claude --open-pr my-feature" "  git   push  -u  origin   feature/x  "; do
+  expect ask "$G" "$c"
+done
+# none: not a push, or not a Backroom claude project
+for c in "git stash push -m x" "git status" "echo push" "git -C . status" "git -C sub commit -m wip" 'echo $(date)' "backroom-claude" "backroom-claude $G" \
+  "echo --open-x" "git log"; do
+  expect none "$G" "$c"
+done
 expect none "$tmp/other" "git push --force origin main"
-expect none "$tmp/hproj" "git push origin main"
-for c in "git push --force origin feature/x" "git push -f origin feature/x" "git push -fu origin feature/x" \
-  "git push --force-with-lease origin feature/x" "git push --force-if-includes origin feature/x" \
-  "git push --mirror origin" "git push --all origin" "git push --delete origin feature/x" "git push -d origin feature/x" \
-  "git push origin +feature/x" "git push origin :feature/x" "git push origin main" "git push origin dev" \
-  "git push origin feature/x:main" "git push origin HEAD:refs/heads/dev" "git push origin refs/heads/main"; do
-  expect deny "$tmp/proj" "$c"
-done
-expect deny "$tmp/proj" "git -C sub push --force origin feature/x"
-expect deny "$tmp/proj" "git status && git push -f origin feature/x"
-expect deny "$tmp/proj" "git push origin 'main'"
-expect ask  "$tmp/proj" "git push origin feature/domain 2>&1"
-expect ask  "$tmp/proj" "git commit -m \\\"fix\\\" && git push origin HEAD"
-# a later "git push" in the same part (a comment, a substitution) must not hide an earlier real push
-for c in "git push origin main # git push origin feature/x" "git push origin dev # git push origin feature/x" \
-  "git push --force origin feature/x # git push origin feature/x" "git push -f origin feature/x # git push origin feature/x" \
-  "git push --delete origin feature/x # git push origin feature/x" "git push -d origin feature/x # git push origin feature/x" \
-  "git push origin :feature/x # git push origin feature/x" "git push origin +feature/x # git push origin feature/x" \
-  "git push --mirror origin # git push origin feature/x" "git push origin feature/x # git push origin main" \
-  "git push origin feature/x # git push --force origin feature/x" 'git push origin main $(git push origin feature/x)' \
-  "git push origin main git push origin feature/x"; do
-  expect deny "$tmp/proj" "$c"
-done
-expect ask "$tmp/proj" "git push origin feature/x # git push origin feature/y"
-expect ask "$tmp/proj" "git push origin feature/x # not a push"
-# the remote can be given with --repo; then the first word is a refspec
-for c in "git push --repo=origin main" "git push --repo origin main" "git push --repo=origin dev" "git push --repo origin dev" \
-  "git push --repo=origin refs/heads/main" "git push --repo=origin feature/x:main" "git push --repo=origin HEAD:dev" \
-  "git push --repo=origin :feature/x" "git push --repo origin :feature/x" "git push --repo=origin +feature/x" "git push --repo origin +feature/x" \
-  "git push --repo=origin --force feature/x" "git push --repo origin --force feature/x" \
-  "git push --repo=origin --delete feature/x" "git push --repo origin -d feature/x" "git push --repo=origin -fu feature/x" \
-  "git push --repo=origin feature/x main" "git push -u --repo origin main"; do
-  expect deny "$tmp/proj" "$c"
-done
-expect ask "$tmp/proj" "git push --repo=origin feature/x"
-expect ask "$tmp/proj" "git push --repo origin feature/x"
-expect ask "$tmp/proj" "git push --repo=origin"
-expect ask "$tmp/proj" "git push --repo origin"
-# A shell line continuation (backslash, newline) is removed before the command is read.
-# In the JSON the pair arrives as \\ then \n, written here with single quotes: '\\\n'.
-for c in 'git push origin \\\nmain' 'git push origin \\\ndev' 'git push origin \\\nrefs/heads/main' \
-  'git push origin feature/x:\\\nmain' 'git push origin ma\\\nin' 'gi\\\nt push origin main' 'git \\\npush origin main' \
-  'git push \\\n--force origin feature/x' 'git push -f \\\norigin feature/x' 'git push origin feature/x \\\n--force' \
-  'git push \\\n--delete origin feature/x' 'git push origin \\\n:feature/x' 'git push origin \\\n+feature/x' \
-  'git push --mirror \\\norigin' 'git push \\\n--all origin' 'git push origin \\\n\\\nmain'; do
-  expect deny "$tmp/proj" "$c"
-done
-expect ask "$tmp/proj" 'git push origin \\\nfeature/x'
-expect ask "$tmp/proj" 'git push \\\norigin \\\nfeature/x'
-expect ask "$tmp/proj" 'git push origin feature/\\\nx'
-# a literal backslash then n is not a newline; two backslashes then a newline is a separator, not a continuation
-expect ask "$tmp/proj" 'git push origin \\nmain'
-expect ask "$tmp/proj" 'git push origin feature/x \\\\\nmain'
-expect ask "$tmp/proj" 'git push origin feature/x\nmain'
-# `backroom-claude --open-pr <slug>` pushes inside the launcher, where no hook sees the git push:
-# the invocation itself asks the owner (a decline stops the whole command: no push, no PR).
-for c in "backroom-claude --open-pr backroom-claude-auto-repo" "bin/backroom-claude --open-pr x" "/usr/local/bin/backroom-claude --open-pr x" \
-  "cd sub && backroom-claude --open-pr x" "FOO=1 backroom-claude --open-pr x" "BACKROOM_CLAUDE_HOME=/tmp/c backroom-claude --open-pr x" \
-  "bash bin/backroom-claude --open-pr x" "backroom-claude --open-pr x 2>&1" "backroom-claude --open-pr 'x'"; do
-  expect ask "$tmp/proj" "$c"
-done
 expect none "$tmp/other" "backroom-claude --open-pr x"
+expect none "$tmp/hproj" "git push origin main"
 expect none "$tmp/hproj" "backroom-claude --open-pr x"
-expect none "$tmp/proj" "backroom-claude"
-expect none "$tmp/proj" "backroom-claude $tmp/proj"
-expect none "$tmp/proj" "echo --open-pr x"
-expect none "$tmp/proj" "my-backroom-claude --open-pr x"
-# the protected-push rules still apply next to it, and a launch the guard cannot place is denied
-for c in "backroom-claude --open-pr x && git push origin main" "backroom-claude --open-pr x; git push --force origin feature/x" \
-  "git push -d origin feature/x && backroom-claude --open-pr x" 'echo $(backroom-claude --open-pr x)' 'echo `backroom-claude --open-pr x`' \
-  'bash -c \"backroom-claude --open-pr x\"' 'eval \"backroom-claude --open-pr x\"' "echo x | xargs backroom-claude --open-pr" \
-  "GIT_DIR=.git backroom-claude --open-pr x" "cd /tmp && backroom-claude --open-pr x"; do
-  expect deny "$tmp/proj" "$c"
+
+# deny: everything else that holds a push, each with the safe forms in the reason
+for c in \
+  'b=main; git push origin \"$b\"' 'b=dev; git push origin \"$b\"' 'git push origin $b' \
+  "git checkout main && git push origin" "git switch dev && git push origin" \
+  'git push origin \"feature/x\"' "git push origin 'feature/x'" "git push origin feature/x; echo hi" "git push origin feature/x && echo hi" \
+  "echo hi && git push origin feature/x" "git push origin feature/x || echo hi" "git push origin feature/x | cat" "git push origin feature/x 2>&1" \
+  "git push origin feature/x # note" "cd sub && git push origin feature/x" "git push origin feature/x &" \
+  "git push origin main" "git push origin dev" "git push origin HEAD" "git push origin head" "git push origin Main" "git push origin DEV" \
+  "git push origin refs/heads/feature/x" "git push origin refs/heads/main" "git push origin feature/x:main" "git push origin HEAD:refs/heads/dev" \
+  "git push upstream feature/x" "git push -u upstream feature/x" "git push -f origin feature/x" "git push --no-verify origin feature/x" \
+  "git push origin feature/x feature/y" "git push -u origin" "git push origin" "git push -u" "git push --repo=origin feature/x" \
+  'git push origin \\\nfeature/x' 'git push \\\norigin feature/x' 'git push origin feature/\\\nx' \
+  "git -c push.default=matching push" "git -C . push -u origin feature/x" "git -C sub push --force origin feature/x" \
+  "git --git-dir=.git push origin feature/x" "git --git-dir .git push origin feature/x" "git --work-tree=. push origin feature/x" \
+  "git -c core.worktree=. push origin feature/x" 'git -C \"a b\" push origin feature/x' "git --no-pager push origin feature/x" \
+  "GIT_DIR=.git git push origin feature/x" "env GIT_WORK_TREE=. git push origin feature/x" "export GIT_DIR=.git && git push origin feature/x" \
+  'git push origin $(git branch --show-current)' 'git push origin `echo main`' 'eval \"git push origin feature/x\"' \
+  'bash -c \"git push origin feature/x\"' "sh -c 'git push origin feature/x'" "echo feature/x | xargs git push origin" \
+  "cd /tmp && git push origin feature/x" 'git commit -m \"push it\"' "git push origin feature/x # git push origin main" \
+  "git push origin main # git push origin feature/x" "git push --force origin feature/x # git push origin feature/x" \
+  "git push -fu origin feature/x" "git push --force-with-lease origin feature/x" "git push --force-if-includes origin feature/x" \
+  "git push --mirror origin" "git push --all origin" "git push --delete origin feature/x" "git push -d origin feature/x" \
+  "git push origin +feature/x" "git push origin :feature/x" "git push --repo origin main" \
+  "backroom-claude --open-pr main" "backroom-claude --open-pr dev" "backroom-claude --open-pr x; git push origin main" \
+  "backroom-claude --open-pr x && echo hi" "bin/backroom-claude --open-pr x" "bash bin/backroom-claude --open-pr x" \
+  "FOO=1 backroom-claude --open-pr x" "backroom-claude --open-pr 'x'" "backroom-claude --open-pr x 2>&1" "backroom-claude --open-pr X" \
+  "backroom-claude --open-pr" "backroom-claude --open-pr x y" "cd sub && backroom-claude --open-pr x" \
+  'echo $(backroom-claude --open-pr x)' "GIT_DIR=.git backroom-claude --open-pr x" "my-backroom-claude --open-pr x"; do
+  expect deny "$G" "$c"
 done
-out=$(printf '{"cwd":"%s","tool_input":{"command":"backroom-claude --open-pr x"}}' "$tmp/proj" | bash "$g")
+# a continuation arrives in the JSON as \\ then \n, a literal backslash and n as \\ then n
+expect deny "$G" 'git push origin \\nfeature/x'
+expect deny "$G" 'git push origin feature/x\nmain'
+
+# git push with no arguments depends on the checkout's state
+git -C "$G" remote add origin "$tmp/bare"
+git -C "$G" update-ref refs/remotes/origin/feature/x HEAD
+git -C "$G" update-ref refs/remotes/origin/main HEAD
+expect ask "$G" "git push"
+git -C "$G" config push.default simple; expect ask "$G" "git push"
+git -C "$G" config push.default current; expect ask "$G" "git push"
+for v in matching upstream nothing; do
+  git -C "$G" config push.default $v; expect deny "$G" "git push"
+done
+git -C "$G" config --unset push.default
+git -C "$G" branch -q --set-upstream-to=origin/feature/x; expect ask "$G" "git push"
+git -C "$G" branch -q --set-upstream-to=origin/main; expect deny "$G" "git push"
+git -C "$G" branch -q --unset-upstream
+git -C "$G" config remote.origin.push 'HEAD:main'; expect deny "$G" "git push"
+expect deny "$G" "git push origin feature/x"
+expect deny "$G" "git push -u origin feature/x"
+git -C "$G" config --unset-all remote.origin.push
+expect ask "$G" "git push origin feature/x"
+git -C "$G" checkout -q main; expect deny "$G" "git push"; expect deny "$G" "git push origin"
+expect deny "$G" "git push origin feature/x:main"; expect deny "$G" "git push origin HEAD"
+git -C "$G" checkout -q dev; expect deny "$G" "git push"
+git -C "$G" checkout -q --detach; expect deny "$G" "git push"
+git -C "$G" checkout -q feature/x
+expect ask "$G" "git push"
+
+# unreadable input
+out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without push: nothing" || bad "unreadable input without push: nothing"
+out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"deny"'*'git push -u origin <branch>'*) ok "unreadable input with push: deny" ;; *) bad "unreadable input with push: deny ($out)" ;; esac
+# the ask for --open-pr says what runs
+out=$(printf '{"cwd":"%s","tool_input":{"command":"backroom-claude --open-pr x"}}' "$G" | bash "$g")
 case "$out" in *'"permissionDecision":"ask"'*'--open-pr'*) ok "the open-pr ask says what runs" ;; *) bad "the open-pr ask says what runs: $out" ;; esac
-git -C "$tmp/proj" checkout -q main
-expect deny "$tmp/proj" "git push"
-expect deny "$tmp/proj" "git push origin"
-expect deny "$tmp/proj" "git push origin HEAD"
-expect deny "$tmp/proj" "git push --repo=origin"
-expect deny "$tmp/proj" "git push --repo origin"
-expect deny "$tmp/proj" "git push --repo origin HEAD"
-git -C "$tmp/proj" checkout -q feature/x
-# A push the guard cannot place is denied, and the reason names the plain form.
-unsure() { # unsure <cwd> <command>
-  local o
-  o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | bash "$g")
-  case "$o" in *'"deny"'*'plain git push'*) ok "deny, plain git push: $2" ;; *) bad "deny, plain git push: $2 (got $o)" ;; esac
-}
-git -C "$tmp/proj" worktree add -q "$tmp/proj/.worktrees/feature/m" main
-unsure "$tmp/proj" "git -C $tmp/proj/.worktrees/feature/m push origin"
-unsure "$tmp/proj" "git -C . push -u origin feature/x"
-unsure "$tmp/proj" "git --git-dir=.git push origin feature/x"
-unsure "$tmp/proj" "git --git-dir .git push origin feature/x"
-unsure "$tmp/proj" "git --work-tree=. push origin feature/x"
-unsure "$tmp/proj" "git --work-tree . push origin feature/x"
-unsure "$tmp/proj" "git -c core.worktree=. push origin feature/x"
-unsure "$tmp/proj" 'git -C \"a b\" push origin feature/x'
-unsure "$tmp/proj" 'git \"-C\" . push origin feature/x'
-unsure "$tmp/proj" "git --no-pager -C . push origin feature/x"
-unsure "$tmp/proj" "GIT_DIR=.git git push origin feature/x"
-unsure "$tmp/proj" "env GIT_WORK_TREE=. git push origin feature/x"
-unsure "$tmp/proj" "export GIT_DIR=.git && git push origin feature/x"
-unsure "$tmp/proj" 'git push origin $(git branch --show-current)'
-unsure "$tmp/proj" 'git push origin `echo main`'
-unsure "$tmp/proj" 'eval \"git push origin feature/x\"'
-unsure "$tmp/proj" 'bash -c \"git push origin feature/x\"'
-unsure "$tmp/proj" "sh -c 'git push origin feature/x'"
-unsure "$tmp/proj" "echo feature/x | xargs git push origin"
-# a cd that leaves the session's repo checkout
-unsure "$tmp/proj" "cd .worktrees/feature/m && git push origin"
-unsure "$tmp/proj" "cd $tmp/proj/.worktrees/feature/m && git push origin"
-unsure "$tmp/proj" "cd /tmp && git push origin feature/x"
-unsure "$tmp/proj" 'cd $HOME && git push origin feature/x'
-unsure "$tmp/proj" "cd nowhere && git push origin feature/x"
-unsure "$tmp/proj" "cd && git push origin feature/x"
-expect ask  "$tmp/proj" "git push"
-expect ask  "$tmp/proj" "git push -u origin feature/x"
-expect ask  "$tmp/proj" "git push origin HEAD"
-expect ask  "$tmp/proj" "cd sub && git push origin feature/x"
-expect ask  "$tmp/proj" "cd sub && cd .. && git push origin feature/x"
-expect ask  "$tmp/proj" 'git push origin \\\nfeature/x'
-expect none "$tmp/proj" "git -C . status"
-expect none "$tmp/proj" "git -C sub commit -m wip"
-expect none "$tmp/proj" 'echo $(date)'
-expect none "$tmp/proj" 'git commit -m \"push it\"'
-out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without git push: nothing" || bad "unreadable input without git push: nothing"
-out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"ask"'*) ok "unreadable input with git push: ask" ;; *) bad "unreadable input with git push: ask" ;; esac
 if grep -q '"PreToolUse"' claude-plugin/hooks/hooks.json && grep -Fq '${CLAUDE_PLUGIN_ROOT}/hooks/push-guard' claude-plugin/hooks/hooks.json; then ok "hooks.json registers the guard"; else bad "hooks.json registers the guard"; fi
 if [ "$fail" -eq 0 ]; then echo "push guard tests passed"; else exit 1; fi

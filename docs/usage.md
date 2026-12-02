@@ -119,7 +119,13 @@ Text after the command is your first message. In a repo that is not a registered
 
 ### Pushes
 
-In a session, a `git push` asks you to approve it. On a yes it runs. So does `backroom-claude --open-pr <slug>`: it pushes from inside the launcher, where no hook can see the `git push`, so the hook asks before the command starts. A no stops it before the push and before the pull request. These pushes are always blocked, whatever you answer: a force push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`), `--mirror`, `--all`, deleting a branch (`--delete`, `-d`, or a refspec starting with `:`), a refspec starting with `+`, and any push to `main` or `dev` (including a plain `git push` while on one of them). A push whose repo, folder or branch the guard cannot read from the command (`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`, `$(...)`, backticks, `eval`, `bash -c`, `sh -c`, `xargs`) is blocked too, with a reason that says to run a plain `git push` from the project folder. The Hermes developer's headless runs still cannot push at all.
+In a session, Backroom's guard asks you to approve a push only when the command is exactly one of these forms, run by itself from the project folder. On a yes it runs.
+
+- `git push -u origin <branch>`, `git push --set-upstream origin <branch>` or `git push origin <branch>`, where `<branch>` is a plain name (letters, digits, `.`, `_`, `/`, `-`), not `main`, `dev` or `HEAD`, and the repo has no `remote.origin.push` setting.
+- `git push`, only on a branch other than `main` or `dev` whose upstream is unset or the same name on `origin`, with `push.default` unset, `simple` or `current`.
+- `backroom-claude --open-pr <slug>`: it pushes from inside the launcher, where no hook can see the `git push`, so the guard asks before the command starts. A no stops it before the push and before the pull request.
+
+Every other push is blocked, whatever you answer, and the reason lists these forms. That includes force pushes, `--mirror`, `--all`, deleting a branch, any push to `main` or `dev`, a push with a variable, a quote, `;`, `&&`, `|`, a line continuation or a branch switch in the same command, and `git -C`, `--git-dir`, `--work-tree`, `$(...)`, `eval`, `bash -c` or `xargs`. A command that only mentions the word push next to `git` (a commit message, say) is blocked too; reword it. The Hermes developer's headless runs still cannot push at all.
 
 When the final review is approved, the PM asks whether to open the pull request. On your yes it runs this, from the repo, and you approve it when Claude Code asks (the push and the pull request are one approval):
 
