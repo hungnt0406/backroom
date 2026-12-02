@@ -958,6 +958,10 @@ if [ -f "$d/claude-plugin/.claude-plugin/plugin.json" ] && [ -f "$d/claude-plugi
   ok "developer claude-plugin has the manifest and Backroom's skills"
 else bad "developer claude-plugin has the manifest and Backroom's skills"; fi
 if [ ! -e "$d/claude-plugin/pm.md" ]; then ok "developer claude-plugin has no pm.md"; else bad "developer claude-plugin has no pm.md"; fi
+# Headless runs keep the plugin they had: no command, no hook, no project check.
+if [ ! -e "$d/claude-plugin/hooks" ] && [ ! -e "$d/claude-plugin/commands" ] && [ ! -e "$d/claude-plugin/bin" ]; then
+  ok "developer claude-plugin has no hooks, commands or scripts"
+else bad "developer claude-plugin has no hooks, commands or scripts"; fi
 # A claude-code/ developer model needs claude, not an opencode listing.
 cat > "$tmp/stub/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -1021,17 +1025,37 @@ claude_out() { # claude_out [VAR=value ...]: install repo-c as "cproj", claude t
     OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main "$@" \
     bash "$tmp/repo/install.sh" --project "$tmp/repo-c" --name cproj --target claude 2>&1
 }
-mkdir -p "$tmp/chome"
+mkdir -p "$tmp/chome" "$tmp/hc/backroom/claude/plugin" # a plugin folder from an older install
 out=$(claude_out); rc=$?
 c="$tmp/hc/backroom/claude"
 if [ "$rc" -eq 0 ]; then ok "claude target installs with no Hermes, token or owner id"; else bad "claude target installs with no Hermes, token or owner id: $out"; fi
 if [ ! -d "$tmp/hc/profiles" ]; then ok "claude target creates no Hermes profiles"; else bad "claude target creates no Hermes profiles"; fi
 if [ ! -e "$tmp/instr-c.md" ]; then ok "claude target leaves opencode alone"; else bad "claude target leaves opencode alone"; fi
-for f in settings.json session-settings.json pm.md superpowers-dir backroom-home plugin/.claude-plugin/plugin.json plugin/agents/backroom-developer.md plugin/agents/backroom-reviewer.md plugin/skills/drawio/SKILL.md plugin/skills/constraint-driven-development/SKILL.md; do
+for f in settings.json session-settings.json pm.md superpowers-dir backroom-home \
+  marketplace/backroom/.claude-plugin/plugin.json marketplace/backroom/agents/backroom-developer.md marketplace/backroom/agents/backroom-reviewer.md \
+  marketplace/backroom/skills/drawio/SKILL.md marketplace/backroom/skills/constraint-driven-development/SKILL.md; do
   if [ -s "$c/$f" ]; then ok "claude home has $f"; else bad "claude home has $f"; fi
 done
 if [ "$(cat "$c/backroom-home")" = "$tmp/repo" ]; then ok "backroom-home names the Backroom repo"; else bad "backroom-home names the Backroom repo"; fi
-if [ ! -e "$c/plugin/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the plugin has no pm.md"; fi
+if [ ! -e "$c/marketplace/backroom/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the plugin has no pm.md"; fi
+m="$c/marketplace"; pl="$m/backroom"
+for f in .claude-plugin/marketplace.json backroom/.claude-plugin/plugin.json backroom/commands/pm.md \
+  backroom/hooks/hooks.json backroom/hooks/push-guard backroom/bin/backroom-project backroom/backroom.conf \
+  backroom/agents/backroom-developer.md backroom/skills/drawio/SKILL.md \
+  backroom/skills/brainstorming/SKILL.md backroom/skills/writing-plans/SKILL.md; do
+  if [ -s "$m/$f" ]; then ok "plugin has $f"; else bad "plugin has $f"; fi
+done
+grep -q '"name": *"backroom-local"' "$m/.claude-plugin/marketplace.json" && ok "marketplace is backroom-local" || bad "marketplace is backroom-local"
+grep -Fq '"source":"./backroom"' "$m/.claude-plugin/marketplace.json" && ok "marketplace points at the plugin folder" || bad "marketplace points at the plugin folder"
+[ -x "$pl/hooks/push-guard" ] && [ -x "$pl/bin/backroom-project" ] && ok "plugin scripts are executable" || bad "plugin scripts are executable"
+grep -Fxq "registry=$tmp/hc/backroom/projects" "$pl/backroom.conf" && grep -Fxq "targets=$tmp/hc/backroom/targets" "$pl/backroom.conf" \
+  && grep -Fxq "backroom_home=$tmp/repo" "$pl/backroom.conf" && ok "backroom.conf names the registry, targets and home" || bad "backroom.conf names the registry, targets and home"
+head -n 1 "$pl/commands/pm.md" | grep -Fxq -- '---' && tail -n +2 "$pl/commands/pm.md" | grep -Fq "$(sed -n 1p claude-plugin/pm.md)" && ok "/backroom:pm holds the PM instructions" || bad "/backroom:pm holds the PM instructions"
+grep -Fq 'backroom-project' "$pl/commands/pm.md" && grep -Fq '$ARGUMENTS' "$pl/commands/pm.md" && ok "/backroom:pm checks the project first" || bad "/backroom:pm checks the project first"
+v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json")
+case "$v" in 1.0.0+*) ok "plugin version names the install commit ($v)" ;; *) bad "plugin version names the install commit ($v)" ;; esac
+[ ! -e "$c/plugin" ] && ok "the old plugin folder is gone" || bad "the old plugin folder is gone"
+[ -f "$pl/skills/brainstorming/.installed-by-backroom" ] && ok "a bundled superpowers skill is marked" || bad "a bundled superpowers skill is marked"
 if [ -x "$tmp/chome/.local/bin/backroom-claude" ] && cmp -s bin/backroom-claude "$tmp/chome/.local/bin/backroom-claude"; then ok "backroom-claude is on the PATH"; else bad "backroom-claude is on the PATH"; fi
 if grep -Fxq "cproj $tmp/repo-c" "$tmp/hc/backroom/projects" && grep -Fxq 'cproj claude' "$tmp/hc/backroom/targets"; then ok "the project is registered as claude"; else bad "the project is registered as claude"; fi
 if git -C "$tmp/repo-c" show-ref --verify --quiet refs/heads/dev; then ok "claude target creates dev"; else bad "claude target creates dev"; fi

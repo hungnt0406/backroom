@@ -253,6 +253,31 @@ assemble_plugin() {
   fi
   oc_skills | while read -r n src; do put_skill "$src" "$dest/skills/$n"; done
 }
+# assemble_marketplace <dir>: the session plugin as a local marketplace,
+# <dir>/backroom. It is assemble_plugin plus the /backroom:pm command, the push
+# guard, backroom-project and two superpowers skills. The developer's headless
+# plugin stays the smaller assemble_plugin: no command, no hook.
+assemble_marketplace() {
+  local m=$1 pl=$1/backroom d s v
+  rm -rf "$m"; mkdir -p "$m/.claude-plugin"
+  assemble_plugin "$pl"
+  for d in hooks bin; do
+    git -C "$HOME_REPO" archive "$REF" "claude-plugin/$d" | tar -x -C "$pl" --strip-components 1
+  done
+  chmod +x "$pl/hooks/push-guard" "$pl/bin/backroom-project"
+  # The version changes with each install ref, so `claude plugin update` sees it.
+  v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json")+$(git -C "$HOME_REPO" rev-parse --short "$REF")
+  sed "s/\(\"version\": *\"\)[^\"]*\"/\1$v\"/" "$pl/.claude-plugin/plugin.json" > "$pl/.claude-plugin/plugin.json.new"
+  mv "$pl/.claude-plugin/plugin.json.new" "$pl/.claude-plugin/plugin.json"
+  mkdir -p "$pl/commands"
+  { from_ref claude-plugin/commands-header.md; from_ref claude-plugin/pm.md; } > "$pl/commands/pm.md"
+  for s in brainstorming writing-plans; do
+    cp -R "$SUPERPOWERS/skills/$s" "$pl/skills/$s"; : > "$pl/skills/$s/.installed-by-backroom"
+  done
+  printf 'registry=%s\ntargets=%s\nbackroom_home=%s\n' "$REGISTRY" "$TARGETS" "$HOME_REPO" > "$pl/backroom.conf"
+  printf '%s\n' '{"name":"backroom-local","owner":{"name":"Backroom"},"plugins":[{"name":"backroom","source":"./backroom","description":"Backroom PM, developer and reviewer"}]}' \
+    > "$m/.claude-plugin/marketplace.json"
+}
 
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
@@ -260,6 +285,7 @@ for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.m
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
   bin/run-claude.sh claude/settings.json claude/session-settings.json claude-plugin/.claude-plugin/plugin.json \
   bin/backroom-claude claude-plugin/pm.md claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md \
+  claude-plugin/commands-header.md claude-plugin/hooks/hooks.json claude-plugin/hooks/push-guard claude-plugin/bin/backroom-project \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
@@ -470,7 +496,8 @@ install_claude_shared() {
   from_ref claude-plugin/pm.md > "$c/pm.md"
   printf '%s\n' "$SUPERPOWERS" > "$c/superpowers-dir"
   printf '%s\n' "$HOME_REPO" > "$c/backroom-home"
-  assemble_plugin "$c/plugin"
+  rm -rf "$c/plugin" # the folder an older install used
+  assemble_marketplace "$c/marketplace"
   did "$c"
   from_ref bin/backroom-claude > "$HOME/.local/bin/backroom-claude"
   chmod +x "$HOME/.local/bin/backroom-claude"

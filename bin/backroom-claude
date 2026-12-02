@@ -16,7 +16,7 @@ start_session() { # start_session <repo>
   git -C "$repo" show-ref --verify --quiet refs/heads/dev || die "$repo has no dev branch. Run install.sh --project $repo --name <name> --target claude"
   [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] \
     || die "$repo is not on dev. Backroom keeps the checkout on dev; run cd $repo && git checkout dev, then start again"
-  for f in settings.json session-settings.json pm.md superpowers-dir plugin/.claude-plugin; do
+  for f in settings.json session-settings.json pm.md superpowers-dir marketplace/backroom/.claude-plugin; do
     [ -e "$CH/$f" ] || die "Backroom for Claude Code is not installed ($CH/$f is missing). Run install.sh --project $repo --name <name> --target claude"
   done
   sp=$(head -n 1 "$CH/superpowers-dir")
@@ -30,7 +30,7 @@ start_session() { # start_session <repo>
     --setting-sources "project,local" \
     --append-system-prompt-file "$CH/pm.md" \
     --plugin-dir "$sp" \
-    --plugin-dir "$CH/plugin"
+    --plugin-dir "$CH/marketplace/backroom"
 }
 
 open_pr() { # open_pr <slug>: run by the owner, never by an agent

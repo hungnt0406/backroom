@@ -152,7 +152,7 @@ if [ "${1:-}" = "--rerun" ]; then
       "$H/backroom/claude"/{settings.json,pm.md,superpowers-dir,backroom-home} "$HOME/.local/bin/backroom-claude"; do
       [ -f "$f" ] && shasum "$f"
     done
-    find "$H/backroom/claude/plugin" -type f -exec shasum {} + 2>/dev/null | sort
+    find "$H/backroom/claude/marketplace" -type f -exec shasum {} + 2>/dev/null | sort
     while read -r n _ <&3; do
       [ -n "$n" ] || continue
       for f in "$H/profiles/pm-$n"/{SOUL.md,.env,config.yaml} "$H/profiles/developer-$n"/{SOUL.md,.env,config.yaml} \

@@ -9,7 +9,7 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 git_as() { git -c user.name=t -c user.email=t@example.invalid "$@"; }
 
-ch="$tmp/claude-home"; mkdir -p "$ch/plugin/.claude-plugin" "$tmp/sp"
+ch="$tmp/claude-home"; mkdir -p "$ch/marketplace/backroom/.claude-plugin" "$tmp/sp"
 echo '{}' > "$ch/settings.json"; echo '{}' > "$ch/session-settings.json"; echo '# pm' > "$ch/pm.md"; printf '%s\n' "$tmp/sp" > "$ch/superpowers-dir"
 cat > "$tmp/fake-claude" <<'EOF'
 #!/usr/bin/env bash
@@ -32,7 +32,7 @@ pair --settings "$ch/session-settings.json"
 pair --permission-mode bypassPermissions
 pair --append-system-prompt-file "$ch/pm.md"
 pair --setting-sources "project,local"
-if printf '%s\n' "$args" | grep -Fxq -- "$ch/plugin" && printf '%s\n' "$args" | grep -Fxq -- "$tmp/sp"; then ok "loads both plugins"; else bad "loads both plugins"; fi
+if printf '%s\n' "$args" | grep -Fxq -- "$ch/marketplace/backroom" && printf '%s\n' "$args" | grep -Fxq -- "$tmp/sp"; then ok "loads both plugins"; else bad "loads both plugins"; fi
 if printf '%s\n' "$args" | grep -Fxq -- -p; then bad "session is interactive (no -p)"; else ok "session is interactive (no -p)"; fi
 if [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/proj" && pwd)" ]; then ok "runs in the repo"; else bad "runs in the repo"; fi
 if grep -Fxq "BACKROOM_HOME=$(pwd)" "$tmp/args.env" || grep -q '^BACKROOM_HOME=/' "$tmp/args.env"; then ok "sets BACKROOM_HOME"; else bad "sets BACKROOM_HOME"; fi

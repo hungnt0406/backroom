@@ -300,6 +300,30 @@ EOF
 then echo "ok   claude/session-settings.json is the deny list without git push"
 else echo "FAIL claude/session-settings.json is the deny list without git push"; fail=1; fi
 
+# backroom-claude-auto-repo: the /backroom:pm header
+h=claude-plugin/commands-header.md
+has $h 'backroom-project'
+has $h '$ARGUMENTS'
+has $h 'allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/backroom-project:*)'
+# The one command allowed without a prompt (owner decision): no other allowed-tools entry.
+if [ -f $h ] && [ "$(grep -c 'allowed-tools' $h)" = 1 ] && [ "$(grep -c 'Bash(' $h)" = 1 ]; then
+  echo "ok   $h: no other allowed-tools entry"
+else
+  echo "FAIL $h: another allowed-tools entry"; fail=1
+fi
+# Every skill the PM or a subagent names as "`<name>` skill" is one the plugin carries:
+# a Backroom skill, or one of the superpowers skills install.sh bundles.
+for f in claude-plugin/pm.md claude-plugin/agents/*.md; do
+  for s in $(grep -o '`[a-z][a-z-]*` skill' "$f" | sed 's/^`\(.*\)` skill$/\1/'); do
+    case "$s" in
+      brainstorming|writing-plans) found=1 ;;
+      *) found=; [ -d "opencode/skills/$s" ] && found=1
+         [ -n "$(find profiles/*/skills -type d -name "$s" 2>/dev/null)" ] && found=1 ;;
+    esac
+    if [ -n "$found" ]; then echo "ok   $f: skill $s is bundled"; else echo "FAIL $f: skill $s is not bundled"; fail=1; fi
+  done
+done
+
 # claude-code-support: the developer picks its runner by the model prefix
 has profiles/developer/SOUL.md 'claude-code/'
 has profiles/developer/SOUL.md 'bash ~/.hermes/profiles/developer-<project>/bin/run-claude.sh'
