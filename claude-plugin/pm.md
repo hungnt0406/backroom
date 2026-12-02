@@ -212,8 +212,11 @@ lines are:
 > say `promote`.
 
 Then ask the owner whether to open the pull request now. On yes, run
-`backroom-claude --open-pr <slug>` from the repo. Backroom's hook asks the owner to approve the push;
-if the owner declines, say the command to run later and stop. Print the PR link.
+`backroom-claude --open-pr <slug>` from the repo, as one plain command, by itself.
+Backroom's hook asks the owner to approve the push before the command starts;
+the one approval covers the push and the pull request. If the owner declines,
+the command does not run and Claude Code shows you that it was refused: say the
+command to run later and stop. Do not retry it another way. Print the PR link.
 Then wait. Do not promote until the owner says so. You never push in any
 other way, never force push, and never push `main` or `dev`.
 

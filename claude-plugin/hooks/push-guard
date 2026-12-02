@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # PreToolUse hook for Bash. In a Backroom claude project, a `git push` asks the
 # owner first; force, delete, mirror, all, and anything aimed at main or dev is
-# denied. Elsewhere it prints nothing. Reads the hook JSON on stdin.
+# denied. `backroom-claude --open-pr` runs its own git push inside the launcher,
+# where no hook sees it, so that command asks too. Elsewhere it prints nothing.
+# Reads the hook JSON on stdin.
 set -uo pipefail
 
 # `git`, optional global options (-C x, -c x=y, --git-dir x, --opt[=v]), then `push`.
@@ -9,6 +11,8 @@ G='(^|[^[:alnum:]_./-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-di
 # `git` straight into an option and any words up to `push`: a global option with an
 # argument G cannot read (-C "a b"). Only used to find pushes that must be denied.
 U='(^|[^[:alnum:]_./-])git[[:space:]]+-[^;&|]*[[:space:]]push([[:space:]]|$)'
+# `backroom-claude ... --open-pr`: the launcher pushes feature/<slug> and opens the PR.
+O='(^|[^[:alnum:]_-])backroom-claude([[:space:]]+[^;&|]*)?[[:space:]]--open-pr([[:space:]]|$)'
 
 say() { # say <ask|deny> <reason>
   local r
@@ -31,17 +35,22 @@ jstr() {
 }
 cmd=$(jstr command)
 if [ -z "$cmd" ]; then
-  if printf '%s' "$in" | grep -Eq "$G"; then say ask "Backroom: could not read the command; check this push"; fi
+  if printf '%s' "$in" | grep -Eq "$G|$O"; then say ask "Backroom: could not read the command; check this push"; fi
   exit 0
 fi
 cmd=$(printf '%s' "$cmd" | tr -d "'\"") # quotes only hide words from the matches below
-printf '%s' "$cmd" | grep -Eq "$G|$U" || exit 0
+printf '%s' "$cmd" | grep -Eq "$G|$U|$O" || exit 0
 
 cwd=$(jstr cwd); cwd=${cwd:-.}
 "$(dirname "$0")/../bin/backroom-project" "$cwd" >/dev/null 2>&1 || exit 0
 
 # When the repo, folder or branch of a push cannot be read for certain, deny.
-unsure() { say deny "Backroom: cannot tell where this push goes; run a plain git push from the project folder"; }
+unsure() {
+  if printf '%s' "$cmd" | grep -Eq "$G|$U"; then
+    say deny "Backroom: cannot tell where this push goes; run a plain git push from the project folder"
+  fi
+  say deny "Backroom: cannot tell where this --open-pr push goes; run backroom-claude --open-pr <slug> by itself from the project folder"
+}
 nsep=$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g')
 printf '%s' "$cmd" | grep -Eq '\$\(|`|GIT_(DIR|WORK_TREE)=|(^|[^[:alnum:]_])(eval|xargs)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(ba|z|da)?sh[[:space:]]+-[[:alnum:]]*c' && unsure
 printf '%s' "$cmd" | grep -Eo "$G|$U" | grep -E '(^|[[:space:]])(-C|--git-dir|--work-tree)|core\.worktree' >/dev/null && unsure
@@ -57,7 +66,10 @@ while IFS= read -r part; do
 done <<EOF
 $(printf '%s' "$nsep" | tr ';' '\n')
 EOF
-printf '%s' "$cmd" | grep -Eq "$G" || exit 0
+if ! printf '%s' "$cmd" | grep -Eq "$G"; then
+  printf '%s' "$cmd" | grep -Eq "$O" && say ask "Backroom: backroom-claude --open-pr pushes the feature branch and opens a pull request; needs your OK"
+  exit 0
+fi
 
 deny() { say deny "Backroom: $1 is blocked; pushes to main and dev only happen by merged pull requests"; }
 cur=

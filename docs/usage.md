@@ -119,9 +119,9 @@ Text after the command is your first message. In a repo that is not a registered
 
 ### Pushes
 
-In a session, a `git push` asks you to approve it. On a yes it runs. These pushes are always blocked, whatever you answer: a force push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`), `--mirror`, `--all`, deleting a branch (`--delete`, `-d`, or a refspec starting with `:`), a refspec starting with `+`, and any push to `main` or `dev` (including a plain `git push` while on one of them). A push whose repo, folder or branch the guard cannot read from the command (`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`, `$(...)`, backticks, `eval`, `bash -c`, `sh -c`, `xargs`) is blocked too, with a reason that says to run a plain `git push` from the project folder. The Hermes developer's headless runs still cannot push at all.
+In a session, a `git push` asks you to approve it. On a yes it runs. So does `backroom-claude --open-pr <slug>`: it pushes from inside the launcher, where no hook can see the `git push`, so the hook asks before the command starts. A no stops it before the push and before the pull request. These pushes are always blocked, whatever you answer: a force push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`), `--mirror`, `--all`, deleting a branch (`--delete`, `-d`, or a refspec starting with `:`), a refspec starting with `+`, and any push to `main` or `dev` (including a plain `git push` while on one of them). A push whose repo, folder or branch the guard cannot read from the command (`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`, `$(...)`, backticks, `eval`, `bash -c`, `sh -c`, `xargs`) is blocked too, with a reason that says to run a plain `git push` from the project folder. The Hermes developer's headless runs still cannot push at all.
 
-When the final review is approved, the PM asks whether to open the pull request. On your yes it runs this, from the repo, and you approve the push:
+When the final review is approved, the PM asks whether to open the pull request. On your yes it runs this, from the repo, and you approve it when Claude Code asks (the push and the pull request are one approval):
 
 ```bash
 backroom-claude --open-pr <slug>

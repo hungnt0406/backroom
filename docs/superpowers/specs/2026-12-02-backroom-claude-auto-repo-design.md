@@ -173,7 +173,8 @@ plugin:
   `claude-plugin/hooks/push-guard` as a `PreToolUse` hook on `Bash`. The hook is
   bash with sed and grep only (no new dependency). It reads the command and
   `cwd` from its JSON input, runs `backroom-project` on `cwd`, and does nothing
-  unless it is a Backroom project and the command holds `git push`. Then it
+  unless it is a Backroom project and the command holds `git push` or
+  `backroom-claude --open-pr` (which asks, under the same unsure rules). Then it
   returns `permissionDecision: deny` with a reason for the cases in story 4
   scenarios 2 and 2b, and `permissionDecision: ask` for any other push. When
   in doubt it denies: the guard only asks for a push whose repo and target it
@@ -213,7 +214,9 @@ plugin:
 
 - **FR-013** `claude-plugin/pm.md`: the owner may now push with approval. After
   the final review, the PM offers to open the PR: on the owner's yes it runs
-  `backroom-claude --open-pr <slug>`, and the push asks the owner. The PM and
+  `backroom-claude --open-pr <slug>`, and the guard hook asks the owner before
+  that command starts (its push runs inside the launcher, where no hook sees a
+  `git push`; a decline stops the push and the PR). The PM and
   the subagents still never push in any other way.
 - **FR-014** `tests/check_install.sh` checks, for a project with scope `user` or
   `repo`, that `claude plugin list` shows `backroom@backroom-local` enabled in

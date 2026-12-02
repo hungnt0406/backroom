@@ -93,6 +93,28 @@ expect ask "$tmp/proj" 'git push origin feature/\\\nx'
 expect ask "$tmp/proj" 'git push origin \\nmain'
 expect ask "$tmp/proj" 'git push origin feature/x \\\\\nmain'
 expect ask "$tmp/proj" 'git push origin feature/x\nmain'
+# `backroom-claude --open-pr <slug>` pushes inside the launcher, where no hook sees the git push:
+# the invocation itself asks the owner (a decline stops the whole command: no push, no PR).
+for c in "backroom-claude --open-pr backroom-claude-auto-repo" "bin/backroom-claude --open-pr x" "/usr/local/bin/backroom-claude --open-pr x" \
+  "cd sub && backroom-claude --open-pr x" "FOO=1 backroom-claude --open-pr x" "BACKROOM_CLAUDE_HOME=/tmp/c backroom-claude --open-pr x" \
+  "bash bin/backroom-claude --open-pr x" "backroom-claude --open-pr x 2>&1" "backroom-claude --open-pr 'x'"; do
+  expect ask "$tmp/proj" "$c"
+done
+expect none "$tmp/other" "backroom-claude --open-pr x"
+expect none "$tmp/hproj" "backroom-claude --open-pr x"
+expect none "$tmp/proj" "backroom-claude"
+expect none "$tmp/proj" "backroom-claude $tmp/proj"
+expect none "$tmp/proj" "echo --open-pr x"
+expect none "$tmp/proj" "my-backroom-claude --open-pr x"
+# the protected-push rules still apply next to it, and a launch the guard cannot place is denied
+for c in "backroom-claude --open-pr x && git push origin main" "backroom-claude --open-pr x; git push --force origin feature/x" \
+  "git push -d origin feature/x && backroom-claude --open-pr x" 'echo $(backroom-claude --open-pr x)' 'echo `backroom-claude --open-pr x`' \
+  'bash -c \"backroom-claude --open-pr x\"' 'eval \"backroom-claude --open-pr x\"' "echo x | xargs backroom-claude --open-pr" \
+  "GIT_DIR=.git backroom-claude --open-pr x" "cd /tmp && backroom-claude --open-pr x"; do
+  expect deny "$tmp/proj" "$c"
+done
+out=$(printf '{"cwd":"%s","tool_input":{"command":"backroom-claude --open-pr x"}}' "$tmp/proj" | bash "$g")
+case "$out" in *'"permissionDecision":"ask"'*'--open-pr'*) ok "the open-pr ask says what runs" ;; *) bad "the open-pr ask says what runs: $out" ;; esac
 git -C "$tmp/proj" checkout -q main
 expect deny "$tmp/proj" "git push"
 expect deny "$tmp/proj" "git push origin"
