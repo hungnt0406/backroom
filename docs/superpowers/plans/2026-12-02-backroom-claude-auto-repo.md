@@ -448,7 +448,7 @@ Added 2026-12-02 after the final review (`t_0cf63d3a`) found two more pushes of 
 
 - [ ] **Step 3: Rewrite the decision part of `push-guard`.** Keep the input reading, `backroom-project` check and JSON output. Replace the parsing and deny lists with:
   - A command is a push if, after removing every `stash push`, it matches `(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)` and holds `git`, or it holds `--open-pr`. Not a push: print nothing.
-  - Trim leading and trailing spaces. The command must hold only letters, digits, spaces and `._/-:=+` characters is NOT the test; the test is that the whole trimmed command matches one of these anchored regexes (one or more spaces between words, nothing else):
+  - Trim leading and trailing spaces and squeeze runs of spaces to one. Ask only if the whole command then matches one of these anchored regexes; anything else is denied:
     - `^git push (-u |--set-upstream )?origin ([A-Za-z0-9][A-Za-z0-9._/-]*)$` with the branch not `main`, `dev`, `HEAD`, not starting with `refs/`, and `git -C "$cwd" config --get-all remote.origin.push` empty;
     - `^git push$` with the checks of story 4 scenario 2c (`git -C "$cwd" symbolic-ref -q --short HEAD`, `git -C "$cwd" rev-parse --abbrev-ref --symbolic-full-name @{u}`, `git -C "$cwd" config push.default`);
     - `^backroom-claude --open-pr ([a-z0-9][a-z0-9-]*)$` with the slug not `main` or `dev`.
