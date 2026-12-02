@@ -23,7 +23,7 @@ Reviewer model: gpt-6.1-sol
 - `claude/settings.json` and `bin/run-claude.sh` stay unchanged: headless runs still deny every `git push`.
 - Marketplace name `backroom-local`, plugin name `backroom`, plugin id `backroom@backroom-local`.
 - Scopes file: `$HERMES_HOME/backroom/claude-scopes`, one `<name> <scope>` line; no line means `none`.
-- The guard's deny list, exactly: `--force`, `-f` (also inside combined short flags like `-fu`), `--force-with-lease`, `--force-if-includes`, `--mirror`, `--all`, `--delete`, `-d`, a refspec starting with `+` or `:`, a refspec `main`, `dev`, `<x>:main`, `<x>:dev`, `refs/heads/main`, `refs/heads/dev`, or no refspec while the current branch of `cwd` is `main` or `dev`. Any other `git push` is `ask`.
+- The guard's deny list, exactly: `--force`, `-f` (also inside combined short flags like `-fu`), `--force-with-lease`, `--force-if-includes`, `--mirror`, `--all`, `--delete`, `-d`, a refspec starting with `+` or `:`, a refspec `main`, `dev`, `<x>:main`, `<x>:dev`, `refs/heads/main`, `refs/heads/dev`, or no refspec while the current branch of `cwd` is `main` or `dev`. Also denied, because the guard cannot be sure where they go: a push that sets the git directory (`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`), and any command holding `git push` together with `$(`, a backtick, `eval`, `bash -c`, `sh -c` or `xargs`. Any other `git push` is `ask`.
 
 ## File Structure
 
@@ -235,6 +235,32 @@ if [ "$fail" -eq 0 ]; then echo "push guard tests passed"; else exit 1; fi
 - [ ] **Step 6: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
 
 - [ ] **Step 7: Commit** `git add claude-plugin/bin claude-plugin/hooks tests/test_push_guard.sh && git commit -m "feat: push guard and backroom-project for the Claude Code plugin"`
+
+---
+
+### Task 3b: The push guard denies when it cannot be sure
+
+Added 2026-12-02 after Task 3 was rejected three times (task `t_5ce11380`): the guard read `git -C <dir> push origin` against the session's folder, so a push of `main` from another worktree only asked. Owner decision: `docs/superpowers/need-review/2026-12-02-push-guard-deny-when-unsure.md` (deny when unsure). Task 3's commits (`cffc50a`, `8380d1f`, `b889075`) stay; this task builds on them.
+
+**Files:**
+- Modify: `claude-plugin/hooks/push-guard`, `tests/test_push_guard.sh`
+- Create: a decision record in `docs/superpowers/decisions/` if you make a choice the plan does not
+
+- [ ] **Step 1: Failing tests.** In `tests/test_push_guard.sh`, after the existing cases, add (feed valid hook JSON, as the existing continuation tests do):
+  - deny: `git -C <tmp>/proj/.worktrees/feature/m push origin` where that worktree is on `main` and `cwd` is `<tmp>/proj` on `feature/x` (make a linked worktree on `main`; check it out with `git worktree add ... main` after moving the main checkout off `main`).
+  - deny: `git -C . push -u origin feature/x`, `git --git-dir=.git push origin feature/x`, `git --work-tree=. push origin feature/x`, `GIT_DIR=.git git push origin feature/x`, `env GIT_WORK_TREE=. git push origin feature/x`.
+  - deny: `git push origin $(git branch --show-current)`, `` git push origin `echo main` ``, `eval "git push origin feature/x"`, `bash -c "git push origin feature/x"`, `sh -c 'git push origin feature/x'`, `echo feature/x | xargs git push origin`.
+  - each deny reason above contains `plain git push`.
+  - still ask: `git push`, `git push -u origin feature/x`, `git push origin HEAD` (cwd on `feature/x`), `cd sub && git push origin feature/x`, and a continued `git push origin \<newline>feature/x`.
+  - still none: `git -C . status`, `echo $(date)` with no push.
+
+- [ ] **Step 2: Run** `bash tests/test_push_guard.sh`. Expected: the new deny lines FAIL.
+
+- [ ] **Step 3: Change `push-guard`.** Before the per-push checks, for each command part that holds `git push`: if the part (or the whole command) holds `$(`, a backtick, `eval`, `bash -c`, `sh -c` or `xargs`, or the git options before `push` include `-C`, `--git-dir`, `--work-tree`, `-c core.worktree`, or the part sets `GIT_DIR=` or `GIT_WORK_TREE=` (directly or through `env`), return deny with reason `Backroom: cannot tell where this push goes; run a plain git push from the project folder`. Keep every existing check. Keep bash 3.2, sed and grep only.
+
+- [ ] **Step 4: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 5: Commit** `git add claude-plugin/hooks/push-guard tests/test_push_guard.sh docs/superpowers/decisions && git commit -m "fix: push guard denies pushes it cannot place"`
 
 ---
 

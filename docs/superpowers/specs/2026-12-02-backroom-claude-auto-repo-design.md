@@ -104,6 +104,13 @@ a prompt in an interactive `bypassPermissions` session.
    `dev` (a refspec `main`, `dev`, `<x>:main`, `<x>:dev`,
    `refs/heads/main|dev`, or no refspec while the current branch is `main` or
    `dev`), **then** it is denied, with the reason shown.
+2b. **Given** the same, **when** the guard cannot be sure which repo, folder or
+   branch the push acts on (the push sets the git directory with `-C`,
+   `--git-dir`, `--work-tree`, `GIT_DIR=` or `GIT_WORK_TREE=`; or the command
+   holds `$(`, a backtick, `eval`, `bash -c`, `sh -c` or `xargs`), **then** it
+   is denied, with a reason that says to run a plain `git push` from the
+   project folder instead. A plain `git push` or `git push -u origin
+   feature/<slug>` from the session's folder still asks.
 3. **Given** a repo that is not a registered `claude` or `both` project,
    **when** any command runs, **then** the hook does nothing.
 4. **Given** a headless run (the Hermes developer's `run-claude.sh`), **when**
@@ -168,7 +175,10 @@ plugin:
   `cwd` from its JSON input, runs `backroom-project` on `cwd`, and does nothing
   unless it is a Backroom project and the command holds `git push`. Then it
   returns `permissionDecision: deny` with a reason for the cases in story 4
-  scenario 2, and `permissionDecision: ask` for any other push.
+  scenarios 2 and 2b, and `permissionDecision: ask` for any other push. When
+  in doubt it denies: the guard only asks for a push whose repo and target it
+  can read for certain from the command text and the session's folder (owner
+  decision, `docs/superpowers/need-review/2026-12-02-push-guard-deny-when-unsure.md`).
 - **FR-006** The plugin bundles every superpowers skill that `claude-plugin/pm.md`
   or the two agent files name, copied from the superpowers fork at install
   time, in addition to the skills it bundles today. A test fails if a named
@@ -226,6 +236,7 @@ plugin:
 | `/backroom:pm` outside a Backroom project | Says so, names the install command, does nothing else. |
 | The hook cannot read its input | It returns `ask` for any input holding `git push`, and nothing otherwise. A push never runs unasked in a Backroom project. |
 | A push is denied | Claude Code shows the hook's reason; the PM tells the owner and does not retry another way. |
+| The guard cannot read where a push goes (`-C`, `--git-dir`, command substitution, `eval` and the like) | Denied, with a reason that names the plain form to use. |
 | A `claude plugin` command fails during install | The installer stops at that step with the output; a rerun retries. |
 | `.claude/settings.local.json` would be committed | The installer adds it to `.git/info/exclude`. |
 | Interactive `ask` does not prompt in bypass mode (plan task 1) | Deviation: the developer stops; the owner decides. |
