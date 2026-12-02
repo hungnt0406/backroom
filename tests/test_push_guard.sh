@@ -101,6 +101,49 @@ expect deny "$tmp/proj" "git push --repo=origin"
 expect deny "$tmp/proj" "git push --repo origin"
 expect deny "$tmp/proj" "git push --repo origin HEAD"
 git -C "$tmp/proj" checkout -q feature/x
+# A push the guard cannot place is denied, and the reason names the plain form.
+unsure() { # unsure <cwd> <command>
+  local o
+  o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | bash "$g")
+  case "$o" in *'"deny"'*'plain git push'*) ok "deny, plain git push: $2" ;; *) bad "deny, plain git push: $2 (got $o)" ;; esac
+}
+git -C "$tmp/proj" worktree add -q "$tmp/proj/.worktrees/feature/m" main
+unsure "$tmp/proj" "git -C $tmp/proj/.worktrees/feature/m push origin"
+unsure "$tmp/proj" "git -C . push -u origin feature/x"
+unsure "$tmp/proj" "git --git-dir=.git push origin feature/x"
+unsure "$tmp/proj" "git --git-dir .git push origin feature/x"
+unsure "$tmp/proj" "git --work-tree=. push origin feature/x"
+unsure "$tmp/proj" "git --work-tree . push origin feature/x"
+unsure "$tmp/proj" "git -c core.worktree=. push origin feature/x"
+unsure "$tmp/proj" 'git -C \"a b\" push origin feature/x'
+unsure "$tmp/proj" 'git \"-C\" . push origin feature/x'
+unsure "$tmp/proj" "git --no-pager -C . push origin feature/x"
+unsure "$tmp/proj" "GIT_DIR=.git git push origin feature/x"
+unsure "$tmp/proj" "env GIT_WORK_TREE=. git push origin feature/x"
+unsure "$tmp/proj" "export GIT_DIR=.git && git push origin feature/x"
+unsure "$tmp/proj" 'git push origin $(git branch --show-current)'
+unsure "$tmp/proj" 'git push origin `echo main`'
+unsure "$tmp/proj" 'eval \"git push origin feature/x\"'
+unsure "$tmp/proj" 'bash -c \"git push origin feature/x\"'
+unsure "$tmp/proj" "sh -c 'git push origin feature/x'"
+unsure "$tmp/proj" "echo feature/x | xargs git push origin"
+# a cd that leaves the session's repo checkout
+unsure "$tmp/proj" "cd .worktrees/feature/m && git push origin"
+unsure "$tmp/proj" "cd $tmp/proj/.worktrees/feature/m && git push origin"
+unsure "$tmp/proj" "cd /tmp && git push origin feature/x"
+unsure "$tmp/proj" 'cd $HOME && git push origin feature/x'
+unsure "$tmp/proj" "cd nowhere && git push origin feature/x"
+unsure "$tmp/proj" "cd && git push origin feature/x"
+expect ask  "$tmp/proj" "git push"
+expect ask  "$tmp/proj" "git push -u origin feature/x"
+expect ask  "$tmp/proj" "git push origin HEAD"
+expect ask  "$tmp/proj" "cd sub && git push origin feature/x"
+expect ask  "$tmp/proj" "cd sub && cd .. && git push origin feature/x"
+expect ask  "$tmp/proj" 'git push origin \\\nfeature/x'
+expect none "$tmp/proj" "git -C . status"
+expect none "$tmp/proj" "git -C sub commit -m wip"
+expect none "$tmp/proj" 'echo $(date)'
+expect none "$tmp/proj" 'git commit -m \"push it\"'
 out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without git push: nothing" || bad "unreadable input without git push: nothing"
 out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"ask"'*) ok "unreadable input with git push: ask" ;; *) bad "unreadable input with git push: ask" ;; esac
 if grep -q '"PreToolUse"' claude-plugin/hooks/hooks.json && grep -Fq '${CLAUDE_PLUGIN_ROOT}/hooks/push-guard' claude-plugin/hooks/hooks.json; then ok "hooks.json registers the guard"; else bad "hooks.json registers the guard"; fi

@@ -4,8 +4,11 @@
 # denied. Elsewhere it prints nothing. Reads the hook JSON on stdin.
 set -uo pipefail
 
-# `git`, optional global options (-C x, -c x=y, --opt[=v]), then `push`.
-G='(^|[^[:alnum:]_./-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|-[-[:alnum:]]+(=[^[:space:]]+)?))*[[:space:]]+push([[:space:]]|$)'
+# `git`, optional global options (-C x, -c x=y, --git-dir x, --opt[=v]), then `push`.
+G='(^|[^[:alnum:]_./-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|--(git-dir|work-tree|namespace)[[:space:]]+[^[:space:]]+|-[-[:alnum:]]+(=[^[:space:]]+)?))*[[:space:]]+push([[:space:]]|$)'
+# `git` straight into an option and any words up to `push`: a global option with an
+# argument G cannot read (-C "a b"). Only used to find pushes that must be denied.
+U='(^|[^[:alnum:]_./-])git[[:space:]]+-[^;&|]*[[:space:]]push([[:space:]]|$)'
 
 say() { # say <ask|deny> <reason>
   local r
@@ -31,10 +34,30 @@ if [ -z "$cmd" ]; then
   if printf '%s' "$in" | grep -Eq "$G"; then say ask "Backroom: could not read the command; check this push"; fi
   exit 0
 fi
-printf '%s' "$cmd" | grep -Eq "$G" || exit 0
+cmd=$(printf '%s' "$cmd" | tr -d "'\"") # quotes only hide words from the matches below
+printf '%s' "$cmd" | grep -Eq "$G|$U" || exit 0
 
 cwd=$(jstr cwd); cwd=${cwd:-.}
 "$(dirname "$0")/../bin/backroom-project" "$cwd" >/dev/null 2>&1 || exit 0
+
+# When the repo, folder or branch of a push cannot be read for certain, deny.
+unsure() { say deny "Backroom: cannot tell where this push goes; run a plain git push from the project folder"; }
+nsep=$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g')
+printf '%s' "$cmd" | grep -Eq '\$\(|`|GIT_(DIR|WORK_TREE)=|(^|[^[:alnum:]_])(eval|xargs)([^[:alnum:]_]|$)|(^|[^[:alnum:]_])(ba|z|da)?sh[[:space:]]+-[[:alnum:]]*c' && unsure
+printf '%s' "$cmd" | grep -Eo "$G|$U" | grep -E '(^|[[:space:]])(-C|--git-dir|--work-tree)|core\.worktree' >/dev/null && unsure
+# a cd must stay inside the checkout the session started in
+d=$(cd "$cwd" 2>/dev/null && pwd -P) || unsure
+top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)
+while IFS= read -r part; do
+  printf '%s' "$part" | grep -Eq '^[[:space:]({]*(cd|pushd)([[:space:]]|$)' || continue
+  t=$(printf '%s' "$part" | sed -E 's/^[[:space:]({]*(cd|pushd)[[:space:]]*//; s/[[:space:]]+$//')
+  case "$t" in ''|-*|*'$'*|*'~'*|*'*'*|*'?'*|*'['*) unsure ;; /*) c=$t ;; *) c=$d/$t ;; esac
+  d=$(cd "$c" 2>/dev/null && pwd -P) || unsure
+  [ "$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" = "$top" ] || unsure
+done <<EOF
+$(printf '%s' "$nsep" | tr ';' '\n')
+EOF
+printf '%s' "$cmd" | grep -Eq "$G" || exit 0
 
 deny() { say deny "Backroom: $1 is blocked; pushes to main and dev only happen by merged pull requests"; }
 cur=
