@@ -99,13 +99,29 @@ A project installed with `--target claude` or `both` (see [setup](setup.md#herme
 backroom-claude <repo>
 ```
 
+With no path, `backroom-claude` uses the repo you are in: run it from the repo, from any folder inside it, or from a feature worktree (it starts in the main checkout). Outside a git repo it says so and starts nothing.
+
 The session is the PM. It stops without starting Claude Code if the path is not a git repo, the repo has no `dev` branch, or the repo's checkout is not on `dev` (run `git checkout dev` in the repo, then start again). The flow is the one above, in the session instead of in Telegram:
 
 - The PM asks design questions, writes the spec and plan on `feature/<slug>`, and asks the mode and model question in the chat (for example developer `sonnet`, reviewer `opus`). It waits for your answer; there is no 3-minute timer.
 - It runs each plan task, one at a time, through the `backroom-developer` subagent, and has each one checked by the `backroom-reviewer` subagent. It retries a failed developer run once and stops after a second failure, and stops when the reviewer rejects a task three times. A deviation gets a need-review record and waits for you, as in Hermes.
-- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and tells you to open it.
+- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and offers to open the pull request.
 
-No agent pushes in a session. You push the feature branch and open the pull request yourself, from the repo or its worktree:
+### From plain `claude`: `/backroom:pm`
+
+If the project was installed with `--claude-scope user` or `repo` (see [setup](setup.md#hermes-claude-code-or-both)), you can start the PM from a plain `claude` session in the project repo:
+
+```text
+/backroom:pm [your first request]
+```
+
+Text after the command is your first message. In a repo that is not a registered `claude` or `both` project, the command says so, names the `install.sh` command, and does nothing else. Plain `claude` keeps your own permission settings, so Claude Code asks before many commands; `backroom-claude` is the hands-off way. The only command the plugin lets run without a prompt is its read-only project check.
+
+### Pushes
+
+In a session, a `git push` asks you to approve it. On a yes it runs. These pushes are always blocked, whatever you answer: a force push (`--force`, `-f`, `--force-with-lease`, `--force-if-includes`), `--mirror`, `--all`, deleting a branch (`--delete`, `-d`, or a refspec starting with `:`), a refspec starting with `+`, and any push to `main` or `dev` (including a plain `git push` while on one of them). A push whose repo, folder or branch the guard cannot read from the command (`git -C`, `--git-dir`, `--work-tree`, `GIT_DIR=`, `GIT_WORK_TREE=`, `$(...)`, backticks, `eval`, `bash -c`, `sh -c`, `xargs`) is blocked too, with a reason that says to run a plain `git push` from the project folder. The Hermes developer's headless runs still cannot push at all.
+
+When the final review is approved, the PM asks whether to open the pull request. On your yes it runs this, from the repo, and you approve the push:
 
 ```bash
 backroom-claude --open-pr <slug>

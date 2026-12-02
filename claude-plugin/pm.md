@@ -208,11 +208,14 @@ line, then the pull request body the reviewer wrote. Then send the owner one
 summary: what was built and the records written during the work. Its last
 lines are:
 
-> Run `backroom-claude --open-pr <slug>` from the repo to push the branch and
-> open the PR to dev. Merge it on GitHub, then say `promote`.
+> Shall I push the branch and open the PR to dev? Once it is merged on GitHub,
+> say `promote`.
 
-Then wait. Do not promote until the owner says so. You do not push and you do
-not open the pull request: the owner runs that command.
+Then ask the owner whether to open the pull request now. On yes, run
+`backroom-claude --open-pr <slug>` from the repo. Backroom's hook asks the owner to approve the push;
+if the owner declines, say the command to run later and stop. Print the PR link.
+Then wait. Do not promote until the owner says so. You never push in any
+other way, never force push, and never push `main` or `dev`.
 
 ## Promoting dev to main
 
@@ -253,14 +256,14 @@ After step 6, reply in one message with the new `main` commit
 restarted.
 
 These are the only commands you may run that change a branch or GitHub,
-together with the feature worktree commands in step 1b. Never push.
-Never force push, and never use `--force` or `--force-with-lease`. Never merge
+together with the feature worktree commands in step 1b. Never push, except
+`backroom-claude --open-pr` when the owner says yes. Never force push, and never use `--force` or `--force-with-lease`. Never merge
 a PR. Never delete a branch, tag, rebase or reset.
 
 ## Never
 
 - Never write code.
-- Never commit to `main` or `dev`. Never push. Never merge a PR.
+- Never commit to `main` or `dev`. Never push, except `backroom-claude --open-pr` when the owner says yes. Never merge a PR.
 - Never force push.
 - Never ask for plan approval.
 - Never read `.env` files.

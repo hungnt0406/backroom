@@ -155,4 +155,41 @@ out=$(run_check)
 if grep -Fq 'default runs' <<<"$out" || grep -Fq 'headless exception' <<<"$out" || grep -Fq 'opencode has the' <<<"$out"; then
   bad "claude-only installs skip the Hermes and opencode checks"; else ok "claude-only installs skip the Hermes and opencode checks"; fi
 
+# A claude project with a saved scope of user or repo needs the plugin enabled in that scope.
+# The fake claude prints STUB_PLUGIN_LIST for `plugin list`, in the real block format.
+cat > "$tmp/stub/claude" <<'EOF'
+#!/bin/sh
+if [ "$1 $2" = "plugin list" ]; then pwd >> "$STUB_PWD_LOG"; printf '%s\n' "$STUB_PLUGIN_LIST"; fi
+exit 0
+EOF
+chmod +x "$tmp/stub/claude"
+export STUB_PWD_LOG="$tmp/plugin-pwd"
+pblock() { printf '  ❯ backroom@backroom-local\n    Version: 1.0.0+abc\n    Read from: /x\n    Scope: %s\n    Status: %s\n' "$1" "$2"; }
+mkrepo_on_dev "$tmp/cp1"; mkrepo_on_dev "$tmp/cp2"
+printf 'cp1 %s\ncp2 %s\n' "$tmp/cp1" "$tmp/cp2" > "$H/backroom/projects"
+printf 'cp1 claude\ncp2 claude\n' > "$H/backroom/targets"
+printf 'cp1 user\ncp2 repo\n' > "$H/backroom/claude-scopes"
+export STUB_PLUGIN_LIST=''
+out=$(run_check)
+expect FAIL "cp1: Claude Code plugin is installed (user)"
+expect FAIL "cp2: Claude Code plugin is installed (repo)"
+export STUB_PLUGIN_LIST="$(pblock user '✔ enabled')"
+out=$(run_check)
+expect ok   "cp1: Claude Code plugin is installed (user)"
+expect FAIL "cp2: Claude Code plugin is installed (repo)"
+export STUB_PLUGIN_LIST="$(pblock local '✔ enabled')"
+out=$(run_check)
+expect FAIL "cp1: Claude Code plugin is installed (user)"
+expect ok   "cp2: Claude Code plugin is installed (repo)"
+export STUB_PLUGIN_LIST="$(pblock user '✘ disabled')"
+out=$(run_check)
+expect FAIL "cp1: Claude Code plugin is installed (user)"
+# user scope runs from the home folder, repo scope from the repo.
+if grep -Fxq "$tmp/home" "$tmp/plugin-pwd" && grep -Fxq "$(cd "$tmp/cp2" && pwd)" "$tmp/plugin-pwd"; then
+  ok "the plugin list runs in the home folder (user) and in the repo (repo)"; else bad "the plugin list runs in the home folder (user) and in the repo (repo)"; fi
+# No saved scope: no plugin check.
+: > "$H/backroom/claude-scopes"
+out=$(run_check)
+if grep -Fq 'Claude Code plugin is installed' <<<"$out"; then bad "scope none has no plugin check"; else ok "scope none has no plugin check"; fi
+
 if [ "$fail" -eq 0 ]; then echo "check_install tests passed"; else exit 1; fi

@@ -113,11 +113,26 @@ hermes_project() { # hermes_project <name> <repo path>
 # One project's Claude Code files. The files are shared; the dev branch is also
 # checked here only when no Hermes part checks it.
 claude_project() { # claude_project <name> <repo path> <target>
-  local n=$1 path=$2
+  local n=$1 path=$2 scope
   check "$n: claude pm.md matches $REF" same_as_ref claude-plugin/pm.md "$H/backroom/claude/pm.md"
   check "$n: claude settings match $REF" same_as_ref claude/settings.json "$H/backroom/claude/settings.json"
   check "$n: backroom-claude matches $REF" same_as_ref bin/backroom-claude "$HOME/.local/bin/backroom-claude"
   if ! has_hermes "$3"; then check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev; fi
+  # The plugin is in Claude Code, enabled, in the project's saved scope (the same file as install.sh's cs_get).
+  scope=$(sed -n "s/^$n //p" "$H/backroom/claude-scopes" 2>/dev/null | head -n 1)
+  case "${scope:-none}" in
+    user) check "$n: Claude Code plugin is installed (user)" plugin_enabled "$HOME" user ;;
+    repo) check "$n: Claude Code plugin is installed (repo)" plugin_enabled "$path" local ;;
+  esac
+}
+# plugin_enabled <dir> <user|local>: `claude plugin list`, run in <dir>, has the plugin enabled at that scope.
+# The id's block holds a Scope line and a Status line; a bare grep of the id would match another scope.
+plugin_enabled() {
+  (cd "$1" && "${CLAUDE_BIN:-claude}" plugin list 2>/dev/null) | awk -v s="$2" '
+    /❯ /{id=$2; sc=""}
+    /^[[:space:]]*Scope:/{sc=$2}
+    /^[[:space:]]*Status:/{if (id == "backroom@backroom-local" && sc == s && $0 ~ /✔ enabled/) f=1}
+    END{exit !f}'
 }
 
 # One team per registered project, for its target. fd 3 keeps the checks off the registry's stdin.
