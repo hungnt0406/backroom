@@ -258,7 +258,7 @@ assemble_plugin() {
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
-  bin/run-claude.sh claude/settings.json claude-plugin/.claude-plugin/plugin.json \
+  bin/run-claude.sh claude/settings.json claude/session-settings.json claude-plugin/.claude-plugin/plugin.json \
   bin/backroom-claude claude-plugin/pm.md claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
@@ -466,6 +466,7 @@ install_claude_shared() {
   step "claude: session files and launcher"
   mkdir -p "$c" "$HOME/.local/bin"
   from_ref claude/settings.json > "$c/settings.json"
+  from_ref claude/session-settings.json > "$c/session-settings.json"
   from_ref claude-plugin/pm.md > "$c/pm.md"
   printf '%s\n' "$SUPERPOWERS" > "$c/superpowers-dir"
   printf '%s\n' "$HOME_REPO" > "$c/backroom-home"

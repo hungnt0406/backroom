@@ -1027,7 +1027,7 @@ c="$tmp/hc/backroom/claude"
 if [ "$rc" -eq 0 ]; then ok "claude target installs with no Hermes, token or owner id"; else bad "claude target installs with no Hermes, token or owner id: $out"; fi
 if [ ! -d "$tmp/hc/profiles" ]; then ok "claude target creates no Hermes profiles"; else bad "claude target creates no Hermes profiles"; fi
 if [ ! -e "$tmp/instr-c.md" ]; then ok "claude target leaves opencode alone"; else bad "claude target leaves opencode alone"; fi
-for f in settings.json pm.md superpowers-dir backroom-home plugin/.claude-plugin/plugin.json plugin/agents/backroom-developer.md plugin/agents/backroom-reviewer.md plugin/skills/drawio/SKILL.md plugin/skills/constraint-driven-development/SKILL.md; do
+for f in settings.json session-settings.json pm.md superpowers-dir backroom-home plugin/.claude-plugin/plugin.json plugin/agents/backroom-developer.md plugin/agents/backroom-reviewer.md plugin/skills/drawio/SKILL.md plugin/skills/constraint-driven-development/SKILL.md; do
   if [ -s "$c/$f" ]; then ok "claude home has $f"; else bad "claude home has $f"; fi
 done
 if [ "$(cat "$c/backroom-home")" = "$tmp/repo" ]; then ok "backroom-home names the Backroom repo"; else bad "backroom-home names the Backroom repo"; fi

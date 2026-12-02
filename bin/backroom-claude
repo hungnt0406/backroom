@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
 # Starts a Backroom Claude Code session in a project repo, or (--open-pr)
 # pushes a finished feature branch and opens its pull request to dev.
-# Usage: backroom-claude <repo>
+# Usage: backroom-claude [repo]   (no path: the repo you are in)
 #        backroom-claude --open-pr <slug>
 set -uo pipefail
 die() { echo "backroom-claude: $1" >&2; exit "${2:-1}"; }
-usage() { echo "usage: backroom-claude <repo> | backroom-claude --open-pr <slug>" >&2; exit 2; }
+usage() { echo "usage: backroom-claude [repo] | backroom-claude --open-pr <slug>" >&2; exit 2; }
 CH=${BACKROOM_CLAUDE_HOME:-${HERMES_HOME:-$HOME/.hermes}/backroom/claude}
 bin=${CLAUDE_BIN:-claude}
 
@@ -16,7 +16,7 @@ start_session() { # start_session <repo>
   git -C "$repo" show-ref --verify --quiet refs/heads/dev || die "$repo has no dev branch. Run install.sh --project $repo --name <name> --target claude"
   [ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" = dev ] \
     || die "$repo is not on dev. Backroom keeps the checkout on dev; run cd $repo && git checkout dev, then start again"
-  for f in settings.json pm.md superpowers-dir plugin/.claude-plugin; do
+  for f in settings.json session-settings.json pm.md superpowers-dir plugin/.claude-plugin; do
     [ -e "$CH/$f" ] || die "Backroom for Claude Code is not installed ($CH/$f is missing). Run install.sh --project $repo --name <name> --target claude"
   done
   sp=$(head -n 1 "$CH/superpowers-dir")
@@ -26,7 +26,7 @@ start_session() { # start_session <repo>
   cd "$repo" || die "cannot enter $repo"
   exec "$bin" \
     --permission-mode bypassPermissions \
-    --settings "$CH/settings.json" \
+    --settings "$CH/session-settings.json" \
     --setting-sources "project,local" \
     --append-system-prompt-file "$CH/pm.md" \
     --plugin-dir "$sp" \
@@ -59,8 +59,14 @@ open_pr() { # open_pr <slug>: run by the owner, never by an agent
   echo "$url"
 }
 
+repo_here() { # the main checkout of the repo the shell is in
+  local common
+  common=$(git rev-parse --path-format=absolute --git-common-dir 2>/dev/null) \
+    || die "not in a git repo. Run it inside the project, or give the path: backroom-claude <repo>"
+  dirname "$common"
+}
 case "${1:-}" in
-  '') usage ;;
+  '') [ $# -eq 0 ] || usage; start_session "$(repo_here)" ;;
   --open-pr) [ $# -eq 2 ] || usage; open_pr "$2" ;;
   -*) usage ;;
   *) [ $# -eq 1 ] || usage; start_session "$1" ;;
