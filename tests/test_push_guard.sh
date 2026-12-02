@@ -87,6 +87,14 @@ done
 # a continuation arrives in the JSON as \\ then \n, a literal backslash and n as \\ then n
 expect deny "$G" 'git push origin \\nfeature/x'
 expect deny "$G" 'git push origin feature/x\nmain'
+# a continuation can split the word git or push: the guard still sees the push, and since the
+# allowlist reads the command as typed, even a continued feature push is denied
+for c in 'gi\\\nt push origin main' 'git pu\\\nsh origin main' 'gi\\\nt push origin dev' 'git pu\\\nsh origin dev' \
+  'gi\\\nt push origin feature/x' 'git pu\\\nsh origin feature/x' 'backroom-claude --open\\\n-pr x'; do
+  expect deny "$G" "$c"
+done
+# a literal backslash then n is not a continuation: this is not a push
+expect none "$G" 'echo gi\\nt pu\\nsh'
 
 # git push with no arguments depends on the checkout's state
 git -C "$G" remote add origin "$tmp/bare"

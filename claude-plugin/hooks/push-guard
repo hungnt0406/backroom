@@ -21,23 +21,30 @@ say() { # say <ask|deny> <reason>
 }
 
 in=$(cat)
-ph=$(printf '\001')
-# jstr <key>: the JSON string value of "key", unescaped. \n becomes ; and \t a space, so a
-# newline can never look like a plain space; any other escape keeps its backslash. \\ is
-# paired first so a literal backslash plus n is not a newline.
+ph=$(printf '\001'); nl=$(printf '\003')
+# jstr <key> [cont]: the JSON string value of "key", unescaped. \n becomes ; and \t a space, so
+# a newline can never look like a plain space; any other escape keeps its backslash. \\ is
+# paired first so a literal backslash plus n is not a newline. With a second argument, a shell
+# line continuation (an odd run of backslashes, then a newline) is removed first, as bash does.
 jstr() {
+  local cont=
+  [ $# -gt 1 ] && cont="s/(^|[^$ph])(($ph$ph)*)$ph$nl/\\1\\2/"
   printf '%s' "$in" \
     | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" \
-    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/;/g; s/\\\\t/ /g; s/\\\\\"/\"/g; s/$ph/\\\\/g"
+    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/$nl/g; s/\\\\t/ /g; s/\\\\\"/\"/g" \
+    | sed -E -e ':a' -e "$cont" -e 'ta' \
+    | sed "s/$nl/;/g; s/$ph/\\\\/g"
 }
 cmd=$(jstr command)
+# det: the command with continuations removed, for finding a push; the allowlist below reads cmd
+det=$(jstr command cont)
 if [ -z "$cmd" ]; then
   if printf '%s' "$in" | grep -Eq "$P|--open-pr"; then say deny "$NO"; fi
   exit 0
 fi
-pushy=$(printf '%s' "$cmd" | sed -E 's/stash[[:space:]]+push//g')
+pushy=$(printf '%s' "$det" | sed -E 's/stash[[:space:]]+push//g')
 if ! { printf '%s' "$pushy" | grep -Eq "$P" && printf '%s' "$pushy" | grep -Eq "$GIT"; } \
-  && ! printf '%s' "$cmd" | grep -Fq -- '--open-pr'; then exit 0; fi
+  && ! printf '%s' "$det" | grep -Fq -- '--open-pr'; then exit 0; fi
 
 cwd=$(jstr cwd); cwd=${cwd:-.}
 "$(dirname "$0")/../bin/backroom-project" "$cwd" >/dev/null 2>&1 || exit 0
