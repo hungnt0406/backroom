@@ -523,24 +523,23 @@ install_claude_shared() {
 
 # Puts the plugin into Claude Code with `claude plugin` commands only (never by
 # writing its settings), in each project's saved scope.
-claude_plugin() { # claude_plugin <dir> <args...>: one claude plugin command, stop on failure
-  local d=$1 o; shift
-  o=$(cd "$d" && "${CLAUDE_BIN:-claude}" plugin "$@" 2>&1) \
-    || { printf '%s\n' "$o" >&2; stop "claude plugin $* failed" "Fix the error above, then run install.sh again"; }
+claude_plugin() { # claude_plugin <dir> <args...>: one claude plugin command, stop on failure; its output is left in PLUGIN_OUT
+  local d=$1; shift
+  PLUGIN_OUT=$(cd "$d" && "${CLAUDE_BIN:-claude}" plugin "$@" 2>&1) \
+    || { printf '%s\n' "$PLUGIN_OUT" >&2; stop "claude plugin $* failed" "Fix the error above, then run install.sh again"; }
 }
 plugin_at() { # plugin_at <dir> <claude scope>: is the plugin installed at that scope? Pairs each id with its Scope line.
-  local o
-  o=$(cd "$1" && "${CLAUDE_BIN:-claude}" plugin list 2>/dev/null) || o=''
-  printf '%s\n' "$o" | awk -v s="$2" '
+  claude_plugin "$1" list
+  printf '%s\n' "$PLUGIN_OUT" | awk -v s="$2" '
     /❯ /{id=$2}
     /^[[:space:]]*Scope:/{if (id == "backroom@backroom-local" && $2 == s) f=1}
     END{exit !f}'
 }
 plugin_into() { # plugin_into <user|local> <dir to run in> [label]
-  local s=$1 d=$2 m="$H/backroom/claude/marketplace" o
+  local s=$1 d=$2 m="$H/backroom/claude/marketplace"
   # `marketplace list` does not say which scope declared a marketplace: a known one is only updated.
-  o=$(cd "$d" && "${CLAUDE_BIN:-claude}" plugin marketplace list 2>/dev/null) || o=''
-  case "$o" in
+  claude_plugin "$d" marketplace list
+  case "$PLUGIN_OUT" in
     *backroom-local*) claude_plugin "$d" marketplace update backroom-local ;;
     *) claude_plugin "$d" marketplace add "$m" --scope "$s" ;;
   esac

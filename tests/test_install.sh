@@ -1020,6 +1020,8 @@ echo "claude $*" >> "$STUB_LOG"
 [ "$1 $2" = "auth status" ] && printf '{"loggedIn": %s}\n' "${STUB_CLAUDE_LOGGED_IN:-true}"
 if [ "$1" = plugin ]; then
   pwd >> "${STUB_PWD_LOG:-/dev/null}"
+  # STUB_FAIL_ON=<text>: any plugin command whose arguments hold the text fails, with output on stderr.
+  if [ -n "${STUB_FAIL_ON:-}" ]; then case "$*" in *"$STUB_FAIL_ON"*) echo "boom from claude plugin" >&2; exit 3 ;; esac; fi
   case "$2" in
     marketplace) [ "$3" != list ] || printf '%s\n' "${STUB_MKT_LIST:-}" ;;
     list) printf '%s\n' "${STUB_PLUGIN_LIST:-}" ;;
@@ -1182,6 +1184,19 @@ out=$(scope_out "$tmp/hs6" user STUB_PLUGIN_FAIL=3); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude plugin install' && printf '%s' "$out" | grep -Fq 'boom from claude plugin'; then
   ok "a failed claude plugin command stops the installer"
 else bad "a failed claude plugin command stops the installer: $out"; fi
+# 6b. every claude plugin command, listings included, stops the installer with its output and the step
+# (a failed listing must not read as an empty one: later add/install commands succeed in the stub)
+for f in 'plugin list' 'plugin marketplace list' 'plugin marketplace add' 'plugin marketplace update' 'plugin update'; do
+  out=$(scope_out "$tmp/hs6b" user STUB_FAIL_ON="$f" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+  case "$f" in 'plugin marketplace add') # needs an unknown marketplace to reach add
+    out=$(scope_out "$tmp/hs6b" user STUB_FAIL_ON="$f"); rc=$? ;;
+  esac
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq "claude $f" && printf '%s' "$out" | grep -Fq 'boom from claude plugin' \
+    && ! printf '%s' "$out" | grep -Fq 'Claude Code plugin backroom'; then
+    ok "a failed '$f' stops the installer with its output"
+  else bad "a failed '$f' stops the installer with its output: $out"; fi
+done
+# a listing that succeeds empty is the normal add/install path (case 1)
 # 7. no flags: each saved scope again; one user install per run
 out=$(scope_all "$tmp/hs1"); rc=$?
 if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog"; then
