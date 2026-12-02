@@ -15,12 +15,16 @@ say() { # say <ask|deny> <reason>
 }
 
 in=$(cat)
-ph=$(printf '\001')
-# jstr <key>: the JSON string value of "key", unescaped (\n and \t become separators)
+ph=$(printf '\001'); nl=$(printf '\003')
+# jstr <key>: the JSON string value of "key", unescaped (\n and \t become separators).
+# A shell line continuation (an odd run of backslashes, then a newline) is removed first,
+# as bash does; \\ is paired before \n so a literal backslash plus n is not a newline.
 jstr() {
   printf '%s' "$in" \
     | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" \
-    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/;/g; s/\\\\t/ /g; s/\\\\\"/\"/g; s/$ph/\\\\/g"
+    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/$nl/g; s/\\\\t/ /g; s/\\\\\"/\"/g" \
+    | sed -E -e ':a' -e "s/(^|[^$ph])(($ph$ph)*)$ph$nl/\\1\\2/" -e 'ta' \
+    | sed "s/$nl/;/g; s/$ph/\\\\/g"
 }
 cmd=$(jstr command)
 if [ -z "$cmd" ]; then

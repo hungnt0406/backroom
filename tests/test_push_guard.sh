@@ -77,6 +77,22 @@ expect ask "$tmp/proj" "git push --repo=origin feature/x"
 expect ask "$tmp/proj" "git push --repo origin feature/x"
 expect ask "$tmp/proj" "git push --repo=origin"
 expect ask "$tmp/proj" "git push --repo origin"
+# A shell line continuation (backslash, newline) is removed before the command is read.
+# In the JSON the pair arrives as \\ then \n, written here with single quotes: '\\\n'.
+for c in 'git push origin \\\nmain' 'git push origin \\\ndev' 'git push origin \\\nrefs/heads/main' \
+  'git push origin feature/x:\\\nmain' 'git push origin ma\\\nin' 'gi\\\nt push origin main' 'git \\\npush origin main' \
+  'git push \\\n--force origin feature/x' 'git push -f \\\norigin feature/x' 'git push origin feature/x \\\n--force' \
+  'git push \\\n--delete origin feature/x' 'git push origin \\\n:feature/x' 'git push origin \\\n+feature/x' \
+  'git push --mirror \\\norigin' 'git push \\\n--all origin' 'git push origin \\\n\\\nmain'; do
+  expect deny "$tmp/proj" "$c"
+done
+expect ask "$tmp/proj" 'git push origin \\\nfeature/x'
+expect ask "$tmp/proj" 'git push \\\norigin \\\nfeature/x'
+expect ask "$tmp/proj" 'git push origin feature/\\\nx'
+# a literal backslash then n is not a newline; two backslashes then a newline is a separator, not a continuation
+expect ask "$tmp/proj" 'git push origin \\nmain'
+expect ask "$tmp/proj" 'git push origin feature/x \\\\\nmain'
+expect ask "$tmp/proj" 'git push origin feature/x\nmain'
 git -C "$tmp/proj" checkout -q main
 expect deny "$tmp/proj" "git push"
 expect deny "$tmp/proj" "git push origin"
