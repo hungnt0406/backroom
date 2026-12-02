@@ -52,10 +52,38 @@ expect deny "$tmp/proj" "git status && git push -f origin feature/x"
 expect deny "$tmp/proj" "git push origin 'main'"
 expect ask  "$tmp/proj" "git push origin feature/domain 2>&1"
 expect ask  "$tmp/proj" "git commit -m \\\"fix\\\" && git push origin HEAD"
+# a later "git push" in the same part (a comment, a substitution) must not hide an earlier real push
+for c in "git push origin main # git push origin feature/x" "git push origin dev # git push origin feature/x" \
+  "git push --force origin feature/x # git push origin feature/x" "git push -f origin feature/x # git push origin feature/x" \
+  "git push --delete origin feature/x # git push origin feature/x" "git push -d origin feature/x # git push origin feature/x" \
+  "git push origin :feature/x # git push origin feature/x" "git push origin +feature/x # git push origin feature/x" \
+  "git push --mirror origin # git push origin feature/x" "git push origin feature/x # git push origin main" \
+  "git push origin feature/x # git push --force origin feature/x" 'git push origin main $(git push origin feature/x)' \
+  "git push origin main git push origin feature/x"; do
+  expect deny "$tmp/proj" "$c"
+done
+expect ask "$tmp/proj" "git push origin feature/x # git push origin feature/y"
+expect ask "$tmp/proj" "git push origin feature/x # not a push"
+# the remote can be given with --repo; then the first word is a refspec
+for c in "git push --repo=origin main" "git push --repo origin main" "git push --repo=origin dev" "git push --repo origin dev" \
+  "git push --repo=origin refs/heads/main" "git push --repo=origin feature/x:main" "git push --repo=origin HEAD:dev" \
+  "git push --repo=origin :feature/x" "git push --repo origin :feature/x" "git push --repo=origin +feature/x" "git push --repo origin +feature/x" \
+  "git push --repo=origin --force feature/x" "git push --repo origin --force feature/x" \
+  "git push --repo=origin --delete feature/x" "git push --repo origin -d feature/x" "git push --repo=origin -fu feature/x" \
+  "git push --repo=origin feature/x main" "git push -u --repo origin main"; do
+  expect deny "$tmp/proj" "$c"
+done
+expect ask "$tmp/proj" "git push --repo=origin feature/x"
+expect ask "$tmp/proj" "git push --repo origin feature/x"
+expect ask "$tmp/proj" "git push --repo=origin"
+expect ask "$tmp/proj" "git push --repo origin"
 git -C "$tmp/proj" checkout -q main
 expect deny "$tmp/proj" "git push"
 expect deny "$tmp/proj" "git push origin"
 expect deny "$tmp/proj" "git push origin HEAD"
+expect deny "$tmp/proj" "git push --repo=origin"
+expect deny "$tmp/proj" "git push --repo origin"
+expect deny "$tmp/proj" "git push --repo origin HEAD"
 git -C "$tmp/proj" checkout -q feature/x
 out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without git push: nothing" || bad "unreadable input without git push: nothing"
 out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"ask"'*) ok "unreadable input with git push: ask" ;; *) bad "unreadable input with git push: ask" ;; esac

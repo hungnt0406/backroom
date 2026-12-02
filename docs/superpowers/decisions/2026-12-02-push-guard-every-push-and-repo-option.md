@@ -1,0 +1,8 @@
+# Push guard: judge every `git push` in a command, and read `--repo`
+
+- **Decision** — The guard marks each `git push` in the command as the start of its own segment and judges every segment, instead of reading only the words after the last `git push` of a part. A later mention (a shell comment, `$(git push ...)`, `git push origin main git push ...`) therefore cannot hide an earlier push; its own words are judged too, so `git push origin feature/x # git push origin main` is denied (conservative: the comment text is not parsed as a comment). `--repo=<remote>` and `--repo <remote>` set the remote, so the next plain words are refspecs.
+- **Context** — Review findings 1 and 2 on task 3: `git push origin main # git push origin feature/x` returned `ask` because the greedy `^.*$G` kept only the last match; `git push --repo=origin main` returned `ask` because `main` was read as the remote.
+- **Options considered** — (1) Cut a comment at a `#` word: wrong for quoted or literal `#` words (`'#x' --force` would be missed). (2) Stop at the first match only: loses later pushes. (3) Mark every match and judge each segment, as chosen.
+- **Reasoning** — A prohibited push must never fall back to an approvable one. Judging all segments only widens deny/ask; a false positive costs one extra deny or prompt. No parser, sed and grep only, bash 3.2 safe.
+- **Impact** — A command that merely mentions a protected push in a comment is denied. `--repo` is the only remote-giving option handled; other options with a separate value (`-o x`, `--receive-pack x`) keep the known limit from the earlier parsing decision.
+- **Next steps** — The reviewer re-checks the guard against story 4 scenario 2.

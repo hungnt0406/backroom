@@ -38,13 +38,23 @@ branch() { [ -n "$cur" ] || cur=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/d
 protected() { case "$1" in main|dev|refs/heads/main|refs/heads/dev) return 0 ;; esac; return 1; }
 
 set -f
+# Every `git push` starts its own line, marked with $mk, so a later mention
+# (a comment, a substitution) never hides an earlier push.
+mk=$(printf '\002')
+marked=$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g')
+while printf '%s' "$marked" | grep -Eq "$G"; do
+  marked=$(printf '%s' "$marked" | sed -E "s/$G/\\1;$mk /g")
+done
 while IFS= read -r part; do
-  printf '%s' "$part" | grep -Eq "$G" || continue
-  rest=$(printf '%s' "$part" | sed -E "s/^.*$G//" | tr -d "'\"()\`")
-  remote=; nref=0
+  case "$part" in "$mk"*) ;; *) continue ;; esac
+  rest=$(printf '%s' "${part#"$mk"}" | tr -d "'\"()\`")
+  remote=; nref=0; want_repo=0
   for w in $rest; do
+    if [ "$want_repo" -eq 1 ]; then remote=$w; want_repo=0; continue; fi
     case "$w" in
       --force|--force-with-lease|--force-with-lease=*|--force-if-includes|--mirror|--all|--delete) deny "$w" ;;
+      --repo=*) remote=${w#--repo=} ;;
+      --repo) want_repo=1 ;;
       --*) ;;
       -*[fd]*) deny "$w" ;;
       -*) ;;
@@ -59,6 +69,6 @@ while IFS= read -r part; do
   done
   if [ "$nref" -eq 0 ] && protected "$(branch)"; then deny "a push from $(branch)"; fi
 done <<EOF
-$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g' | tr ';' '\n')
+$(printf '%s' "$marked" | tr ';' '\n')
 EOF
 say ask "Backroom: push needs your OK"
