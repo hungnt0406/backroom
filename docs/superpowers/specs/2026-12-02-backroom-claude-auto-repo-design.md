@@ -57,7 +57,9 @@ registered repo and in an unregistered one.
    installed.
 4. **Given** `/backroom:pm` runs under the owner's own permission settings,
    **when** the PM runs a command, **then** Claude Code asks as it normally
-   would. Nothing in the plugin turns permission prompts off.
+   would. Nothing in the plugin turns permission prompts off, with one
+   exception the owner approved: the command's own read-only project check
+   (`backroom-project`) runs without a prompt (FR-004).
 
 ### 3. Install the plugin for the account or for one repo (P1)
 
@@ -154,7 +156,12 @@ plugin:
   names `install.sh --project <path> --name <name> --target claude`, and stops.
   Otherwise it takes Backroom's home from the printed `backroom_home:` line
   where `pm.md` says `BACKROOM_HOME`, and treats `$ARGUMENTS` as the owner's
-  first message. One PM text, two ways in.
+  first message. One PM text, two ways in. The header's frontmatter has
+  `allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/backroom-project:*)`, so the
+  check runs without a prompt in the owner's default permission mode (the
+  probe found it silently does not run otherwise). This is the only command the
+  plugin lets run without a prompt; the owner approved it
+  (`docs/superpowers/need-review/2026-12-02-pm-command-project-check-permission.md`).
 - **FR-005** `claude-plugin/hooks/hooks.json` registers
   `claude-plugin/hooks/push-guard` as a `PreToolUse` hook on `Bash`. The hook is
   bash with sed and grep only (no new dependency). It reads the command and

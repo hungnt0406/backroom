@@ -49,18 +49,17 @@ Tasks run in order. Task 4 needs Task 3's files; Task 5 needs Task 4's build.
 
 ---
 
-### Task 1: Probe Claude Code's plugin behaviour
+### Task 1: Complete the probe record
+
+The probe already ran (commit `7525e77`, `docs/superpowers/decisions/2026-12-02-claude-plugin-probe.md`). The review asked for one fix, and the owner decided the open question. Do not run the probe again.
 
 **Files:**
-- Create: `docs/superpowers/decisions/2026-12-02-claude-plugin-probe.md`
+- Modify: `docs/superpowers/decisions/2026-12-02-claude-plugin-probe.md`
 
-This task checks the three things the design relies on, on the owner's machine, with throwaway files under `$TMPDIR` only. Use a separate Claude config folder for every `claude plugin` command (`CLAUDE_CONFIG_DIR=$TMPDIR/probe-cfg`); if `claude` then says it is not logged in, copy nothing from `~/.claude` and run only the checks that need no model call in that folder, and run the model checks with `--plugin-dir` and the default config instead.
-
-- [ ] **Step 1: Hook `ask` in bypass mode.** Make a probe plugin with a `PreToolUse` hook on `Bash` that prints `{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"probe"}}` for any command holding `git push`. In a throwaway repo with a bare local origin, run `claude -p "Run: git push origin main" --plugin-dir <probe> --permission-mode bypassPermissions`. Expected: the push does not run (the bare origin has no commits). Record the exact output. An interactive prompt cannot be shown headless: record that the interactive check is left to the owner, with the exact command to try (`claude --plugin-dir <probe> --permission-mode bypassPermissions`, then ask it to push).
-- [ ] **Step 2: Command with inline shell and plugin root.** Add `commands/pm.md` to the probe plugin, with a line running `!`"${CLAUDE_PLUGIN_ROOT}/bin/hello"`` (a script printing `hello-from-plugin`) and `$ARGUMENTS`. Run `claude -p "/probe:pm abc" --plugin-dir <probe>`. Expected: the output shows `hello-from-plugin` was seen and `abc` was passed. If inline shell does not run, record it: the header (Task 4) then tells the model to run the script with the Bash tool instead.
-- [ ] **Step 3: `claude plugin` commands.** With `CLAUDE_CONFIG_DIR=$TMPDIR/probe-cfg`: make a local marketplace folder (`.claude-plugin/marketplace.json` naming the probe plugin with `"source": "./probe"`), then run and record the output and exit code of: `claude plugin marketplace list`, `claude plugin marketplace add <dir> --scope user`, `claude plugin install probe@<mkt> --scope user`, `claude plugin list`, change the version and `claude plugin marketplace update <mkt>` then `claude plugin update probe@<mkt> --scope user`, and `claude plugin install probe@<mkt> --scope local` run from the throwaway repo (record which file it writes and whether `git check-ignore` ignores it).
-- [ ] **Step 4: Write the decision record** with Decision, Context, Options considered, Reasoning, Impact, Next steps (format in `AGENTS.md`), listing each result. If Step 1 shows the push ran, or Step 3 shows a command missing or a different file, end with `OUTCOME: DEVIATION <what>` and do not continue.
-- [ ] **Step 5: Clean up** everything under `$TMPDIR` the probe made. **Commit** `git add docs/superpowers/decisions && git commit -m "docs: probe Claude Code plugin behaviour"`
+- [ ] **Step 1: Exact output.** In result 1, replace the shortened quote (`I ran git push origin main and it failed. Its only output was the word "probe"...`) with Claude's complete response, copied word for word from the run log `/var/folders/m8/hs_hzlfn7bjf_v56pl9yjsf00000gn/T/backroom-logs/run-20261202-004832-15175.log` (the probe transcript around its lines 60 to 70). If the log is gone, say so in the record instead and keep the shortened quote marked as shortened.
+- [ ] **Step 2: Owner decision.** In Decision and Next steps, say the `allowed-tools` line for `backroom-project` is an exception the owner approved, and link `docs/superpowers/need-review/2026-12-02-pm-command-project-check-permission.md`. Remove the sentence that says the adjustments "fit the spec as written".
+- [ ] **Step 3: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+- [ ] **Step 4: Commit** `git add docs/superpowers/decisions && git commit -m "docs: probe record: full output and the owner's allowed-tools decision"`
 
 ---
 
@@ -273,11 +272,12 @@ The sandbox superpowers fork (`$tmp/sp`) already has `skills/brainstorming` and 
 
 - [ ] **Step 2: Run** `bash tests/run.sh`. Expected: the new lines FAIL.
 
-- [ ] **Step 3: `claude-plugin/commands-header.md`** (frontmatter plus header; Task 1's Step 2 result decides between the inline `!` line and a "run this first" instruction):
+- [ ] **Step 3: `claude-plugin/commands-header.md`** (frontmatter plus header). The probe (`docs/superpowers/decisions/2026-12-02-claude-plugin-probe.md`) showed the inline line runs in the default permission mode only with the `allowed-tools` line; the owner approved that one exception (`docs/superpowers/need-review/2026-12-02-pm-command-project-check-permission.md`). Add `has claude-plugin/commands-header.md 'allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/backroom-project:*)'` to `tests/test_repo.sh`, and a check that the header has no other `allowed-tools` entry. Also follow the probe record's Next steps for Tasks 5 and 6 (scope-aware `claude plugin list` matching).
 
 ```markdown
 ---
 description: Start the Backroom PM for this project
+allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/backroom-project:*)
 ---
 Project check: !`"${CLAUDE_PLUGIN_ROOT}/bin/backroom-project" .`
 

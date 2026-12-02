@@ -1,6 +1,9 @@
 # /backroom:pm runs its project check without asking
 
-- **Decision** — Pending the owner's choice. The probe (task `t_19a84296`,
+- **Decision** — Option A, chosen by the owner on 2026-12-02: the
+  `/backroom:pm` command's frontmatter allows only the read-only
+  `backroom-project` script to run without a prompt. Spec story 2 scenario 4
+  and FR-004, and plan Tasks 1 and 4, are updated. The probe (task `t_19a84296`,
   record `docs/superpowers/decisions/2026-12-02-claude-plugin-probe.md`) found
   that the `/backroom:pm` command's inline project check runs in a default
   permission session only if the command's frontmatter allows it
