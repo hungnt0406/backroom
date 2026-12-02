@@ -1,0 +1,64 @@
+#!/usr/bin/env bash
+# PreToolUse hook for Bash. In a Backroom claude project, a `git push` asks the
+# owner first; force, delete, mirror, all, and anything aimed at main or dev is
+# denied. Elsewhere it prints nothing. Reads the hook JSON on stdin.
+set -uo pipefail
+
+# `git`, optional global options (-C x, -c x=y, --opt[=v]), then `push`.
+G='(^|[^[:alnum:]_./-])git([[:space:]]+(-[Cc][[:space:]]+[^[:space:]]+|-[-[:alnum:]]+(=[^[:space:]]+)?))*[[:space:]]+push([[:space:]]|$)'
+
+say() { # say <ask|deny> <reason>
+  local r
+  r=$(printf '%s' "$2" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"$1\",\"permissionDecisionReason\":\"$r\"}}"
+  exit 0
+}
+
+in=$(cat)
+ph=$(printf '\001')
+# jstr <key>: the JSON string value of "key", unescaped (\n and \t become separators)
+jstr() {
+  printf '%s' "$in" \
+    | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" \
+    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/;/g; s/\\\\t/ /g; s/\\\\\"/\"/g; s/$ph/\\\\/g"
+}
+cmd=$(jstr command)
+if [ -z "$cmd" ]; then
+  if printf '%s' "$in" | grep -Eq "$G"; then say ask "Backroom: could not read the command; check this push"; fi
+  exit 0
+fi
+printf '%s' "$cmd" | grep -Eq "$G" || exit 0
+
+cwd=$(jstr cwd); cwd=${cwd:-.}
+"$(dirname "$0")/../bin/backroom-project" "$cwd" >/dev/null 2>&1 || exit 0
+
+deny() { say deny "Backroom: $1 is blocked; pushes to main and dev only happen by merged pull requests"; }
+cur=
+branch() { [ -n "$cur" ] || cur=$(git -C "$cwd" rev-parse --abbrev-ref HEAD 2>/dev/null); printf '%s' "$cur"; }
+protected() { case "$1" in main|dev|refs/heads/main|refs/heads/dev) return 0 ;; esac; return 1; }
+
+set -f
+while IFS= read -r part; do
+  printf '%s' "$part" | grep -Eq "$G" || continue
+  rest=$(printf '%s' "$part" | sed -E "s/^.*$G//" | tr -d "'\"()\`")
+  remote=; nref=0
+  for w in $rest; do
+    case "$w" in
+      --force|--force-with-lease|--force-with-lease=*|--force-if-includes|--mirror|--all|--delete) deny "$w" ;;
+      --*) ;;
+      -*[fd]*) deny "$w" ;;
+      -*) ;;
+      *)
+        if [ -z "$remote" ]; then remote=$w; continue; fi
+        nref=$((nref + 1))
+        case "$w" in +*|:*) deny "the refspec $w" ;; esac
+        dst=${w##*:}
+        case "$dst" in ''|HEAD|@) dst=$(branch) ;; esac
+        if protected "$dst"; then deny "a push to $dst"; fi ;;
+    esac
+  done
+  if [ "$nref" -eq 0 ] && protected "$(branch)"; then deny "a push from $(branch)"; fi
+done <<EOF
+$(printf '%s' "$cmd" | sed 's/>&/>/g; s/[;&|]/;/g' | tr ';' '\n')
+EOF
+say ask "Backroom: push needs your OK"

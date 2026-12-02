@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# Tests for the plugin's backroom-project script and push guard hook.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fail=0
+tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+git_as() { git -c user.name=t -c user.email=t@example.invalid "$@"; }
+for r in proj other hproj; do
+  git init -q -b main "$tmp/$r"; echo x > "$tmp/$r/f"; git -C "$tmp/$r" add -A; git_as -C "$tmp/$r" commit -qm i
+  git -C "$tmp/$r" branch dev; git -C "$tmp/$r" checkout -q -b feature/x
+done
+printf 'proj %s\nhproj %s\n' "$tmp/proj" "$tmp/hproj" > "$tmp/projects"
+printf 'proj claude\nhproj hermes\n' > "$tmp/targets"
+export BACKROOM_REGISTRY="$tmp/projects" BACKROOM_TARGETS="$tmp/targets" BACKROOM_HOME="$tmp/bh"
+bp=claude-plugin/bin/backroom-project; g=claude-plugin/hooks/push-guard
+
+out=$(bash "$bp" "$tmp/proj"); rc=$?
+if [ "$rc" -eq 0 ] && printf '%s\n' "$out" | grep -Fxq 'project: proj' && printf '%s\n' "$out" | grep -Fxq "backroom_home: $tmp/bh"; then ok "a claude project is found"; else bad "a claude project is found: $out"; fi
+mkdir -p "$tmp/proj/sub"; bash "$bp" "$tmp/proj/sub" >/dev/null && ok "a subfolder is found" || bad "a subfolder is found"
+git -C "$tmp/proj" worktree add -q "$tmp/proj/.worktrees/feature/w" -b feature/w dev
+bash "$bp" "$tmp/proj/.worktrees/feature/w" >/dev/null && ok "a worktree is found" || bad "a worktree is found"
+out=$(bash "$bp" "$tmp/other"); rc=$?
+[ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q '^not a Backroom project' && ok "an unregistered repo is not a project" || bad "an unregistered repo is not a project"
+bash "$bp" "$tmp/hproj" >/dev/null && bad "a hermes-only project is not a claude project" || ok "a hermes-only project is not a claude project"
+
+guard() { # guard <cwd> <command>: the guard's decision, or "none"
+  local o
+  o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | bash "$g")
+  case "$o" in *'"deny"'*) echo deny ;; *'"ask"'*) echo ask ;; '') echo none ;; *) echo "bad:$o" ;; esac
+}
+expect() { # expect <decision> <cwd> <command>
+  local d; d=$(guard "$2" "$3")
+  [ "$d" = "$1" ] && ok "$1: $3" || bad "$1: $3 (got $d)"
+}
+expect ask  "$tmp/proj" "git push -u origin feature/x"
+expect ask  "$tmp/proj" "git push"
+expect ask  "$tmp/proj" "cd sub && git push origin feature/x"
+expect none "$tmp/proj" "git status"
+expect none "$tmp/other" "git push --force origin main"
+expect none "$tmp/hproj" "git push origin main"
+for c in "git push --force origin feature/x" "git push -f origin feature/x" "git push -fu origin feature/x" \
+  "git push --force-with-lease origin feature/x" "git push --force-if-includes origin feature/x" \
+  "git push --mirror origin" "git push --all origin" "git push --delete origin feature/x" "git push -d origin feature/x" \
+  "git push origin +feature/x" "git push origin :feature/x" "git push origin main" "git push origin dev" \
+  "git push origin feature/x:main" "git push origin HEAD:refs/heads/dev" "git push origin refs/heads/main"; do
+  expect deny "$tmp/proj" "$c"
+done
+expect deny "$tmp/proj" "git -C sub push --force origin feature/x"
+expect deny "$tmp/proj" "git status && git push -f origin feature/x"
+expect deny "$tmp/proj" "git push origin 'main'"
+expect ask  "$tmp/proj" "git push origin feature/domain 2>&1"
+expect ask  "$tmp/proj" "git commit -m \\\"fix\\\" && git push origin HEAD"
+git -C "$tmp/proj" checkout -q main
+expect deny "$tmp/proj" "git push"
+expect deny "$tmp/proj" "git push origin"
+expect deny "$tmp/proj" "git push origin HEAD"
+git -C "$tmp/proj" checkout -q feature/x
+out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without git push: nothing" || bad "unreadable input without git push: nothing"
+out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"ask"'*) ok "unreadable input with git push: ask" ;; *) bad "unreadable input with git push: ask" ;; esac
+if grep -q '"PreToolUse"' claude-plugin/hooks/hooks.json && grep -Fq '${CLAUDE_PLUGIN_ROOT}/hooks/push-guard' claude-plugin/hooks/hooks.json; then ok "hooks.json registers the guard"; else bad "hooks.json registers the guard"; fi
+if [ "$fail" -eq 0 ]; then echo "push guard tests passed"; else exit 1; fi
