@@ -41,7 +41,7 @@ G=$tmp/proj
 
 # ask: the exact safe forms, on a feature branch with no upstream
 for c in "git push -u origin feature/x" "git push --set-upstream origin feature/x" "git push origin feature/x" \
-  "git push origin fix-1.2_b" "git push" "backroom-claude --open-pr my-feature" "  git   push  -u  origin   feature/x  "; do
+  "git push origin fix-1.2_b" "backroom-claude --open-pr my-feature" "  git   push  -u  origin   feature/x  "; do
   expect ask "$G" "$c"
 done
 # none: not a push, or not a Backroom claude project
@@ -65,6 +65,7 @@ for c in \
   "git push origin refs/heads/feature/x" "git push origin refs/heads/main" "git push origin feature/x:main" "git push origin HEAD:refs/heads/dev" \
   "git push upstream feature/x" "git push -u upstream feature/x" "git push -f origin feature/x" "git push --no-verify origin feature/x" \
   "git push origin feature/x feature/y" "git push -u origin" "git push origin" "git push -u" "git push --repo=origin feature/x" \
+  "git push" "  git   push  " \
   'git push origin \\\nfeature/x' 'git push \\\norigin feature/x' 'git push origin feature/\\\nx' \
   "git -c push.default=matching push" "git -C . push -u origin feature/x" "git -C sub push --force origin feature/x" \
   "git --git-dir=.git push origin feature/x" "git --git-dir .git push origin feature/x" "git --work-tree=. push origin feature/x" \
@@ -96,18 +97,17 @@ done
 # a literal backslash then n is not a continuation: this is not a push
 expect none "$G" 'echo gi\\nt pu\\nsh'
 
-# git push with no arguments depends on the checkout's state
+# a bare git push is denied in every state of the checkout: git settings can send it to
+# another remote and branch, so the owner names the branch
 git -C "$G" remote add origin "$tmp/bare"
 git -C "$G" update-ref refs/remotes/origin/feature/x HEAD
 git -C "$G" update-ref refs/remotes/origin/main HEAD
-expect ask "$G" "git push"
-git -C "$G" config push.default simple; expect ask "$G" "git push"
-git -C "$G" config push.default current; expect ask "$G" "git push"
-for v in matching upstream nothing; do
+expect deny "$G" "git push"
+for v in simple current matching upstream nothing; do
   git -C "$G" config push.default $v; expect deny "$G" "git push"
 done
 git -C "$G" config --unset push.default
-git -C "$G" branch -q --set-upstream-to=origin/feature/x; expect ask "$G" "git push"
+git -C "$G" branch -q --set-upstream-to=origin/feature/x; expect deny "$G" "git push"
 git -C "$G" branch -q --set-upstream-to=origin/main; expect deny "$G" "git push"
 git -C "$G" branch -q --unset-upstream
 git -C "$G" config remote.origin.push 'HEAD:main'; expect deny "$G" "git push"
@@ -115,12 +115,32 @@ expect deny "$G" "git push origin feature/x"
 expect deny "$G" "git push -u origin feature/x"
 git -C "$G" config --unset-all remote.origin.push
 expect ask "$G" "git push origin feature/x"
+git -C "$G" config remote.origin.mirror true
+expect deny "$G" "git push origin feature/x"; expect deny "$G" "git push -u origin feature/x"
+git -C "$G" config --unset remote.origin.mirror
+expect ask "$G" "git push origin feature/x"
 git -C "$G" checkout -q main; expect deny "$G" "git push"; expect deny "$G" "git push origin"
 expect deny "$G" "git push origin feature/x:main"; expect deny "$G" "git push origin HEAD"
 git -C "$G" checkout -q dev; expect deny "$G" "git push"
 git -C "$G" checkout -q --detach; expect deny "$G" "git push"
 git -C "$G" checkout -q feature/x
-expect ask "$G" "git push"
+expect deny "$G" "git push"
+
+# regression (final review t_201057b3): git settings can send a bare push to another remote
+# and branch. Two local bare remotes; the bare push is denied (and never run), and an explicit
+# `git push origin feature/x` still asks and, when run, reaches only origin's feature/x.
+git init -q --bare "$tmp/ob"; git init -q --bare "$tmp/ot"
+git -C "$G" remote set-url origin "$tmp/ob"; git -C "$G" remote add other "$tmp/ot"
+git -C "$G" config push.default current
+git -C "$G" config branch.feature/x.pushRemote other
+git -C "$G" config remote.pushDefault other
+git -C "$G" config remote.other.push 'HEAD:main'
+expect deny "$G" "git push"
+expect ask "$G" "git push origin feature/x"
+if git -C "$G" push -q origin feature/x 2>/dev/null \
+  && ! git -C "$tmp/ot" show-ref -q refs/heads/main \
+  && [ "$(git -C "$tmp/ob" for-each-ref --format='%(refname)')" = "refs/heads/feature/x" ] \
+  && [ -z "$(git -C "$tmp/ot" for-each-ref --format='%(refname)')" ]; then ok "an explicit origin push reaches only origin's feature/x"; else bad "an explicit origin push reaches only origin's feature/x"; fi
 
 # unreadable input
 out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without push: nothing" || bad "unreadable input without push: nothing"
