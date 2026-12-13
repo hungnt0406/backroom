@@ -486,3 +486,31 @@ Added 2026-12-02 after the final review (`t_201057b3`) reproduced a bare `git pu
 - [ ] **Step 5: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
 
 - [ ] **Step 6: Commit** `git add claude-plugin tests/test_push_guard.sh docs/usage.md && git commit -m "fix: the push guard denies a bare git push"`
+
+---
+
+### Task 9: Quoted spellings count as pushes; branch protection in the docs
+
+Added 2026-12-02 after the final review (`t_eaf5e9e2`) found that `git pu""sh origin HEAD:main` and `git p'u'sh origin HEAD:dev` got no decision from the guard (bash removes the quotes; the guard looked for the plain word `push`). Owner decision: `docs/superpowers/need-review/2026-12-02-push-guard-scope-and-branch-protection.md`. Spec story 4 scenario 2d, SC-003, Assumptions.
+
+**Files:**
+- Modify: `claude-plugin/hooks/push-guard`, `tests/test_push_guard.sh`, `docs/setup.md`, `docs/usage.md`
+
+- [ ] **Step 1: Failing tests.** In `tests/test_push_guard.sh`, with valid hook JSON in a registered project on `feature/x`:
+  - deny (not "no decision"), with the allowed-forms reason: `git pu""sh origin HEAD:main`, `git p'u'sh origin HEAD:dev`, `git pu""sh origin feature/x`, `g""it push origin feature/x`, `"git" push origin feature/x`, `git "push" origin feature/x`, `g\\it push origin main` (a backslash inside `git`), `git pu\\sh origin main`, `GIT=git; $GIT push origin main`, `git $(echo push) origin main`.
+  - deny: `grep -n push README.md`, `echo push`, `git log --grep=push`.
+  - still ask: `git push -u origin feature/x`, `git push origin feature/x`, `backroom-claude --open-pr my-feature`.
+  - still none: `git status`, `ls`, `echo hi`, and any of the deny cases above in an unregistered repo.
+  - An executable check against two disposable local bare remotes: for each deny case above that git would run as a push, confirm the hook denies it and that, without running it, the remotes have no `main` or `dev`.
+
+- [ ] **Step 2: Run** `bash tests/test_push_guard.sh`. Expected: the new lines FAIL.
+
+- [ ] **Step 3: `push-guard`.** Detection works on a copy of the command with every `'`, `"` and `\` removed (`tr -d`). The command counts as a push if that copy holds the word `push` (as the current regex `P` matches) or `--open-pr`; also if the original command holds `$` or a backtick and the copy holds `push` anywhere. Drop the requirement that the word `git` also appear, and drop the `stash push` exception only if keeping it lets a quoted push through; if you keep it, make it match only the exact unquoted `git stash push`. The allowlist still reads the original command, unquoted forms only, as now. Keep bash 3.2, sed, grep and tr only.
+
+- [ ] **Step 4: Docs.**
+  - `docs/setup.md`, Claude target section: a short "Protect main and dev on GitHub" part. The push guard is a safety net, not a sandbox; turn on branch protection for `main` and `dev` on the project's GitHub repo (Settings → Branches → Add rule: require a pull request before merging, block force pushes, do not allow deletions). Private repos need GitHub Pro (or make the repo public).
+  - `docs/usage.md`: one sentence that the guard also blocks any shell command that mentions `push` other than the allowed forms, so agents use Grep and Read for searching.
+
+- [ ] **Step 5: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 6: Commit** `git add claude-plugin/hooks/push-guard tests/test_push_guard.sh docs/setup.md docs/usage.md && git commit -m "fix: quoted spellings of push count as pushes; document branch protection"`

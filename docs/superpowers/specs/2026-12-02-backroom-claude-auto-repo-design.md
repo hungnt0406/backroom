@@ -132,6 +132,14 @@ a prompt in an interactive `bypassPermissions` session.
    (`branch.<name>.pushRemote`, `remote.pushDefault`, a remote's `push`
    setting) can send it to another remote and branch; the reason says to name
    the branch (`docs/superpowers/need-review/2026-12-02-push-guard-no-bare-push.md`).
+2d. **Given** the same, **when** a command spells `git` or `push` with quotes
+   or backslashes (`git pu""sh origin HEAD:main`, `git p'u'sh origin HEAD:dev`,
+   `g\it push`), **then** it is treated as a push and denied: the guard removes
+   quotes and backslashes before it looks for a push, and only the exact
+   unquoted allowed forms ask. A command that only mentions the word `push`
+   through the shell (for example `grep push file`) is denied too; agents use
+   the Grep and Read tools for that (owner decision,
+   `docs/superpowers/need-review/2026-12-02-push-guard-scope-and-branch-protection.md`).
 3. **Given** a repo that is not a registered `claude` or `both` project,
    **when** any command runs, **then** the hook does nothing.
 4. **Given** a headless run (the Hermes developer's `run-claude.sh`), **when**
@@ -264,8 +272,14 @@ plugin:
 | The hook cannot read its input | It returns `deny` for any input holding `push`, and nothing otherwise. A push never runs unasked in a Backroom project. |
 | A push is denied | Claude Code shows the hook's reason; the PM tells the owner and does not retry another way. |
 | The guard cannot read where a push goes (`-C`, `--git-dir`, command substitution, `eval` and the like) | Denied, with a reason that names the plain form to use. |
-| A `claude plugin` command fails during install | The installer stops at that step with the output; a rerun retries. |
-| `.claude/settings.local.json` would be committed | The installer adds it to `.git/info/exclude`. |
+| A `claude plugin` command fails during install - **SC-003** In a Backroom session the owner can approve a feature-branch push,
+  and no force push, deletion or push to `main` or `dev` written as a plain
+  command, or with quotes, backslashes, variables, command substitution or
+  `eval` in the forms the tests list, runs. The guard reads command text, so
+  it protects against agent mistakes and ordinary commands, not a deliberate
+  attempt to hide a push (for example building the word from variables).
+  GitHub branch protection on `main` and `dev`, set by the owner, is what
+  refuses such a push on the server (see Assumptions). it to `.git/info/exclude`. |
 | Interactive `ask` does not prompt in bypass mode (plan task 1) | Deviation: the developer stops; the owner decides. |
 
 ## Success criteria
@@ -282,6 +296,11 @@ plugin:
 - **SC-005** `bash tests/run.sh` prints `ALL PASSED`.
 
 ## Assumptions
+
+- The push guard is a safety net for agent mistakes, not a sandbox. The
+  owner turns on GitHub branch protection for `main` and `dev` on each
+  project's repo (GitHub Pro, or a public repo, is needed for private repos);
+  that is the hard stop for pushes to those branches. `docs/setup.md` says so.
 
 - The slug stays `backroom-claude-auto-repo`, the branch made when the feature
   was only the launcher change.
