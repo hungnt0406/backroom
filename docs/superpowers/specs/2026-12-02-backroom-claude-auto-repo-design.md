@@ -121,17 +121,17 @@ a prompt in an interactive `bypassPermissions` session.
      or `git push origin <branch>`, where `<branch>` is plain text (letters,
      digits, `.`, `_`, `/`, `-`, starting with a letter or digit), is not
      `main`, `dev` or `HEAD`, does not start with `refs/`, and the repo has no
-     `remote.origin.push` setting;
-   - `git push`, only if the current branch is not `main`, `dev` or detached,
-     its upstream is unset or `origin/<the same name>`, and `push.default` is
-     unset, `simple` or `current`;
+     `remote.origin.push` or `remote.origin.mirror` setting;
    - `backroom-claude --open-pr <slug>`, with `<slug>` as `--open-pr` accepts
      it and not `main` or `dev`.
 
    A command with anything else (a variable, a quote, `;`, `&&`, `|`, a line
    continuation, a branch switch before the push, an extra option) is denied.
    This replaces the deny lists of scenarios 2 and 2b as the rule; their cases
-   stay denied.
+   stay denied. A bare `git push` is denied too, because git settings
+   (`branch.<name>.pushRemote`, `remote.pushDefault`, a remote's `push`
+   setting) can send it to another remote and branch; the reason says to name
+   the branch (`docs/superpowers/need-review/2026-12-02-push-guard-no-bare-push.md`).
 3. **Given** a repo that is not a registered `claude` or `both` project,
    **when** any command runs, **then** the hook does nothing.
 4. **Given** a headless run (the Hermes developer's `run-claude.sh`), **when**

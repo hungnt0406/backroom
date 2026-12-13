@@ -461,3 +461,28 @@ Added 2026-12-02 after the final review (`t_0cf63d3a`) found two more pushes of 
 - [ ] **Step 5: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
 
 - [ ] **Step 6: Commit** `git add claude-plugin/hooks/push-guard tests/test_push_guard.sh docs/usage.md docs/superpowers/decisions && git commit -m "fix: the push guard asks only for exact safe push forms"`
+
+---
+
+### Task 8: Bare `git push` is denied
+
+Added 2026-12-02 after the final review (`t_201057b3`) reproduced a bare `git push` that the guard asked about but that pushed `HEAD -> main` to another remote (`branch.feature/x.pushRemote=other`, `remote.other.push=HEAD:main`). Owner decision: `docs/superpowers/need-review/2026-12-02-push-guard-no-bare-push.md`. Spec story 4 scenario 2c.
+
+**Files:**
+- Modify: `claude-plugin/hooks/push-guard`, `tests/test_push_guard.sh`, `docs/usage.md`, `claude-plugin/pm.md` (only if it tells anyone to run a bare `git push`)
+
+- [ ] **Step 1: Failing tests.** In `tests/test_push_guard.sh`:
+  - Change every case that expects `ask` for a bare `git push` to expect `deny`, with a reason that contains `git push -u origin <branch>`.
+  - Add an executable regression with two local bare remotes (`origin` and `other`) and the project checkout on `feature/x`: set `push.default=current`, `branch.feature/x.pushRemote=other`, `remote.other.push=HEAD:main`; feed the hook valid JSON for `git push`; expect `deny`. Do not run that push.
+  - Add: `git push origin feature/x` is denied when `remote.origin.mirror` is `true`, and still asks when neither `remote.origin.push` nor `remote.origin.mirror` is set, even with `branch.feature/x.pushRemote=other` and `remote.pushDefault=other` set (an explicit `origin` wins). Then run that exact `git push origin feature/x` against the local bare remotes and check that `other` has no `refs/heads/main` and `origin` has only `refs/heads/feature/x`.
+  - Keep every other existing case.
+
+- [ ] **Step 2: Run** `bash tests/test_push_guard.sh`. Expected: the new and changed lines FAIL.
+
+- [ ] **Step 3: `push-guard`.** Remove the `^git push$` allowed form and its checks. Add `remote.origin.mirror` to the checks of the `git push [-u|--set-upstream] origin <branch>` form (deny when `git -C "$cwd" config --get remote.origin.mirror` is `true`). Change the deny reason's list to: `git push -u origin <branch>, git push origin <branch>, backroom-claude --open-pr <slug>`.
+
+- [ ] **Step 4: Docs.** `docs/usage.md`: remove bare `git push` from the allowed forms and say why in one sentence. Check that `claude-plugin/pm.md` and the two agent files do not tell anyone to run a bare `git push`.
+
+- [ ] **Step 5: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 6: Commit** `git add claude-plugin tests/test_push_guard.sh docs/usage.md && git commit -m "fix: the push guard denies a bare git push"`
