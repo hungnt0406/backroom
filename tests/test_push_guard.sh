@@ -45,7 +45,7 @@ for c in "git push -u origin feature/x" "git push --set-upstream origin feature/
   expect ask "$G" "$c"
 done
 # none: not a push, or not a Backroom claude project
-for c in "git stash push -m x" "git status" "echo push" "git -C . status" "git -C sub commit -m wip" 'echo $(date)' "backroom-claude" "backroom-claude $G" \
+for c in "git stash push -m x" "git status" "ls" "echo hi" "git -C . status" "git -C sub commit -m wip" 'echo $(date)' "backroom-claude" "backroom-claude $G" \
   "echo --open-x" "git log"; do
   expect none "$G" "$c"
 done
@@ -141,6 +141,31 @@ if git -C "$G" push -q origin feature/x 2>/dev/null \
   && ! git -C "$tmp/ot" show-ref -q refs/heads/main \
   && [ "$(git -C "$tmp/ob" for-each-ref --format='%(refname)')" = "refs/heads/feature/x" ] \
   && [ -z "$(git -C "$tmp/ot" for-each-ref --format='%(refname)')" ]; then ok "an explicit origin push reaches only origin's feature/x"; else bad "an explicit origin push reaches only origin's feature/x"; fi
+
+# quoted and backslashed spellings are pushes too: bash removes the quotes, so the guard does
+# (Task 9). Raw commands, as typed; qguard escapes them into the hook JSON. Each one runs as a
+# push in bash: a fake git on PATH logs its first argument, nothing reaches a real remote.
+qguard() { guard "$1" "$(printf '%s' "$2" | sed 's/\\/\\\\/g; s/"/\\"/g')"; }
+mkdir -p "$tmp/fakebin"
+printf '#!/bin/sh\nprintf "%%s\\n" "$1" >> "%s/gitlog"\n' "$tmp" > "$tmp/fakebin/git"; chmod +x "$tmp/fakebin/git"
+git init -q --bare "$tmp/qa"; git init -q --bare "$tmp/qb"
+git -C "$G" remote set-url origin "$tmp/qa"; git -C "$G" remote set-url other "$tmp/qb"
+for c in 'git pu""sh origin HEAD:main' "git p'u'sh origin HEAD:dev" 'git pu""sh origin feature/x' 'g""it push origin feature/x' \
+  '"git" push origin feature/x' 'git "push" origin feature/x' 'g\it push origin main' 'git pu\sh origin main' \
+  'GIT=git; $GIT push origin main' 'git $(echo push) origin main'; do
+  d=$(qguard "$G" "$c")
+  rm -f "$tmp/gitlog"; (cd "$G" && PATH="$tmp/fakebin:$PATH" bash -c "$c" >/dev/null 2>&1)
+  if [ "$d" = deny ] && [ "$(cat "$tmp/gitlog" 2>/dev/null)" = push ]; then ok "deny, and bash runs it as a push: $c"; else bad "deny, and bash runs it as a push: $c (guard: $d)"; fi
+done
+if [ -z "$(git -C "$tmp/qa" for-each-ref)" ] && [ -z "$(git -C "$tmp/qb" for-each-ref)" ]; then ok "no remote got a branch"; else bad "no remote got a branch"; fi
+# a command that only mentions push through the shell is denied too
+for c in 'grep -n push README.md' 'echo push' 'git log --grep=push' 'git st""ash push -m x' 'git stash push; git pu""sh origin main'; do
+  d=$(qguard "$G" "$c"); [ "$d" = deny ] && ok "deny: $c" || bad "deny: $c (got $d)"
+done
+# an unregistered repo gets no decision, quoted or not
+for c in 'git pu""sh origin HEAD:main' "git p'u'sh origin HEAD:dev" 'g\it push origin main' 'echo push'; do
+  d=$(qguard "$tmp/other" "$c"); [ "$d" = none ] && ok "none in an unregistered repo: $c" || bad "none in an unregistered repo: $c (got $d)"
+done
 
 # unreadable input
 out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without push: nothing" || bad "unreadable input without push: nothing"

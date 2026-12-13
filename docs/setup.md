@@ -126,6 +126,10 @@ Each project's target is saved in `$HERMES_HOME/backroom/targets`, one `<name> <
 
 A Hermes project can also use Claude Code as its developer, whatever its target: give the developer model as `claude-code/<model>`, for example `BACKROOM_DEVELOPER_MODEL=claude-code/opus`. The installer then checks that `claude` is installed instead of asking `opencode models`.
 
+#### Protect `main` and `dev` on GitHub
+
+The push guard is a safety net for agent mistakes, not a sandbox: it reads the command text, so it cannot stop someone who builds a push on purpose (for example by assembling the word from variables). The hard stop is on GitHub. Turn on branch protection for `main` and `dev` on the project's repo (Settings → Branches → Add rule): require a pull request before merging, block force pushes and do not allow deletions. Private repos need GitHub Pro (or make the repo public).
+
 ## Environment variables
 
 | Variable | Used by | Meaning |
