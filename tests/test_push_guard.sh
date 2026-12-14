@@ -173,5 +173,23 @@ out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"deny"'*'
 # the ask for --open-pr says what runs
 out=$(printf '{"cwd":"%s","tool_input":{"command":"backroom-claude --open-pr x"}}' "$G" | bash "$g")
 case "$out" in *'"permissionDecision":"ask"'*'--open-pr'*) ok "the open-pr ask says what runs" ;; *) bad "the open-pr ask says what runs: $out" ;; esac
+# The hook command runs the way Claude Code runs it: ${CLAUDE_PLUGIN_ROOT} replaced as plain
+# text, then /bin/sh -c. A plugin path with a space must still work (Task 10).
+hook_cmds() { sed -n 's/.*"command": *"\(.*\)" *} *\].*/\1/p' "$1" | sed 's/\\"/"/g'; }
+mkdir -p "$tmp/plug in"; cp -R claude-plugin "$tmp/plug in/claude-plugin"
+pr="$tmp/plug in/claude-plugin"
+hc=$(hook_cmds "$pr/hooks/hooks.json" | sed "s|\${CLAUDE_PLUGIN_ROOT}|$pr|g")
+sh_guard() { # sh_guard <command>: run the hook command with /bin/sh; prints the decision, or "none", or "exit<N>"
+  local o rc
+  o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$G" "$1" | /bin/sh -c "$hc" 2>/dev/null); rc=$?
+  [ "$rc" -eq 0 ] || { echo "exit$rc"; return; }
+  case "$o" in *'"deny"'*) echo deny ;; *'"ask"'*) echo ask ;; '') echo none ;; *) echo "bad:$o" ;; esac
+}
+[ -n "$hc" ] || bad "hooks.json has a hook command"
+d=$(sh_guard "git push origin main"); [ "$d" = deny ] && ok "a plugin path with a space: deny through /bin/sh" || bad "a plugin path with a space: deny through /bin/sh (got $d)"
+d=$(sh_guard "git push -u origin feature/x"); [ "$d" = ask ] && ok "a plugin path with a space: ask through /bin/sh" || bad "a plugin path with a space: ask through /bin/sh (got $d)"
+# every hook command that uses ${CLAUDE_PLUGIN_ROOT} has it inside double quotes
+unq=$(hook_cmds claude-plugin/hooks/hooks.json | grep -F '${CLAUDE_PLUGIN_ROOT}' | grep -vc '"[^"]*\${CLAUDE_PLUGIN_ROOT}[^"]*"')
+[ "$unq" = 0 ] && ok "hooks.json quotes \${CLAUDE_PLUGIN_ROOT}" || bad "hooks.json quotes \${CLAUDE_PLUGIN_ROOT}"
 if grep -q '"PreToolUse"' claude-plugin/hooks/hooks.json && grep -Fq '${CLAUDE_PLUGIN_ROOT}/hooks/push-guard' claude-plugin/hooks/hooks.json; then ok "hooks.json registers the guard"; else bad "hooks.json registers the guard"; fi
 if [ "$fail" -eq 0 ]; then echo "push guard tests passed"; else exit 1; fi
