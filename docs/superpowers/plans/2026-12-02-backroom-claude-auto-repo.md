@@ -514,3 +514,22 @@ Added 2026-12-02 after the final review (`t_eaf5e9e2`) found that `git pu""sh or
 - [ ] **Step 5: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
 
 - [ ] **Step 6: Commit** `git add claude-plugin/hooks/push-guard tests/test_push_guard.sh docs/setup.md docs/usage.md && git commit -m "fix: quoted spellings of push count as pushes; document branch protection"`
+
+---
+
+### Task 10: The hook command works from a path with a space
+
+Added 2026-12-02 after the owner's interactive check (record `docs/superpowers/decisions/2026-12-02-interactive-push-check.md`): with the plugin loaded from `/Volumes/Patriot 1TB/...`, Claude Code ran the hook command `${CLAUDE_PLUGIN_ROOT}/hooks/push-guard` through `/bin/sh` unquoted, so it failed with `/bin/sh: /Volumes/Patriot: No such file or directory` (exit 127). Claude Code treats a failed hook as non-blocking, so `git push -u origin feature/x` ran with no prompt. Spec story 4 scenario 1, FR-005.
+
+**Files:**
+- Modify: `claude-plugin/hooks/hooks.json`, `tests/test_push_guard.sh`, `tests/test_install.sh` (if it builds the plugin into a path you can choose)
+
+- [ ] **Step 1: Failing test.** In `tests/test_push_guard.sh`, copy `claude-plugin/` to a temporary folder whose path holds a space (for example `"$tmp/plug in/claude-plugin"`). Read the hook's `command` string from the copied `hooks.json`, replace `${CLAUDE_PLUGIN_ROOT}` with the copied plugin folder exactly as Claude Code does (plain text substitution, no quoting), and run the result with `/bin/sh -c`, feeding valid hook JSON for `git push origin main` in a registered project. Expected: exit 0 and a `deny` decision. Also run it for `git push -u origin feature/x` and expect `ask`. Add a static check that every `command` in `hooks.json` that uses `${CLAUDE_PLUGIN_ROOT}` has it inside double quotes.
+
+- [ ] **Step 2: Run** `bash tests/test_push_guard.sh`. Expected: the new lines FAIL with exit 127.
+
+- [ ] **Step 3: Fix** `claude-plugin/hooks/hooks.json`: the command becomes `"\"${CLAUDE_PLUGIN_ROOT}/hooks/push-guard\""` (the path in double quotes inside the JSON string). Check `claude-plugin/commands-header.md` keeps its inline line quoted (it already is) and that nothing else runs a plugin path unquoted (`grep -rn 'CLAUDE_PLUGIN_ROOT' claude-plugin install.sh bin`).
+
+- [ ] **Step 4: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 5: Commit** `git add claude-plugin/hooks/hooks.json tests && git commit -m "fix: quote the plugin root in the hook command"`
