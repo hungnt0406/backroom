@@ -10,9 +10,9 @@ Today a Backroom Claude Code session only starts with
 with no path uses the repo you are in. The Backroom plugin gets a
 `/backroom:pm` command, and `install.sh` can install the plugin into Claude
 Code for your whole account or for one repo, so the PM starts from any plain
-`claude` session. And in a session, a `git push` now asks you first instead of
-being blocked; force pushes, deletions and pushes to `main` or `dev` stay
-blocked.
+`claude` session. And in a session, a push of a feature branch in one of a
+few exact forms now runs instead of being blocked; force pushes, deletions,
+pushes to `main` or `dev` and every other push form stay blocked.
 
 ## User stories
 
@@ -87,17 +87,20 @@ fake `claude` that logs its arguments.
    `none`, `user` or `repo`, **when** `install.sh` runs, **then** it stops
    before changing anything.
 
-### 4. Pushes ask first; dangerous pushes stay blocked (P1)
+### 4. Feature-branch pushes run; dangerous pushes stay blocked (P1)
 
 **Independent test:** feed the guard hook JSON inputs for each case and check
-its output; and one live check (plan task 1) that an `ask` from the hook shows
-a prompt in an interactive `bypassPermissions` session.
+its output, including the hook run through `/bin/sh` from a plugin path with a
+space, as Claude Code runs it.
 
 **Acceptance scenarios**
 
 1. **Given** a session in a registered `claude` or `both` project (launcher or
-   `/backroom:pm`), **when** a `git push` of a feature branch is about to run,
-   **then** the owner is asked to approve it; on approval it runs.
+   `/backroom:pm`), **when** a push of a feature branch in one of the allowed
+   forms of scenario 2c is about to run, **then** the guard gives no decision,
+   so Claude Code's normal rules apply: in the launcher it runs with no
+   prompt; in plain `claude` the owner's own permission settings decide, as
+   story 2 scenario 4 says (owner decision, `docs/superpowers/need-review/2026-12-02-feature-push-without-prompt.md`).
 2. **Given** the same, **when** the push has `--force`, `-f`,
    `--force-with-lease`, `--force-if-includes`, `--mirror`, `--all`,
    `--delete`, `-d`, a refspec starting with `+` or `:`, or targets `main` or
@@ -110,10 +113,10 @@ a prompt in an interactive `bypassPermissions` session.
    holds `$(`, a backtick, `eval`, `bash -c`, `sh -c` or `xargs`), **then** it
    is denied, with a reason that says to run a plain `git push` from the
    project folder instead. A plain `git push` or `git push -u origin
-   feature/<slug>` from the session's folder still asks.
+   feature/<slug>` from the session's folder is still allowed.
 2c. **Given** the same, **when** a command holds a push (a `git` command with a
    `push` subcommand other than `git stash push`, or `backroom-claude
-   --open-pr`), **then** the guard asks only if the whole command is exactly
+   --open-pr`), **then** the guard allows it only if the whole command is exactly
    one of these safe forms, and denies everything else, with a reason that
    lists the safe forms (owner decision,
    `docs/superpowers/need-review/2026-12-02-push-guard-allowlist.md`):
@@ -136,7 +139,7 @@ a prompt in an interactive `bypassPermissions` session.
    or backslashes (`git pu""sh origin HEAD:main`, `git p'u'sh origin HEAD:dev`,
    `g\it push`), **then** it is treated as a push and denied: the guard removes
    quotes and backslashes before it looks for a push, and only the exact
-   unquoted allowed forms ask. A command that only mentions the word `push`
+   unquoted allowed forms are allowed. A command that only mentions the word `push`
    through the shell (for example `grep push file`) is denied too; agents use
    the Grep and Read tools for that (owner decision,
    `docs/superpowers/need-review/2026-12-02-push-guard-scope-and-branch-protection.md`).
@@ -203,13 +206,13 @@ plugin:
   bash with sed and grep only (no new dependency). It reads the command and
   `cwd` from its JSON input, runs `backroom-project` on `cwd`, and does nothing
   unless it is a Backroom project and the command holds `git push` or
-  `backroom-claude --open-pr` (which asks, under the same unsure rules). Then it
+  `backroom-claude --open-pr` (allowed, under the same unsure rules). Then it
   returns `permissionDecision: deny` with a reason for the cases in story 4
-  scenarios 2 and 2b, and `permissionDecision: ask` for any other push. When
-  in doubt it denies: the guard only asks for a push whose repo and target it
+  scenarios 2 and 2b, and no decision (no output) for the allowed forms.
+  When in doubt it denies: the guard only allows a push whose repo and target it
   can read for certain from the command text and the session's folder (owner
   decision, `docs/superpowers/need-review/2026-12-02-push-guard-deny-when-unsure.md`).
-  The guard is an allowlist: it asks only for the exact safe forms of story 4
+  The guard is an allowlist: it allows only the exact safe forms of story 4
   scenario 2c and denies every other command that holds a push
   (`docs/superpowers/need-review/2026-12-02-push-guard-allowlist.md`).
 - **FR-006** The plugin bundles every superpowers skill that `claude-plugin/pm.md`
@@ -244,21 +247,18 @@ plugin:
 
 **PM, docs and checks**
 
-- **FR-013** `claude-plugin/pm.md`: the owner may now push with approval. After
-  the final review, the PM offers to open the PR: on the owner's yes it runs
-  `backroom-claude --open-pr <slug>`, and the guard hook asks the owner before
-  that command starts (its push runs inside the launcher, where no hook sees a
-  `git push`; a decline stops the push and the PR). The PM and
-  the subagents still never push in any other way.
+- **FR-013** `claude-plugin/pm.md`: when the final review approves, the PM
+  runs `backroom-claude --open-pr <slug>` itself, as the Hermes reviewer pushes
+  and opens the PR, and sends the owner the PR link. The subagents still never
+  push, and nobody pushes in any other way.
 - **FR-014** `tests/check_install.sh` checks, for a project with scope `user` or
   `repo`, that `claude plugin list` shows `backroom@backroom-local` enabled in
   that scope. `docs/usage.md` and `docs/setup.md` describe `backroom-claude`
-  with no path, `/backroom:pm`, `--claude-scope`, the push prompt, and how to
+  with no path, `/backroom:pm`, `--claude-scope`, which pushes run, and how to
   remove the plugin (`claude plugin uninstall backroom@backroom-local
   --scope user|local`). The CHANGELOG gets an entry.
 - **FR-015** The plan's first task checks on the owner's Claude Code, and
-  records the result as a decision: a hook `ask` shows an approval prompt in an
-  interactive `bypassPermissions` session; `${CLAUDE_PLUGIN_ROOT}` and the
+  records the result as a decision: `${CLAUDE_PLUGIN_ROOT}` and the
   command's inline shell run in a plugin command; `claude plugin` commands
   give the results FR-010 relies on. If one does not hold, the developer stops
   with a deviation.
@@ -272,15 +272,9 @@ plugin:
 | The hook cannot read its input | It returns `deny` for any input holding `push`, and nothing otherwise. A push never runs unasked in a Backroom project. |
 | A push is denied | Claude Code shows the hook's reason; the PM tells the owner and does not retry another way. |
 | The guard cannot read where a push goes (`-C`, `--git-dir`, command substitution, `eval` and the like) | Denied, with a reason that names the plain form to use. |
-| A `claude plugin` command fails during install - **SC-003** In a Backroom session the owner can approve a feature-branch push,
-  and no force push, deletion or push to `main` or `dev` written as a plain
-  command, or with quotes, backslashes, variables, command substitution or
-  `eval` in the forms the tests list, runs. The guard reads command text, so
-  it protects against agent mistakes and ordinary commands, not a deliberate
-  attempt to hide a push (for example building the word from variables).
-  GitHub branch protection on `main` and `dev`, set by the owner, is what
-  refuses such a push on the server (see Assumptions). it to `.git/info/exclude`. |
-| Interactive `ask` does not prompt in bypass mode (plan task 1) | Deviation: the developer stops; the owner decides. |
+| A `claude plugin` command fails during install | The installer stops at that step with the output; a rerun retries. |
+| `.claude/settings.local.json` would be committed | The installer adds it to `.git/info/exclude`. |
+| The hook command fails to start (for example a plugin path with a space) | Claude Code treats it as no decision and the push runs unguarded; the hook command quotes `${CLAUDE_PLUGIN_ROOT}` and a test runs it from a path with a space. |
 
 ## Success criteria
 
@@ -289,8 +283,14 @@ plugin:
 - **SC-002** After one install with a scope, `/backroom:pm` starts the PM in a
   plain `claude` session in that project, and says "not a Backroom project"
   elsewhere.
-- **SC-003** In a Backroom session the owner can approve a feature-branch push,
-  and no force push, deletion or push to `main` or `dev` runs.
+- **SC-003** In a Backroom session a feature-branch push in an allowed form
+  runs, and no force push, deletion or push to `main` or `dev` written as a
+  plain command, or with quotes, backslashes, variables, command substitution
+  or `eval` in the forms the tests list, runs. The guard reads command text, so
+  it protects against agent mistakes and ordinary commands, not a deliberate
+  attempt to hide a push (for example building the word from variables).
+  GitHub branch protection on `main` and `dev`, set by the owner, is what
+  refuses such a push on the server (see Assumptions).
 - **SC-004** Nothing is written to `~/.claude` except by `claude plugin`
   commands, and nothing to a project's commits.
 - **SC-005** `bash tests/run.sh` prints `ALL PASSED`.

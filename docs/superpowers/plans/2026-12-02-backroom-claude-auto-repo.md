@@ -533,3 +533,28 @@ Added 2026-12-02 after the owner's interactive check (record `docs/superpowers/d
 - [ ] **Step 4: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
 
 - [ ] **Step 5: Commit** `git add claude-plugin/hooks/hooks.json tests && git commit -m "fix: quote the plugin root in the hook command"`
+
+---
+
+### Task 11: Allowed feature-branch pushes run without a prompt
+
+Added 2026-12-02. The owner skipped the interactive approval check and decided that agents push feature branches without asking (`docs/superpowers/need-review/2026-12-02-feature-push-without-prompt.md`). Spec story 4 scenarios 1, 2c and 2d, FR-005, FR-013, SC-003.
+
+**Files:**
+- Modify: `claude-plugin/hooks/push-guard`, `tests/test_push_guard.sh`, `claude-plugin/pm.md`, `tests/test_repo.sh`, `docs/usage.md`, `CHANGELOG.md`
+
+- [ ] **Step 1: Failing tests.**
+  - `tests/test_push_guard.sh`: every case that expects `ask` now expects no output (exit 0), including the allowed forms through `/bin/sh` from the space-in-path copy. Every `deny` case stays `deny`. Add a check that the guard's source has no `say ask` and no `"ask"` left.
+  - `tests/test_repo.sh`: `has claude-plugin/pm.md 'runs \`backroom-claude --open-pr <slug>\` itself'`; `lacks claude-plugin/pm.md 'asks the owner to approve the push'`; `lacks claude-plugin/pm.md 'when the owner says yes'`; and that `claude-plugin/agents/backroom-developer.md` and `backroom-reviewer.md` still say they never push.
+
+- [ ] **Step 2: Run** `bash tests/run.sh`. Expected: the new lines FAIL.
+
+- [ ] **Step 3: `push-guard`.** Where it now prints `ask` for an allowed form (the `git push [-u|--set-upstream] origin <branch>` form and `backroom-claude --open-pr <slug>`), exit 0 with no output instead. Change nothing else: every deny stays. Update the header comment.
+
+- [ ] **Step 4: `claude-plugin/pm.md`.** In the final-review step: on `APPROVED`, write the PR file, then run `backroom-claude --open-pr <slug>` from the repo yourself (no question to the owner) and send the summary with the PR link, ending with "Merge the PR on GitHub, then say `promote`." If the command fails, send the owner its output and stop. In the Never list and the promotion section: "Never push, except `backroom-claude --open-pr <slug>` after the final review approves."
+
+- [ ] **Step 5: Docs.** `docs/usage.md`, Pushes section: the allowed forms run with no prompt in the launcher (in plain `claude` your own permission settings decide); every other push is blocked; after the final review the PM opens the PR itself. Recommend GitHub branch protection for `main` and `dev` (link the setup section). `CHANGELOG.md`: change the push line to say feature-branch pushes in the allowed forms run and the PM opens the PR.
+
+- [ ] **Step 6: Run** `bash tests/run.sh`. Expected: `ALL PASSED`.
+
+- [ ] **Step 7: Commit** `git add claude-plugin tests docs CHANGELOG.md && git commit -m "feat: allowed feature-branch pushes run without a prompt; PM opens the PR"`
