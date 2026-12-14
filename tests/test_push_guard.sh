@@ -27,22 +27,24 @@ out=$(bash "$bp" "$tmp/other"); rc=$?
 [ "$rc" -eq 1 ] && printf '%s' "$out" | grep -q '^not a Backroom project' && ok "an unregistered repo is not a project" || bad "an unregistered repo is not a project"
 bash "$bp" "$tmp/hproj" >/dev/null && bad "a hermes-only project is not a claude project" || ok "a hermes-only project is not a claude project"
 
-# The guard asks only for exact safe push forms and denies every other push.
-guard() { # guard <cwd> <command>: the guard's decision, or "none"
-  local o
-  o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | bash "$g")
+# The guard gives no decision (no output, exit 0) for exact safe push forms and denies every
+# other push. Claude Code's normal rules then decide the safe forms (Task 11).
+guard() { # guard <cwd> <command>: the guard's decision, or "none" (no output, exit 0)
+  local o rc
+  o=$(printf '{"hook_event_name":"PreToolUse","tool_name":"Bash","cwd":"%s","tool_input":{"command":"%s"}}' "$1" "$2" | bash "$g"); rc=$?
+  [ "$rc" -eq 0 ] || { echo "exit$rc"; return; }
   case "$o" in *'"deny"'*'git push -u origin <branch>'*) echo deny ;; *'"deny"'*) echo "deny-without-forms" ;; *'"ask"'*) echo ask ;; '') echo none ;; *) echo "bad:$o" ;; esac
 }
-expect() { # expect <ask|deny|none> <cwd> <command>; a deny must list the safe forms
+expect() { # expect <deny|none> <cwd> <command>; a deny must list the safe forms
   local d; d=$(guard "$2" "$3")
   [ "$d" = "$1" ] && ok "$1: $3" || bad "$1: $3 (got $d)"
 }
 G=$tmp/proj
 
-# ask: the exact safe forms, on a feature branch with no upstream
+# none: the exact safe forms, on a feature branch with no upstream
 for c in "git push -u origin feature/x" "git push --set-upstream origin feature/x" "git push origin feature/x" \
   "git push origin fix-1.2_b" "backroom-claude --open-pr my-feature" "  git   push  -u  origin   feature/x  "; do
-  expect ask "$G" "$c"
+  expect none "$G" "$c"
 done
 # none: not a push, or not a Backroom claude project
 for c in "git stash push -m x" "git status" "ls" "echo hi" "git -C . status" "git -C sub commit -m wip" 'echo $(date)' "backroom-claude" "backroom-claude $G" \
@@ -114,11 +116,11 @@ git -C "$G" config remote.origin.push 'HEAD:main'; expect deny "$G" "git push"
 expect deny "$G" "git push origin feature/x"
 expect deny "$G" "git push -u origin feature/x"
 git -C "$G" config --unset-all remote.origin.push
-expect ask "$G" "git push origin feature/x"
+expect none "$G" "git push origin feature/x"
 git -C "$G" config remote.origin.mirror true
 expect deny "$G" "git push origin feature/x"; expect deny "$G" "git push -u origin feature/x"
 git -C "$G" config --unset remote.origin.mirror
-expect ask "$G" "git push origin feature/x"
+expect none "$G" "git push origin feature/x"
 git -C "$G" checkout -q main; expect deny "$G" "git push"; expect deny "$G" "git push origin"
 expect deny "$G" "git push origin feature/x:main"; expect deny "$G" "git push origin HEAD"
 git -C "$G" checkout -q dev; expect deny "$G" "git push"
@@ -128,7 +130,7 @@ expect deny "$G" "git push"
 
 # regression (final review t_201057b3): git settings can send a bare push to another remote
 # and branch. Two local bare remotes; the bare push is denied (and never run), and an explicit
-# `git push origin feature/x` still asks and, when run, reaches only origin's feature/x.
+# `git push origin feature/x` still gets no decision and, when run, reaches only origin's feature/x.
 git init -q --bare "$tmp/ob"; git init -q --bare "$tmp/ot"
 git -C "$G" remote set-url origin "$tmp/ob"; git -C "$G" remote add other "$tmp/ot"
 git -C "$G" config push.default current
@@ -136,7 +138,7 @@ git -C "$G" config branch.feature/x.pushRemote other
 git -C "$G" config remote.pushDefault other
 git -C "$G" config remote.other.push 'HEAD:main'
 expect deny "$G" "git push"
-expect ask "$G" "git push origin feature/x"
+expect none "$G" "git push origin feature/x"
 if git -C "$G" push -q origin feature/x 2>/dev/null \
   && ! git -C "$tmp/ot" show-ref -q refs/heads/main \
   && [ "$(git -C "$tmp/ob" for-each-ref --format='%(refname)')" = "refs/heads/feature/x" ] \
@@ -170,9 +172,11 @@ done
 # unreadable input
 out=$(printf 'not json' | bash "$g"); [ -z "$out" ] && ok "unreadable input without push: nothing" || bad "unreadable input without push: nothing"
 out=$(printf 'garbage git push garbage' | bash "$g"); case "$out" in *'"deny"'*'git push -u origin <branch>'*) ok "unreadable input with push: deny" ;; *) bad "unreadable input with push: deny ($out)" ;; esac
-# the ask for --open-pr says what runs
-out=$(printf '{"cwd":"%s","tool_input":{"command":"backroom-claude --open-pr x"}}' "$G" | bash "$g")
-case "$out" in *'"permissionDecision":"ask"'*'--open-pr'*) ok "the open-pr ask says what runs" ;; *) bad "the open-pr ask says what runs: $out" ;; esac
+# --open-pr in an allowed form: no output, exit 0
+out=$(printf '{"cwd":"%s","tool_input":{"command":"backroom-claude --open-pr x"}}' "$G" | bash "$g"); rc=$?
+[ "$rc" -eq 0 ] && [ -z "$out" ] && ok "--open-pr: no output, exit 0" || bad "--open-pr: no output, exit 0 (rc $rc, $out)"
+# the guard never asks: an allowed push gets no decision (Task 11)
+if grep -Eq 'say ask|"ask"' "$g"; then bad "the guard source has no ask"; else ok "the guard source has no ask"; fi
 # The hook command runs the way Claude Code runs it: ${CLAUDE_PLUGIN_ROOT} replaced as plain
 # text, then /bin/sh -c. A plugin path with a space must still work (Task 10).
 hook_cmds() { sed -n 's/.*"command": *"\(.*\)" *} *\].*/\1/p' "$1" | sed 's/\\"/"/g'; }
@@ -187,7 +191,8 @@ sh_guard() { # sh_guard <command>: run the hook command with /bin/sh; prints the
 }
 [ -n "$hc" ] || bad "hooks.json has a hook command"
 d=$(sh_guard "git push origin main"); [ "$d" = deny ] && ok "a plugin path with a space: deny through /bin/sh" || bad "a plugin path with a space: deny through /bin/sh (got $d)"
-d=$(sh_guard "git push -u origin feature/x"); [ "$d" = ask ] && ok "a plugin path with a space: ask through /bin/sh" || bad "a plugin path with a space: ask through /bin/sh (got $d)"
+d=$(sh_guard "git push -u origin feature/x"); [ "$d" = none ] && ok "a plugin path with a space: no decision through /bin/sh" || bad "a plugin path with a space: no decision through /bin/sh (got $d)"
+d=$(sh_guard "backroom-claude --open-pr my-feature"); [ "$d" = none ] && ok "a plugin path with a space: --open-pr gets no decision through /bin/sh" || bad "a plugin path with a space: --open-pr gets no decision through /bin/sh (got $d)"
 # every hook command that uses ${CLAUDE_PLUGIN_ROOT} has it inside double quotes
 unq=$(hook_cmds claude-plugin/hooks/hooks.json | grep -F '${CLAUDE_PLUGIN_ROOT}' | grep -vc '"[^"]*\${CLAUDE_PLUGIN_ROOT}[^"]*"')
 [ "$unq" = 0 ] && ok "hooks.json quotes \${CLAUDE_PLUGIN_ROOT}" || bad "hooks.json quotes \${CLAUDE_PLUGIN_ROOT}"

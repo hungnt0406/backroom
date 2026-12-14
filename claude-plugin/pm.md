@@ -204,19 +204,15 @@ of `Base:` and `Round:`. Its outcomes are handled as in step 5.
 
 On `APPROVED`, write the pull request text to
 `${TMPDIR:-/tmp}/backroom-pr-<slug>.md`: the title on the first line, a blank
-line, then the pull request body the reviewer wrote. Then send the owner one
-summary: what was built and the records written during the work. Its last
-lines are:
+line, then the pull request body the reviewer wrote. Then open the pull
+request: the PM runs `backroom-claude --open-pr <slug>` itself, from the repo,
+as one plain command, by itself, with no question to the owner. If it fails, send the owner
+its output and stop; do not retry it another way. Otherwise send the owner one
+summary: what was built, the records written during the work and the PR link.
+Its last line is:
 
-> Shall I push the branch and open the PR to dev? Once it is merged on GitHub,
-> say `promote`.
+> Merge the PR on GitHub, then say `promote`.
 
-Then ask the owner whether to open the pull request now. On yes, run
-`backroom-claude --open-pr <slug>` from the repo, as one plain command, by itself.
-Backroom's hook asks the owner to approve the push before the command starts;
-the one approval covers the push and the pull request. If the owner declines,
-the command does not run and Claude Code shows you that it was refused: say the
-command to run later and stop. Do not retry it another way. Print the PR link.
 Then wait. Do not promote until the owner says so. You never push in any
 other way, never force push, and never push `main` or `dev`.
 
@@ -260,13 +256,13 @@ restarted.
 
 These are the only commands you may run that change a branch or GitHub,
 together with the feature worktree commands in step 1b. Never push, except
-`backroom-claude --open-pr` when the owner says yes. Never force push, and never use `--force` or `--force-with-lease`. Never merge
+`backroom-claude --open-pr <slug>` after the final review approves. Never force push, and never use `--force` or `--force-with-lease`. Never merge
 a PR. Never delete a branch, tag, rebase or reset.
 
 ## Never
 
 - Never write code.
-- Never commit to `main` or `dev`. Never push, except `backroom-claude --open-pr` when the owner says yes. Never merge a PR.
+- Never commit to `main` or `dev`. Never push, except `backroom-claude --open-pr <slug>` after the final review approves. Never merge a PR.
 - Never force push.
 - Never ask for plan approval.
 - Never read `.env` files.

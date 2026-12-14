@@ -105,7 +105,7 @@ The session is the PM. It stops without starting Claude Code if the path is not 
 
 - The PM asks design questions, writes the spec and plan on `feature/<slug>`, and asks the mode and model question in the chat (for example developer `sonnet`, reviewer `opus`). It waits for your answer; there is no 3-minute timer.
 - It runs each plan task, one at a time, through the `backroom-developer` subagent, and has each one checked by the `backroom-reviewer` subagent. It retries a failed developer run once and stops after a second failure, and stops when the reviewer rejects a task three times. A deviation gets a need-review record and waits for you, as in Hermes.
-- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and offers to open the pull request.
+- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and opens the pull request.
 
 ### From plain `claude`: `/backroom:pm`
 
@@ -119,20 +119,22 @@ Text after the command is your first message. In a repo that is not a registered
 
 ### Pushes
 
-In a session, Backroom's guard asks you to approve a push only when the command is exactly one of these forms, run by itself from the project folder. On a yes it runs.
+In a session, Backroom's guard lets a push run only when the command is exactly one of these forms, run by itself from the project folder. It gives no decision for them, so Claude Code's normal rules apply: in `backroom-claude` they run with no prompt; in plain `claude` your own permission settings decide.
 
 - `git push -u origin <branch>`, `git push --set-upstream origin <branch>` or `git push origin <branch>`, where `<branch>` is a plain name (letters, digits, `.`, `_`, `/`, `-`), not `main`, `dev` or `HEAD`, and the repo has no `remote.origin.push` or `remote.origin.mirror` setting.
-- `backroom-claude --open-pr <slug>`: it pushes from inside the launcher, where no hook can see the `git push`, so the guard asks before the command starts. A no stops it before the push and before the pull request.
+- `backroom-claude --open-pr <slug>`: it pushes from inside the launcher, where no hook can see the `git push`, so the guard checks the command itself.
 
-Every other push is blocked, whatever you answer, and the reason lists these forms. That includes a bare `git push`, because git settings (`branch.<name>.pushRemote`, `remote.pushDefault`, a remote's `push` setting) can send it to another remote and branch, so name the branch. It also includes force pushes, `--mirror`, `--all`, deleting a branch, any push to `main` or `dev`, a push with a variable, a quote, `;`, `&&`, `|`, a line continuation or a branch switch in the same command, and `git -C`, `--git-dir`, `--work-tree`, `$(...)`, `eval`, `bash -c` or `xargs`. The guard also blocks any shell command that mentions `push` other than the allowed forms, even spelled with quotes or backslashes (a commit message, `grep push`), so agents use the Grep and Read tools for searching; reword the command. The Hermes developer's headless runs still cannot push at all.
+Every other push is blocked, and the reason lists these forms. That includes a bare `git push`, because git settings (`branch.<name>.pushRemote`, `remote.pushDefault`, a remote's `push` setting) can send it to another remote and branch, so name the branch. It also includes force pushes, `--mirror`, `--all`, deleting a branch, any push to `main` or `dev`, a push with a variable, a quote, `;`, `&&`, `|`, a line continuation or a branch switch in the same command, and `git -C`, `--git-dir`, `--work-tree`, `$(...)`, `eval`, `bash -c` or `xargs`. The guard also blocks any shell command that mentions `push` other than the allowed forms, even spelled with quotes or backslashes (a commit message, `grep push`), so agents use the Grep and Read tools for searching; reword the command. The Hermes developer's headless runs still cannot push at all.
 
-When the final review is approved, the PM asks whether to open the pull request. On your yes it runs this, from the repo, and you approve it when Claude Code asks (the push and the pull request are one approval):
+When the final review is approved, the PM opens the pull request itself, with no question to you. It runs this, from the repo:
 
 ```bash
 backroom-claude --open-pr <slug>
 ```
 
-It checks that the slug is a plain feature name (not `dev` or `main`), that `.worktrees/feature/<slug>` is on `feature/<slug>` with nothing uncommitted, and that the PR file exists. Then it runs `git push -u origin feature/<slug>` (no force, no other branch) and opens a pull request to `dev` with the file's title and body, or reuses an open one, and prints the link. If a check or a command fails it says why and stops.
+It checks that the slug is a plain feature name (not `dev` or `main`), that `.worktrees/feature/<slug>` is on `feature/<slug>` with nothing uncommitted, and that the PR file exists. Then it runs `git push -u origin feature/<slug>` (no force, no other branch) and opens a pull request to `dev` with the file's title and body, or reuses an open one, and prints the link. If a check or a command fails it says why and stops, and the PM sends you the output.
+
+The guard is a safety net for agent mistakes, not a sandbox, and a push with no prompt reaches GitHub with no human step. Turn on GitHub branch protection for `main` and `dev` (see [setup](setup.md#protect-main-and-dev-on-github)); that is the hard stop.
 
 Merge the pull request on GitHub, then reply `promote` in the session. The PM opens the pull request from `dev` to `main`; merge it and reply `merged`. The PM fast-forwards `dev` and `main` and reports the new `main` commit. It never runs `install.sh` and restarts nothing.
 

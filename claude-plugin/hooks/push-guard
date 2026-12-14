@@ -2,9 +2,9 @@
 # PreToolUse hook for Bash. In a Backroom claude project the guard is an
 # allowlist: a command that holds a push (the word `push`, even spelled with
 # quotes or backslashes, or `backroom-claude --open-pr`, which pushes inside the
-# launcher where no hook sees it) asks the owner only if it is exactly one of
-# the safe forms below; every other push is denied. Elsewhere, and for commands
-# without a push, it prints nothing.
+# launcher where no hook sees it) gets no decision (no output, exit 0) only if it
+# is exactly one of the safe forms below, so Claude Code's normal rules apply; every
+# other push is denied. Elsewhere, and for commands without a push, it prints nothing.
 # Reads the hook JSON on stdin.
 set -uo pipefail
 export LC_ALL=C
@@ -14,7 +14,7 @@ P='(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)'
 GIT='(^|[^[:alnum:]_-])git([^[:alnum:]_-]|$)'
 NO="Backroom: only these pushes are allowed here: git push -u origin <branch>, git push origin <branch>, backroom-claude --open-pr <slug>. Run one of them by itself from the project folder."
 
-say() { # say <ask|deny> <reason>
+say() { # say deny <reason>
   local r
   r=$(printf '%s' "$2" | sed 's/\\/\\\\/g; s/"/\\"/g')
   printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"$1\",\"permissionDecisionReason\":\"$r\"}}"
@@ -68,12 +68,10 @@ remote_push_set() {
 # (branch.<name>.pushRemote, remote.pushDefault, another remote's push setting) can send it
 # to another remote and branch.
 b=$(printf '%s' "$n" | sed -nE 's#^git push (-u |--set-upstream )?origin ([A-Za-z0-9][A-Za-z0-9._/-]*)$#\2#p')
-if [ -n "$b" ] && ! protected "$b" && ! remote_push_set; then say ask "Backroom: push needs your OK"; fi
+if [ -n "$b" ] && ! protected "$b" && ! remote_push_set; then exit 0; fi
 
 # backroom-claude --open-pr <slug>
 s=$(printf '%s' "$n" | sed -nE 's#^backroom-claude --open-pr ([a-z0-9][a-z0-9-]*)$#\1#p')
-if [ -n "$s" ] && [ "$s" != main ] && [ "$s" != dev ]; then
-  say ask "Backroom: backroom-claude --open-pr pushes the feature branch and opens a pull request; needs your OK"
-fi
+if [ -n "$s" ] && [ "$s" != main ] && [ "$s" != dev ]; then exit 0; fi
 
 say deny "$NO"
