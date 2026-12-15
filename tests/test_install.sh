@@ -958,6 +958,10 @@ if [ -f "$d/claude-plugin/.claude-plugin/plugin.json" ] && [ -f "$d/claude-plugi
   ok "developer claude-plugin has the manifest and Backroom's skills"
 else bad "developer claude-plugin has the manifest and Backroom's skills"; fi
 if [ ! -e "$d/claude-plugin/pm.md" ]; then ok "developer claude-plugin has no pm.md"; else bad "developer claude-plugin has no pm.md"; fi
+# Headless runs keep the plugin they had: no command, no hook, no project check.
+if [ ! -e "$d/claude-plugin/hooks" ] && [ ! -e "$d/claude-plugin/commands" ] && [ ! -e "$d/claude-plugin/bin" ]; then
+  ok "developer claude-plugin has no hooks, commands or scripts"
+else bad "developer claude-plugin has no hooks, commands or scripts"; fi
 # A claude-code/ developer model needs claude, not an opencode listing.
 cat > "$tmp/stub/claude" <<'EOF'
 #!/usr/bin/env bash
@@ -1007,13 +1011,30 @@ rm -f "$tmp/stub/claude"
 
 # claude-code-support: --target claude needs no Hermes
 mkdir -p "$tmp/cstub"
-cat > "$tmp/cstub/claude" <<'EOF'
+# A claude that logs each call, answers auth and the plugin commands, and
+# (like the real one) writes .claude/settings.local.json for a local-scope install.
+mkcstub() {
+  cat > "$tmp/cstub/claude" <<'EOF'
 #!/usr/bin/env bash
 echo "claude $*" >> "$STUB_LOG"
 [ "$1 $2" = "auth status" ] && printf '{"loggedIn": %s}\n' "${STUB_CLAUDE_LOGGED_IN:-true}"
+if [ "$1" = plugin ]; then
+  pwd >> "${STUB_PWD_LOG:-/dev/null}"
+  # STUB_FAIL_ON=<text>: any plugin command whose arguments hold the text fails, with output on stderr.
+  if [ -n "${STUB_FAIL_ON:-}" ]; then case "$*" in *"$STUB_FAIL_ON"*) echo "boom from claude plugin" >&2; exit 3 ;; esac; fi
+  case "$2" in
+    marketplace) [ "$3" != list ] || printf '%s\n' "${STUB_MKT_LIST:-}" ;;
+    list) printf '%s\n' "${STUB_PLUGIN_LIST:-}" ;;
+    install)
+      [ "${STUB_PLUGIN_FAIL:-0}" -eq 0 ] || { echo "boom from claude plugin"; exit "$STUB_PLUGIN_FAIL"; }
+      case "$*" in *"--scope local"*) mkdir -p .claude; echo '{}' > .claude/settings.local.json ;; esac ;;
+  esac
+fi
 exit 0
 EOF
-chmod +x "$tmp/cstub/claude"
+  chmod +x "$tmp/cstub/claude"
+}
+mkcstub
 mkproj "$tmp/repo-c" "git@github.com:me/repo-c.git"
 claude_out() { # claude_out [VAR=value ...]: install repo-c as "cproj", claude target, no hermes or opencode
   env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
@@ -1021,17 +1042,37 @@ claude_out() { # claude_out [VAR=value ...]: install repo-c as "cproj", claude t
     OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" BACKROOM_REF=main "$@" \
     bash "$tmp/repo/install.sh" --project "$tmp/repo-c" --name cproj --target claude 2>&1
 }
-mkdir -p "$tmp/chome"
+mkdir -p "$tmp/chome" "$tmp/hc/backroom/claude/plugin" # a plugin folder from an older install
 out=$(claude_out); rc=$?
 c="$tmp/hc/backroom/claude"
 if [ "$rc" -eq 0 ]; then ok "claude target installs with no Hermes, token or owner id"; else bad "claude target installs with no Hermes, token or owner id: $out"; fi
 if [ ! -d "$tmp/hc/profiles" ]; then ok "claude target creates no Hermes profiles"; else bad "claude target creates no Hermes profiles"; fi
 if [ ! -e "$tmp/instr-c.md" ]; then ok "claude target leaves opencode alone"; else bad "claude target leaves opencode alone"; fi
-for f in settings.json pm.md superpowers-dir backroom-home plugin/.claude-plugin/plugin.json plugin/agents/backroom-developer.md plugin/agents/backroom-reviewer.md plugin/skills/drawio/SKILL.md plugin/skills/constraint-driven-development/SKILL.md; do
+for f in settings.json session-settings.json pm.md superpowers-dir backroom-home \
+  marketplace/backroom/.claude-plugin/plugin.json marketplace/backroom/agents/backroom-developer.md marketplace/backroom/agents/backroom-reviewer.md \
+  marketplace/backroom/skills/drawio/SKILL.md marketplace/backroom/skills/constraint-driven-development/SKILL.md; do
   if [ -s "$c/$f" ]; then ok "claude home has $f"; else bad "claude home has $f"; fi
 done
 if [ "$(cat "$c/backroom-home")" = "$tmp/repo" ]; then ok "backroom-home names the Backroom repo"; else bad "backroom-home names the Backroom repo"; fi
-if [ ! -e "$c/plugin/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the plugin has no pm.md"; fi
+if [ ! -e "$c/marketplace/backroom/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the plugin has no pm.md"; fi
+m="$c/marketplace"; pl="$m/backroom"
+for f in .claude-plugin/marketplace.json backroom/.claude-plugin/plugin.json backroom/commands/pm.md \
+  backroom/hooks/hooks.json backroom/hooks/push-guard backroom/bin/backroom-project backroom/backroom.conf \
+  backroom/agents/backroom-developer.md backroom/skills/drawio/SKILL.md \
+  backroom/skills/brainstorming/SKILL.md backroom/skills/writing-plans/SKILL.md; do
+  if [ -s "$m/$f" ]; then ok "plugin has $f"; else bad "plugin has $f"; fi
+done
+grep -q '"name": *"backroom-local"' "$m/.claude-plugin/marketplace.json" && ok "marketplace is backroom-local" || bad "marketplace is backroom-local"
+grep -Fq '"source":"./backroom"' "$m/.claude-plugin/marketplace.json" && ok "marketplace points at the plugin folder" || bad "marketplace points at the plugin folder"
+[ -x "$pl/hooks/push-guard" ] && [ -x "$pl/bin/backroom-project" ] && ok "plugin scripts are executable" || bad "plugin scripts are executable"
+grep -Fxq "registry=$tmp/hc/backroom/projects" "$pl/backroom.conf" && grep -Fxq "targets=$tmp/hc/backroom/targets" "$pl/backroom.conf" \
+  && grep -Fxq "backroom_home=$tmp/repo" "$pl/backroom.conf" && ok "backroom.conf names the registry, targets and home" || bad "backroom.conf names the registry, targets and home"
+head -n 1 "$pl/commands/pm.md" | grep -Fxq -- '---' && tail -n +2 "$pl/commands/pm.md" | grep -Fq "$(sed -n 1p claude-plugin/pm.md)" && ok "/backroom:pm holds the PM instructions" || bad "/backroom:pm holds the PM instructions"
+grep -Fq 'backroom-project' "$pl/commands/pm.md" && grep -Fq '$ARGUMENTS' "$pl/commands/pm.md" && ok "/backroom:pm checks the project first" || bad "/backroom:pm checks the project first"
+v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json")
+case "$v" in 1.0.0+*) ok "plugin version names the install commit ($v)" ;; *) bad "plugin version names the install commit ($v)" ;; esac
+[ ! -e "$c/plugin" ] && ok "the old plugin folder is gone" || bad "the old plugin folder is gone"
+[ -f "$pl/skills/brainstorming/.installed-by-backroom" ] && ok "a bundled superpowers skill is marked" || bad "a bundled superpowers skill is marked"
 if [ -x "$tmp/chome/.local/bin/backroom-claude" ] && cmp -s bin/backroom-claude "$tmp/chome/.local/bin/backroom-claude"; then ok "backroom-claude is on the PATH"; else bad "backroom-claude is on the PATH"; fi
 if grep -Fxq "cproj $tmp/repo-c" "$tmp/hc/backroom/projects" && grep -Fxq 'cproj claude' "$tmp/hc/backroom/targets"; then ok "the project is registered as claude"; else bad "the project is registered as claude"; fi
 if git -C "$tmp/repo-c" show-ref --verify --quiet refs/heads/dev; then ok "claude target creates dev"; else bad "claude target creates dev"; fi
@@ -1055,13 +1096,7 @@ out=$(claude_out HERMES_HOME="$tmp/hc2"); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude is not installed' && [ ! -e "$tmp/hc2/backroom/projects" ]; then ok "no claude stops before any change"; else bad "no claude stops before any change"; fi
 
 # A claude-target project whose checkout is off dev with uncommitted work is refused before any change.
-cat > "$tmp/cstub/claude" <<'EOF'
-#!/usr/bin/env bash
-echo "claude $*" >> "$STUB_LOG"
-[ "$1 $2" = "auth status" ] && printf '{"loggedIn": %s}\n' "${STUB_CLAUDE_LOGGED_IN:-true}"
-exit 0
-EOF
-chmod +x "$tmp/cstub/claude"
+mkcstub
 mkproj "$tmp/repo-c2" "git@github.com:me/repo-c2.git"
 echo dirty >> "$tmp/repo-c2/f"
 out=$(env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
@@ -1072,5 +1107,107 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'has uncommitted changes and
   && [ "$(git -C "$tmp/repo-c2" rev-parse --abbrev-ref HEAD)" = main ] && [ ! -e "$tmp/hc3/backroom/projects" ]; then
   ok "claude target refuses a dirty checkout off dev before any change"
 else bad "claude target refuses a dirty checkout off dev before any change"; fi
+
+# backroom-claude-auto-repo: --claude-scope installs the plugin with `claude plugin` commands
+mkcstub
+cname=cproj; crepo="$tmp/repo-c"; ctarget=claude
+scope_env() { # scope_env <home> [VAR=value ...] -- <install.sh args>: run install.sh in the sandbox, log reset
+  local h=$1; shift
+  : > "$tmp/clog"; : > "$tmp/cpwd"
+  env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
+    PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$h" SUPERPOWERS_DIR="$tmp/sp" \
+    OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" STUB_PWD_LOG="$tmp/cpwd" BACKROOM_REF=main "$@" 2>&1
+}
+scope_out() { # scope_out <home> <scope|''> [VAR=value ...]: install the project with --claude-scope when given
+  local h=$1 s=$2; shift 2
+  scope_env "$h" "$@" bash "$tmp/repo/install.sh" --project "$crepo" --name "$cname" --target "$ctarget" ${s:+--claude-scope "$s"}
+}
+scope_all() { scope_env "$1" "${@:2}" bash "$tmp/repo/install.sh"; } # scope_all <home> [VAR=value ...]: no flags
+plist() { printf '  ❯ backroom@backroom-local\n    Version: 1.0.0+abc\n    Read from: /x\n    Scope: %s\n    Status: ✔ enabled\n' "$1"; }
+mkt="$tmp/hs1/backroom/claude/marketplace"
+
+# 1. user scope
+out=$(scope_out "$tmp/hs1" user); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq "claude plugin marketplace add $mkt --scope user" "$tmp/clog" \
+  && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog"; then
+  ok "--claude-scope user adds the marketplace and installs the plugin"
+else bad "--claude-scope user adds the marketplace and installs the plugin: $out"; fi
+grep -Fxq 'cproj user' "$tmp/hs1/backroom/claude-scopes" && ok "the scope is saved" || bad "the scope is saved"
+[ ! -e "$tmp/chome/.claude" ] && ok "user scope writes nothing into ~/.claude" || bad "user scope writes nothing into ~/.claude"
+# 2. again, with the plugin and marketplace known: update
+out=$(scope_out "$tmp/hs1" user STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin marketplace update backroom-local' "$tmp/clog" \
+  && grep -Fxq 'claude plugin update backroom@backroom-local --scope user' "$tmp/clog" && ! grep -Fq 'marketplace add' "$tmp/clog" \
+  && ! grep -Fq 'plugin install' "$tmp/clog"; then
+  ok "a known marketplace and an installed plugin are updated"
+else bad "a known marketplace and an installed plugin are updated: $out"; fi
+# 2b. installed at another scope only: install, not update
+out=$(scope_out "$tmp/hs1" user STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist local)"); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog" && ! grep -Fq 'plugin update' "$tmp/clog"; then
+  ok "a plugin installed at another scope is installed here"
+else bad "a plugin installed at another scope is installed here: $out"; fi
+# 3. repo scope
+out=$(scope_out "$tmp/hs3" repo); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq "claude plugin marketplace add $tmp/hs3/backroom/claude/marketplace --scope local" "$tmp/clog" \
+  && grep -Fxq 'claude plugin install backroom@backroom-local --scope local' "$tmp/clog" \
+  && [ "$(grep -v '^$' "$tmp/cpwd" | sort -u)" = "$tmp/repo-c" ]; then
+  ok "--claude-scope repo uses local scope, run from the repo"
+else bad "--claude-scope repo uses local scope, run from the repo: $out"; fi
+# The owner's global git ignore must not hide a missing rule: look with a clean HOME.
+if [ -f "$tmp/repo-c/.claude/settings.local.json" ] \
+  && HOME="$tmp/chome" XDG_CONFIG_HOME="$tmp/chome/.config" git -C "$tmp/repo-c" check-ignore -q .claude/settings.local.json; then
+  ok "the repo's .claude/settings.local.json is ignored by git"
+else bad "the repo's .claude/settings.local.json is ignored by git"; fi
+rm -rf "$tmp/repo-c/.claude"
+# 4. no flag: nothing for Claude Code
+out=$(scope_out "$tmp/hs4" ''); rc=$?
+if [ "$rc" -eq 0 ] && ! grep -q '^claude plugin' "$tmp/clog" && ! grep -q '^cproj ' "$tmp/hs4/backroom/claude-scopes" 2>/dev/null; then
+  ok "no --claude-scope runs no claude plugin command"
+else bad "no --claude-scope runs no claude plugin command: $out"; fi
+# 5. wrong use stops before any change
+ctarget=hermes
+out=$(scope_out "$tmp/hs5" user); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--claude-scope needs --target claude or both' && [ ! -e "$tmp/hs5/backroom/projects" ]; then
+  ok "--claude-scope with a hermes target stops before any change"
+else bad "--claude-scope with a hermes target stops before any change: $out"; fi
+ctarget=claude
+out=$(scope_out "$tmp/hs5" everywhere); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'invalid claude scope everywhere' && [ ! -e "$tmp/hs5/backroom/projects" ]; then
+  ok "an unknown scope stops before any change"
+else bad "an unknown scope stops before any change: $out"; fi
+out=$(scope_env "$tmp/hs5" bash "$tmp/repo/install.sh" --claude-scope user); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--claude-scope goes with --project and --name' && [ ! -e "$tmp/hs5/backroom/projects" ]; then
+  ok "--claude-scope alone stops before any change"
+else bad "--claude-scope alone stops before any change: $out"; fi
+# 6. a failed claude plugin command stops the installer
+out=$(scope_out "$tmp/hs6" user STUB_PLUGIN_FAIL=3); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude plugin install' && printf '%s' "$out" | grep -Fq 'boom from claude plugin'; then
+  ok "a failed claude plugin command stops the installer"
+else bad "a failed claude plugin command stops the installer: $out"; fi
+# 6b. every claude plugin command, listings included, stops the installer with its output and the step
+# (a failed listing must not read as an empty one: later add/install commands succeed in the stub)
+for f in 'plugin list' 'plugin marketplace list' 'plugin marketplace add' 'plugin marketplace update' 'plugin update'; do
+  out=$(scope_out "$tmp/hs6b" user STUB_FAIL_ON="$f" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+  case "$f" in 'plugin marketplace add') # needs an unknown marketplace to reach add
+    out=$(scope_out "$tmp/hs6b" user STUB_FAIL_ON="$f"); rc=$? ;;
+  esac
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq "claude $f" && printf '%s' "$out" | grep -Fq 'boom from claude plugin' \
+    && ! printf '%s' "$out" | grep -Fq 'Claude Code plugin backroom'; then
+    ok "a failed '$f' stops the installer with its output"
+  else bad "a failed '$f' stops the installer with its output: $out"; fi
+done
+# a listing that succeeds empty is the normal add/install path (case 1)
+# 7. no flags: each saved scope again; one user install per run
+out=$(scope_all "$tmp/hs1"); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog"; then
+  ok "install.sh with no flags installs in the saved scope"
+else bad "install.sh with no flags installs in the saved scope: $out"; fi
+mkproj "$tmp/repo-c3" "git@github.com:me/repo-c3.git"
+cname=cproj3; crepo="$tmp/repo-c3"
+scope_out "$tmp/hs1" user >/dev/null
+out=$(scope_all "$tmp/hs1"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(grep -Ec '^claude plugin (install|update) backroom@backroom-local --scope user$' "$tmp/clog")" = 1 ]; then
+  ok "two user projects make one user install per run"
+else bad "two user projects make one user install per run: $out"; fi
 
 exit "$fail"

@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# PreToolUse hook for Bash. In a Backroom claude project the guard is an
+# allowlist: a command that holds a push (the word `push`, even spelled with
+# quotes or backslashes, or `backroom-claude --open-pr`, which pushes inside the
+# launcher where no hook sees it) gets no decision (no output, exit 0) only if it
+# is exactly one of the safe forms below, so Claude Code's normal rules apply; every
+# other push is denied. Elsewhere, and for commands without a push, it prints nothing.
+# Reads the hook JSON on stdin.
+set -uo pipefail
+export LC_ALL=C
+
+# a push: the word push (words like push-x do not count), or --open-pr
+P='(^|[^[:alnum:]_-])push([^[:alnum:]_-]|$)'
+GIT='(^|[^[:alnum:]_-])git([^[:alnum:]_-]|$)'
+NO="Backroom: only these pushes are allowed here: git push -u origin <branch>, git push origin <branch>, backroom-claude --open-pr <slug>. Run one of them by itself from the project folder."
+
+say() { # say deny <reason>
+  local r
+  r=$(printf '%s' "$2" | sed 's/\\/\\\\/g; s/"/\\"/g')
+  printf '%s\n' "{\"hookSpecificOutput\":{\"hookEventName\":\"PreToolUse\",\"permissionDecision\":\"$1\",\"permissionDecisionReason\":\"$r\"}}"
+  exit 0
+}
+
+in=$(cat)
+ph=$(printf '\001'); nl=$(printf '\003')
+# jstr <key> [cont]: the JSON string value of "key", unescaped. \n becomes ; and \t a space, so
+# a newline can never look like a plain space; any other escape keeps its backslash. \\ is
+# paired first so a literal backslash plus n is not a newline. With a second argument, a shell
+# line continuation (an odd run of backslashes, then a newline) is removed first, as bash does.
+jstr() {
+  local cont=
+  [ $# -gt 1 ] && cont="s/(^|[^$ph])(($ph$ph)*)$ph$nl/\\1\\2/"
+  printf '%s' "$in" \
+    | sed -nE "s/.*\"$1\"[[:space:]]*:[[:space:]]*\"(([^\"\\\\]|\\\\.)*)\".*/\1/p" \
+    | sed "s/\\\\\\\\/$ph/g; s/\\\\n/$nl/g; s/\\\\t/ /g; s/\\\\\"/\"/g" \
+    | sed -E -e ':a' -e "$cont" -e 'ta' \
+    | sed "s/$nl/;/g; s/$ph/\\\\/g"
+}
+cmd=$(jstr command)
+# det: the command with continuations removed, for finding a push; the allowlist below reads cmd
+det=$(jstr command cont)
+unq() { tr -d "'\"\\\\"; } # bash drops quotes and backslashes: so does the guard, before it looks for a push
+if [ -z "$cmd" ]; then
+  if printf '%s' "$in" | unq | grep -Eq "$P|--open-pr"; then say deny "$NO"; fi
+  exit 0
+fi
+# Detection reads the command without quotes and backslashes, so git pu""sh is a push. Only the
+# exact unquoted `git stash push` is exempt. A command with $ or a backtick can build the word
+# push from parts, so there "push" anywhere counts.
+pushy=$(printf '%s' "$det" | sed -E "s/$GIT"'stash push([^[:alnum:]_-]|$)/\1 \3/g' | unq)
+if ! printf '%s' "$pushy" | grep -Eq "$P|--open-pr" \
+  && ! { printf '%s' "$det" | grep -Fq -e '$' -e '`' && printf '%s' "$pushy" | grep -Fq push; }; then exit 0; fi
+
+cwd=$(jstr cwd); cwd=${cwd:-.}
+"$(dirname "$0")/../bin/backroom-project" "$cwd" >/dev/null 2>&1 || exit 0
+
+n=$(printf '%s' "$cmd" | sed -E 's/[[:space:]]+/ /g; s/^ //; s/ $//')
+lc() { printf '%s' "$1" | tr 'A-Z' 'a-z'; }
+# a name that is, or could be read as, a protected branch or HEAD
+protected() { case "$(lc "$1")" in main|dev|head|refs/*) return 0 ;; esac; return 1; }
+# origin's own settings can change which branch an explicit `origin <branch>` push updates
+remote_push_set() {
+  [ -n "$(git -C "$cwd" config --get-all remote.origin.push 2>/dev/null)" ] \
+    || [ "$(git -C "$cwd" config --get remote.origin.mirror 2>/dev/null)" = true ]
+}
+
+# git push [-u|--set-upstream] origin <branch>. A bare `git push` is denied: git settings
+# (branch.<name>.pushRemote, remote.pushDefault, another remote's push setting) can send it
+# to another remote and branch.
+b=$(printf '%s' "$n" | sed -nE 's#^git push (-u |--set-upstream )?origin ([A-Za-z0-9][A-Za-z0-9._/-]*)$#\2#p')
+if [ -n "$b" ] && ! protected "$b" && ! remote_push_set; then exit 0; fi
+
+# backroom-claude --open-pr <slug>
+s=$(printf '%s' "$n" | sed -nE 's#^backroom-claude --open-pr ([a-z0-9][a-z0-9-]*)$#\1#p')
+if [ -n "$s" ] && [ "$s" != main ] && [ "$s" != dev ]; then exit 0; fi
+
+say deny "$NO"

@@ -9,8 +9,8 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 git_as() { git -c user.name=t -c user.email=t@example.invalid "$@"; }
 
-ch="$tmp/claude-home"; mkdir -p "$ch/plugin/.claude-plugin" "$tmp/sp"
-echo '{}' > "$ch/settings.json"; echo '# pm' > "$ch/pm.md"; printf '%s\n' "$tmp/sp" > "$ch/superpowers-dir"
+ch="$tmp/claude-home"; mkdir -p "$ch/marketplace/backroom/.claude-plugin" "$tmp/sp"
+echo '{}' > "$ch/settings.json"; echo '{}' > "$ch/session-settings.json"; echo '# pm' > "$ch/pm.md"; printf '%s\n' "$tmp/sp" > "$ch/superpowers-dir"
 cat > "$tmp/fake-claude" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$FAKE_ARGS"; pwd > "$FAKE_ARGS.cwd"; env > "$FAKE_ARGS.env"
@@ -28,11 +28,11 @@ bash bin/backroom-claude "$tmp/proj"; rc=$?
 args=$(cat "$tmp/args" 2>/dev/null)
 pair() { if printf '%s\n' "$args" | grep -A1 -Fx -- "$1" | tail -n 1 | grep -Fxq -- "$2"; then ok "$1 $2"; else bad "$1 $2"; fi; }
 if [ "$rc" -eq 0 ]; then ok "starts claude"; else bad "starts claude (rc $rc)"; fi
-pair --settings "$ch/settings.json"
+pair --settings "$ch/session-settings.json"
 pair --permission-mode bypassPermissions
 pair --append-system-prompt-file "$ch/pm.md"
 pair --setting-sources "project,local"
-if printf '%s\n' "$args" | grep -Fxq -- "$ch/plugin" && printf '%s\n' "$args" | grep -Fxq -- "$tmp/sp"; then ok "loads both plugins"; else bad "loads both plugins"; fi
+if printf '%s\n' "$args" | grep -Fxq -- "$ch/marketplace/backroom" && printf '%s\n' "$args" | grep -Fxq -- "$tmp/sp"; then ok "loads both plugins"; else bad "loads both plugins"; fi
 if printf '%s\n' "$args" | grep -Fxq -- -p; then bad "session is interactive (no -p)"; else ok "session is interactive (no -p)"; fi
 if [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/proj" && pwd)" ]; then ok "runs in the repo"; else bad "runs in the repo"; fi
 if grep -Fxq "BACKROOM_HOME=$(pwd)" "$tmp/args.env" || grep -q '^BACKROOM_HOME=/' "$tmp/args.env"; then ok "sets BACKROOM_HOME"; else bad "sets BACKROOM_HOME"; fi
@@ -51,8 +51,17 @@ out=$(bash bin/backroom-claude "$tmp/nodev" 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && [ ! -e "$tmp/args" ] && printf '%s' "$out" | grep -q 'no dev branch'; then ok "a repo without dev stops"; else bad "a repo without dev stops"; fi
 out=$(BACKROOM_CLAUDE_HOME="$tmp/none" bash bin/backroom-claude "$tmp/proj" 2>&1); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -q 'install.sh --project'; then ok "a missing install says to install"; else bad "a missing install says to install"; fi
-out=$(bash bin/backroom-claude 2>&1); rc=$?
-if [ "$rc" -eq 2 ]; then ok "no argument is a usage error"; else bad "no argument is a usage error"; fi
+rm -f "$tmp/args"; mkdir -p "$tmp/proj/sub"
+(cd "$tmp/proj/sub" && bash "$OLDPWD/bin/backroom-claude"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/proj" && pwd -P)" ]; then ok "no path: the repo you are in"; else bad "no path: the repo you are in"; fi
+git -C "$tmp/proj" worktree add -q "$tmp/proj/.worktrees/feature/w" -b feature/w dev
+rm -f "$tmp/args"
+(cd "$tmp/proj/.worktrees/feature/w" && bash "$OLDPWD/bin/backroom-claude"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/proj" && pwd -P)" ]; then ok "no path in a worktree: the main checkout"; else bad "no path in a worktree: the main checkout"; fi
+git -C "$tmp/proj" worktree remove --force "$tmp/proj/.worktrees/feature/w"; git -C "$tmp/proj" branch -q -D feature/w
+rm -f "$tmp/args"; mkdir -p "$tmp/norepo"
+out=$(cd "$tmp/norepo" && GIT_CEILING_DIRECTORIES="$tmp" bash "$OLDPWD/bin/backroom-claude" 2>&1); rc=$?
+if [ "$rc" -eq 1 ] && [ ! -e "$tmp/args" ] && printf '%s' "$out" | grep -Fq 'backroom-claude <repo>'; then ok "no path outside a repo stops"; else bad "no path outside a repo stops"; fi
 
 # --open-pr: push only the feature branch, then open or reuse its PR to dev
 git init -q --bare "$tmp/origin.git"

@@ -89,19 +89,46 @@ Each project is installed for a target:
 A `claude` install registers the project, creates the repo's `dev` branch if it is missing, puts the repo's checkout on `dev` (the promotion step needs it there; it never pushes) and sets up, shared by every Claude Code project:
 
 ```text
-$HERMES_HOME/backroom/claude/settings.json      the deny list (claude/settings.json)
-$HERMES_HOME/backroom/claude/pm.md              the session PM's instructions
-$HERMES_HOME/backroom/claude/superpowers-dir    the superpowers fork's path
-$HERMES_HOME/backroom/claude/backroom-home      this Backroom clone's path
-$HERMES_HOME/backroom/claude/plugin/            the developer and reviewer subagents and Backroom's skills
-~/.local/bin/backroom-claude                    the launcher
+$HERMES_HOME/backroom/claude/settings.json          the deny list (claude/settings.json), used by headless runs
+$HERMES_HOME/backroom/claude/session-settings.json  the same list without `git push`, used by the launcher
+$HERMES_HOME/backroom/claude/pm.md                  the session PM's instructions
+$HERMES_HOME/backroom/claude/superpowers-dir        the superpowers fork's path
+$HERMES_HOME/backroom/claude/backroom-home          this Backroom clone's path
+$HERMES_HOME/backroom/claude/marketplace/           the local marketplace `backroom-local`; its plugin `backroom` (in `backroom/`) holds the subagents, Backroom's skills, `/backroom:pm` and the push guard
+$HERMES_HOME/backroom/claude-scopes                 each project's `--claude-scope`
+~/.local/bin/backroom-claude                        the launcher
 ```
 
-If the checkout is not on `dev` and has uncommitted changes, the installer stops before changing anything; commit or stash them and run it again. Nothing is written to `~/.claude`. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
+If the checkout is not on `dev` and has uncommitted changes, the installer stops before changing anything; commit or stash them and run it again. The installer never writes to `~/.claude` or a repo's `.claude/` itself: only the `claude plugin` commands below change Claude Code's settings. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
+
+#### `--claude-scope none|user|repo`
+
+```bash
+./install.sh --project <path> --name <name> --target claude --claude-scope user
+```
+
+The scope goes with `--project`, `--name` and a `claude` or `both` target, and says whether the Backroom plugin is also installed into Claude Code, so `/backroom:pm` works from a plain `claude` session:
+
+- `none` (the default for a new project) installs nothing into Claude Code. Start sessions with `backroom-claude`.
+- `user` runs `claude plugin marketplace add <marketplace folder> --scope user` (or `marketplace update backroom-local` if it is known) and then `claude plugin install backroom@backroom-local --scope user` (or `claude plugin update` if it is installed). The plugin is then available in every repo; `/backroom:pm` says "not a Backroom project" in a repo that is not registered.
+- `repo` runs the same commands with `--scope local`, from the project repo. Claude Code keeps that in the repo's `.claude/settings.local.json`; the installer checks that git ignores it and, if not, adds it to `.git/info/exclude`. Nothing is added to the repo's commits.
+
+The scope is saved in `$HERMES_HOME/backroom/claude-scopes`, one `<name> <scope>` line per project (no line means `none`). `./install.sh` with no flags updates each project's plugin in its saved scope (a `user` install runs once, however many projects have it). A `claude plugin` command that fails stops the installer with its output; run it again to retry. `--claude-scope` with a `hermes` target, or with a value other than `none`, `user` or `repo`, stops the installer before it changes anything.
+
+`--claude-scope none` does not remove a plugin installed earlier. To remove it:
+
+```bash
+claude plugin uninstall backroom@backroom-local --scope user    # for a user install
+claude plugin uninstall backroom@backroom-local --scope local   # for a repo install, run in the repo
+```
 
 Each project's target is saved in `$HERMES_HOME/backroom/targets`, one `<name> <target>` line per project. A project with no line is `hermes`, so projects installed before this option keep working. `./install.sh` with no flags updates every project for its own saved target. `--target` goes with `--project` and `--name`; installing a `hermes` project again with `--target both` keeps its token, owner id and models and adds the Claude Code side. Any other `--target` value stops the installer before it changes anything.
 
 A Hermes project can also use Claude Code as its developer, whatever its target: give the developer model as `claude-code/<model>`, for example `BACKROOM_DEVELOPER_MODEL=claude-code/opus`. The installer then checks that `claude` is installed instead of asking `opencode models`.
+
+#### Protect `main` and `dev` on GitHub
+
+The push guard is a safety net for agent mistakes, not a sandbox: it reads the command text, so it cannot stop someone who builds a push on purpose (for example by assembling the word from variables). The hard stop is on GitHub. Turn on branch protection for `main` and `dev` on the project's repo (Settings → Branches → Add rule): require a pull request before merging, block force pushes and do not allow deletions. Private repos need GitHub Pro (or make the repo public).
 
 ## Environment variables
 
