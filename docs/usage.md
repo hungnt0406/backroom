@@ -99,19 +99,42 @@ A project installed with `--target claude` or `both` (see [setup](setup.md#herme
 backroom-claude <repo>
 ```
 
+With no path, `backroom-claude` uses the repo you are in: run it from the repo, from any folder inside it, or from a feature worktree (it starts in the main checkout). Outside a git repo it says so and starts nothing.
+
 The session is the PM. It stops without starting Claude Code if the path is not a git repo, the repo has no `dev` branch, or the repo's checkout is not on `dev` (run `git checkout dev` in the repo, then start again). The flow is the one above, in the session instead of in Telegram:
 
 - The PM asks design questions, writes the spec and plan on `feature/<slug>`, and asks the mode and model question in the chat (for example developer `sonnet`, reviewer `opus`). It waits for your answer; there is no 3-minute timer.
 - It runs each plan task, one at a time, through the `backroom-developer` subagent, and has each one checked by the `backroom-reviewer` subagent. It retries a failed developer run once and stops after a second failure, and stops when the reviewer rejects a task three times. A deviation gets a need-review record and waits for you, as in Hermes.
-- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and tells you to open it.
+- After the last task, the reviewer reviews the whole feature. On approval the PM writes the pull request's title and body to `${TMPDIR:-/tmp}/backroom-pr-<slug>.md` and opens the pull request.
 
-No agent pushes in a session. You push the feature branch and open the pull request yourself, from the repo or its worktree:
+### From plain `claude`: `/backroom:pm`
+
+If the project was installed with `--claude-scope user` or `repo` (see [setup](setup.md#hermes-claude-code-or-both)), you can start the PM from a plain `claude` session in the project repo:
+
+```text
+/backroom:pm [your first request]
+```
+
+Text after the command is your first message. In a repo that is not a registered `claude` or `both` project, the command says so, names the `install.sh` command, and does nothing else. Plain `claude` keeps your own permission settings, so Claude Code asks before many commands; `backroom-claude` is the hands-off way. The only command the plugin lets run without a prompt is its read-only project check.
+
+### Pushes
+
+In a session, Backroom's guard lets a push run only when the command is exactly one of these forms, run by itself from the project folder. It gives no decision for them, so Claude Code's normal rules apply: in `backroom-claude` they run with no prompt; in plain `claude` your own permission settings decide.
+
+- `git push -u origin <branch>`, `git push --set-upstream origin <branch>` or `git push origin <branch>`, where `<branch>` is a plain name (letters, digits, `.`, `_`, `/`, `-`), not `main`, `dev` or `HEAD`, and the repo has no `remote.origin.push` or `remote.origin.mirror` setting.
+- `backroom-claude --open-pr <slug>`: it pushes from inside the launcher, where no hook can see the `git push`, so the guard checks the command itself.
+
+Every other push is blocked, and the reason lists these forms. That includes a bare `git push`, because git settings (`branch.<name>.pushRemote`, `remote.pushDefault`, a remote's `push` setting) can send it to another remote and branch, so name the branch. It also includes force pushes, `--mirror`, `--all`, deleting a branch, any push to `main` or `dev`, a push with a variable, a quote, `;`, `&&`, `|`, a line continuation or a branch switch in the same command, and `git -C`, `--git-dir`, `--work-tree`, `$(...)`, `eval`, `bash -c` or `xargs`. The guard also blocks any shell command that mentions `push` other than the allowed forms, even spelled with quotes or backslashes (a commit message, `grep push`), so agents use the Grep and Read tools for searching; reword the command. The Hermes developer's headless runs still cannot push at all.
+
+When the final review is approved, the PM opens the pull request itself, with no question to you. It runs this, from the repo:
 
 ```bash
 backroom-claude --open-pr <slug>
 ```
 
-It checks that the slug is a plain feature name (not `dev` or `main`), that `.worktrees/feature/<slug>` is on `feature/<slug>` with nothing uncommitted, and that the PR file exists. Then it runs `git push -u origin feature/<slug>` (no force, no other branch) and opens a pull request to `dev` with the file's title and body, or reuses an open one, and prints the link. If a check or a command fails it says why and stops.
+It checks that the slug is a plain feature name (not `dev` or `main`), that `.worktrees/feature/<slug>` is on `feature/<slug>` with nothing uncommitted, and that the PR file exists. Then it runs `git push -u origin feature/<slug>` (no force, no other branch) and opens a pull request to `dev` with the file's title and body, or reuses an open one, and prints the link. If a check or a command fails it says why and stops, and the PM sends you the output.
+
+The guard is a safety net for agent mistakes, not a sandbox, and a push with no prompt reaches GitHub with no human step. Turn on GitHub branch protection for `main` and `dev` (see [setup](setup.md#protect-main-and-dev-on-github)); that is the hard stop.
 
 Merge the pull request on GitHub, then reply `promote` in the session. The PM opens the pull request from `dev` to `main`; merge it and reply `merged`. The PM fast-forwards `dev` and `main` and reports the new `main` commit. It never runs `install.sh` and restarts nothing.
 

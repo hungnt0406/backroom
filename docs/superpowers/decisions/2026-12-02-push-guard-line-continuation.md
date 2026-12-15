@@ -1,0 +1,8 @@
+# Push guard removes shell line continuations before reading the command
+
+- **Decision** — `jstr` in `claude-plugin/hooks/push-guard` decodes JSON `\\` first, turns each JSON `\n` into a marker, then removes every marker that follows an odd run of backslashes (a shell line continuation), and only then turns the remaining markers into `;` separators.
+- **Context** — A reviewer showed `git push origin \<newline>main` (JSON `\\\n`) returned `ask` instead of `deny`: the newline became `;`, which split `main` away from the push. Bash deletes the backslash-newline pair, so the command targets `main`.
+- **Options considered** — (a) Remove continuations in `jstr` after `\\` is paired. (b) Treat a backslash before `;` as a continuation later, in the segmenting step. (c) Deny any command that holds a continuation near `git push`.
+- **Reasoning** — (a) mirrors bash exactly at the one place where JSON is decoded, so the push regex, `--force` checks and refspec checks all see the joined command (also `gi\<nl>t push` and `ma\<nl>in`). Pairing `\\` before `\n` keeps a literal backslash plus `n` from being read as a newline, and the even/odd run rule keeps `\\<newline>` (escaped backslash, then a real separator) a separator. (b) would need the same parity logic on already merged text. (c) would block harmless pushes.
+- **Impact** — Continued feature-branch pushes still `ask`; continued protected, force and delete forms now `deny`. One extra `sed` stage per decoded field. Not modelled: single-quote context (bash keeps backslash-newline inside single quotes); joining there can only make the guard stricter, never let a push through.
+- **Next steps** — Reviewer re-checks story 4 scenario 2. No owner action.

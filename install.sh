@@ -51,9 +51,12 @@ stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit
 
 # Which projects to work on. --project and --name go together; neither updates
 # every registered project; --migrate is the one-time move from the old install.
-MODE=''; P_NAME=''; P_PATH=''; TARGET=''; migrate=0
+MODE=''; P_NAME=''; P_PATH=''; TARGET=''; CSCOPE=''; migrate=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --claude-scope)
+      [ $# -ge 2 ] || stop "--claude-scope needs a value" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
+      CSCOPE=$2; shift 2 ;;
     --project|--name)
       [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]"
       if [ "$1" = --project ]; then P_PATH=$2; else P_NAME=$2; fi
@@ -66,7 +69,7 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ "$migrate" -eq 1 ]; then
-  [ -z "$P_PATH$P_NAME$TARGET" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
+  [ -z "$P_PATH$P_NAME$TARGET$CSCOPE" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
   MODE=migrate
 elif [ -n "$P_PATH" ] && [ -n "$P_NAME" ]; then MODE=one
 elif [ -z "$P_PATH$P_NAME" ]; then MODE=all
@@ -74,6 +77,8 @@ else stop "--project and --name go together" "Give both, or neither to update ev
 fi
 [ -z "$TARGET" ] || [ "$MODE" = one ] || stop "--target goes with --project and --name" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
 case "$TARGET" in ''|hermes|claude|both) ;; *) stop "invalid target $TARGET" "Use --target hermes, claude or both" ;; esac
+[ -z "$CSCOPE" ] || [ "$MODE" = one ] || stop "--claude-scope goes with --project and --name" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
+case "$CSCOPE" in ''|none|user|repo) ;; *) stop "invalid claude scope $CSCOPE" "Use --claude-scope none, user or repo" ;; esac
 
 # The registry: one line per project, "<name> <absolute repo path>". No secrets,
 # and never inside a repo.
@@ -100,6 +105,17 @@ tgt_set() { # tgt_set <name> <target>
   grep -v "^$1 " "$TARGETS" > "$tmp" || true
   printf '%s %s\n' "$1" "$2" >> "$tmp"
   cat "$tmp" > "$TARGETS"; rm -f "$tmp"
+}
+# The Claude Code plugin scope: one line per project, "<name> <none|user|repo>". No line means none.
+CSCOPES="$H/backroom/claude-scopes"
+cs_get() { local s; s=$(sed -n "s/^$1 //p" "$CSCOPES" 2>/dev/null | head -n 1); echo "${s:-none}"; }
+cs_set() { # cs_set <name> <scope>
+  local tmp
+  mkdir -p "$(dirname "$CSCOPES")"; touch "$CSCOPES"
+  tmp=$(mktemp)
+  grep -v "^$1 " "$CSCOPES" > "$tmp" || true
+  printf '%s %s\n' "$1" "$2" >> "$tmp"
+  cat "$tmp" > "$CSCOPES"; rm -f "$tmp"
 }
 has_hermes() { case "$1" in hermes|both) return 0 ;; esac; return 1; }
 has_claude() { case "$1" in claude|both) return 0 ;; esac; return 1; }
@@ -178,6 +194,7 @@ case "$MODE" in
       pm|developer|reviewer|default) stop "project name $P_NAME is reserved" "Choose another --name" ;;
     esac
     P_TARGET=${TARGET:-$(tgt_get "$P_NAME")}
+    [ -z "$CSCOPE" ] || has_claude "$P_TARGET" || stop "--claude-scope needs --target claude or both" "Add --target claude or --target both, then run install.sh again"
     ! has_hermes "$P_TARGET" || creds "$P_NAME"
     check_project "$P_NAME" "$P_PATH"
     # A hermes part checks this in install_project.
@@ -253,13 +270,39 @@ assemble_plugin() {
   fi
   oc_skills | while read -r n src; do put_skill "$src" "$dest/skills/$n"; done
 }
+# assemble_marketplace <dir>: the session plugin as a local marketplace,
+# <dir>/backroom. It is assemble_plugin plus the /backroom:pm command, the push
+# guard, backroom-project and two superpowers skills. The developer's headless
+# plugin stays the smaller assemble_plugin: no command, no hook.
+assemble_marketplace() {
+  local m=$1 pl=$1/backroom d s v
+  rm -rf "$m"; mkdir -p "$m/.claude-plugin"
+  assemble_plugin "$pl"
+  for d in hooks bin; do
+    git -C "$HOME_REPO" archive "$REF" "claude-plugin/$d" | tar -x -C "$pl" --strip-components 1
+  done
+  chmod +x "$pl/hooks/push-guard" "$pl/bin/backroom-project"
+  # The version changes with each install ref, so `claude plugin update` sees it.
+  v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json")+$(git -C "$HOME_REPO" rev-parse --short "$REF")
+  sed "s/\(\"version\": *\"\)[^\"]*\"/\1$v\"/" "$pl/.claude-plugin/plugin.json" > "$pl/.claude-plugin/plugin.json.new"
+  mv "$pl/.claude-plugin/plugin.json.new" "$pl/.claude-plugin/plugin.json"
+  mkdir -p "$pl/commands"
+  { from_ref claude-plugin/commands-header.md; from_ref claude-plugin/pm.md; } > "$pl/commands/pm.md"
+  for s in brainstorming writing-plans; do
+    cp -R "$SUPERPOWERS/skills/$s" "$pl/skills/$s"; : > "$pl/skills/$s/.installed-by-backroom"
+  done
+  printf 'registry=%s\ntargets=%s\nbackroom_home=%s\n' "$REGISTRY" "$TARGETS" "$HOME_REPO" > "$pl/backroom.conf"
+  printf '%s\n' '{"name":"backroom-local","owner":{"name":"Backroom"},"plugins":[{"name":"backroom","source":"./backroom","description":"Backroom PM, developer and reviewer"}]}' \
+    > "$m/.claude-plugin/marketplace.json"
+}
 
 # Check every source before changing anything, so that a wrong ref or a
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
-  bin/run-claude.sh claude/settings.json claude-plugin/.claude-plugin/plugin.json \
+  bin/run-claude.sh claude/settings.json claude/session-settings.json claude-plugin/.claude-plugin/plugin.json \
   bin/backroom-claude claude-plugin/pm.md claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md \
+  claude-plugin/commands-header.md claude-plugin/hooks/hooks.json claude-plugin/hooks/push-guard claude-plugin/bin/backroom-project \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
@@ -466,14 +509,71 @@ install_claude_shared() {
   step "claude: session files and launcher"
   mkdir -p "$c" "$HOME/.local/bin"
   from_ref claude/settings.json > "$c/settings.json"
+  from_ref claude/session-settings.json > "$c/session-settings.json"
   from_ref claude-plugin/pm.md > "$c/pm.md"
   printf '%s\n' "$SUPERPOWERS" > "$c/superpowers-dir"
   printf '%s\n' "$HOME_REPO" > "$c/backroom-home"
-  assemble_plugin "$c/plugin"
+  rm -rf "$c/plugin" # the folder an older install used
+  assemble_marketplace "$c/marketplace"
   did "$c"
   from_ref bin/backroom-claude > "$HOME/.local/bin/backroom-claude"
   chmod +x "$HOME/.local/bin/backroom-claude"
   did "$HOME/.local/bin/backroom-claude"
+}
+
+# Puts the plugin into Claude Code with `claude plugin` commands only (never by
+# writing its settings), in each project's saved scope.
+claude_plugin() { # claude_plugin <dir> <args...>: one claude plugin command, stop on failure; its output is left in PLUGIN_OUT
+  local d=$1; shift
+  PLUGIN_OUT=$(cd "$d" && "${CLAUDE_BIN:-claude}" plugin "$@" 2>&1) \
+    || { printf '%s\n' "$PLUGIN_OUT" >&2; stop "claude plugin $* failed" "Fix the error above, then run install.sh again"; }
+}
+plugin_at() { # plugin_at <dir> <claude scope>: is the plugin installed at that scope? Pairs each id with its Scope line.
+  claude_plugin "$1" list
+  printf '%s\n' "$PLUGIN_OUT" | awk -v s="$2" '
+    /❯ /{id=$2}
+    /^[[:space:]]*Scope:/{if (id == "backroom@backroom-local" && $2 == s) f=1}
+    END{exit !f}'
+}
+plugin_into() { # plugin_into <user|local> <dir to run in> [label]
+  local s=$1 d=$2 m="$H/backroom/claude/marketplace"
+  # `marketplace list` does not say which scope declared a marketplace: a known one is only updated.
+  claude_plugin "$d" marketplace list
+  case "$PLUGIN_OUT" in
+    *backroom-local*) claude_plugin "$d" marketplace update backroom-local ;;
+    *) claude_plugin "$d" marketplace add "$m" --scope "$s" ;;
+  esac
+  if plugin_at "$d" "$s"; then
+    claude_plugin "$d" update backroom@backroom-local --scope "$s"
+  else
+    claude_plugin "$d" install backroom@backroom-local --scope "$s"
+  fi
+  did "Claude Code plugin backroom ($s scope${3:+, $3})"
+}
+install_claude_scopes() {
+  local n r x names='' user=0 repos=''
+  if [ "$MODE" = one ]; then
+    [ -z "$CSCOPE" ] || cs_set "$P_NAME" "$CSCOPE"
+    names=$P_NAME
+  else names=$(reg_names); fi
+  for n in $names; do
+    has_claude "$(tgt_get "$n")" || continue
+    case "$(cs_get "$n")" in user) user=1 ;; repo) repos="$repos $n" ;; esac
+  done
+  if [ "$user" -eq 0 ] && [ -z "$repos" ]; then return 0; fi
+  step "claude: plugin in Claude Code"
+  # One user install per run, however many projects have it.
+  if [ "$user" -eq 1 ]; then plugin_into user "$HOME"; fi
+  for n in $repos; do
+    r=$(reg_path "$n")
+    plugin_into local "$r" "$n"
+    if ! git -C "$r" check-ignore -q .claude/settings.local.json; then
+      x=$(git -C "$r" rev-parse --path-format=absolute --git-path info/exclude)
+      mkdir -p "$(dirname "$x")"
+      printf '.claude/settings.local.json\n' >> "$x"
+      did "$r: .claude/settings.local.json is in .git/info/exclude"
+    fi
+  done
 }
 
 # The board limits go to the default profile: one dispatcher works every board on
@@ -518,7 +618,7 @@ else
     wait $! || failed="$failed $n"
   done
 fi
-[ "$NEED_CLAUDE" -eq 0 ] || install_claude_shared
+if [ "$NEED_CLAUDE" -eq 1 ]; then install_claude_shared; install_claude_scopes; fi
 need_restart=0
 if [ "$NEED_HERMES" -eq 1 ]; then
   apply_limits
