@@ -1,0 +1,155 @@
+<mxfile host="Electron">
+  <diagram id="a" name="Architecture">
+    <mxGraphModel grid="0" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="0" page="0" pageScale="1" pageWidth="850" pageHeight="1100" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="owner" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dddddd;strokeColor=#333333;fontColor=#000000;" value="Owner in Claude Code" vertex="1">
+          <mxGeometry height="50" width="200" x="344" y="12" as="geometry" />
+        </mxCell>
+        <mxCell id="init" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:init&lt;br&gt;AGENTS.md (Tests, Models), GLOSSARY.md" vertex="1">
+          <mxGeometry height="50" width="332" x="278" y="92" as="geometry" />
+        </mxCell>
+        <mxCell id="design" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:design&lt;br&gt;play back, grill in rounds, prototype, spec" vertex="1">
+          <mxGeometry height="50" width="324" x="282" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="plan" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:plan&lt;br&gt;interfaces, vertical slices, proof" vertex="1">
+          <mxGeometry height="50" width="260" x="314" y="252" as="geometry" />
+        </mxCell>
+        <mxCell id="e2e" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:e2e (optional)&lt;br&gt;e2e-creation skill" vertex="1">
+          <mxGeometry height="50" width="240" x="12" y="172" as="geometry" />
+        </mxCell>
+        <mxCell id="build" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:build&lt;br&gt;one builder subagent, all tasks" vertex="1">
+          <mxGeometry height="50" width="260" x="270.67" y="334" as="geometry" />
+        </mxCell>
+        <mxCell id="review" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:review&lt;br&gt;three reviewers in parallel, one report" vertex="1">
+          <mxGeometry height="50" width="304" x="241.33" y="475" as="geometry" />
+        </mxCell>
+        <mxCell id="spec" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dddddd;strokeColor=#333333;fontColor=#000000;" value="Spec reviewer&lt;br&gt;gpt-6.1-sol via opencode" vertex="1">
+          <mxGeometry height="50" width="219" x="359.83" y="567" as="geometry" />
+        </mxCell>
+        <mxCell id="std" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dddddd;strokeColor=#333333;fontColor=#000000;" value="Standards reviewer&lt;br&gt;opus subagent" vertex="1">
+          <mxGeometry height="50" width="200" x="217.83" y="647" as="geometry" />
+        </mxCell>
+        <mxCell id="brk" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dddddd;strokeColor=#333333;fontColor=#000000;" value="Break-it reviewer&lt;br&gt;gpt-6.1-sol via opencode" vertex="1">
+          <mxGeometry height="50" width="233" x="74.83" y="567" as="geometry" />
+        </mxCell>
+        <mxCell id="ship" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#ffffff;strokeColor=#333333;fontColor=#000000;" value="/backroom:ship&lt;br&gt;final tests, push feature branch, open PR" vertex="1">
+          <mxGeometry height="50" width="311" x="162.33" y="729" as="geometry" />
+        </mxCell>
+        <mxCell id="gh" parent="1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#dddddd;strokeColor=#333333;fontColor=#000000;" value="GitHub PR to dev&lt;br&gt;merged only when the owner asks" vertex="1">
+          <mxGeometry height="50" width="287" x="174.33" y="809" as="geometry" />
+        </mxCell>
+        <mxCell id="e1" edge="1" parent="1" source="owner" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="init" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="444" y="77" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e2" edge="1" parent="1" source="init" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="design" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="444" y="157" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e3" edge="1" parent="1" source="design" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="plan" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="444" y="237" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e4" edge="1" parent="1" source="plan" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.6667;entryY=0;" target="build" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="444" y="318" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e5" edge="1" parent="1" source="build" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.6667;exitY=1;entryX=0.6667;entryY=0;" target="review" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="444" y="428.5" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e6" edge="1" parent="1" source="review" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.75;exitY=1;entryX=0.5;entryY=0;" target="spec" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="469.33" y="546" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e7" edge="1" parent="1" source="review" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="std" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="393.33" y="551" />
+              <mxPoint x="317.83" y="551" />
+              <mxPoint x="317.83" y="592" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e8" edge="1" parent="1" source="review" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.25;exitY=1;entryX=0.5;entryY=0;" target="brk" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="317.33" y="541" />
+              <mxPoint x="191.33" y="541" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e9" edge="1" parent="1" source="spec" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.75;entryY=0;" target="ship" value="all pass">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-37.87" as="offset" />
+            <Array as="points">
+              <mxPoint x="469.33" y="713" />
+              <mxPoint x="395.58" y="713" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e10" edge="1" parent="1" source="std" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="ship" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="317.83" y="713" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e11" edge="1" parent="1" source="brk" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.25;entryY=0;" target="ship" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="191.33" y="672" />
+              <mxPoint x="191.33" y="713" />
+              <mxPoint x="240.08" y="713" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e12" edge="1" parent="1" source="ship" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.5;entryY=0;" target="gh" value="">
+          <mxGeometry relative="1" as="geometry">
+            <Array as="points">
+              <mxPoint x="317.83" y="794" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e13" edge="1" parent="1" source="e2e" style="endArrow=block;dashed=1;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.3333;entryY=0;" target="build" value="e2e: line in AGENTS.md">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint x="-72.66" y="-41" as="offset" />
+            <Array as="points">
+              <mxPoint x="132" y="318" />
+              <mxPoint x="357.33" y="318" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="e14" edge="1" parent="1" source="review" style="endArrow=block;dashed=1;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.3334;exitY=0;entryX=0.3333;entryY=1;" target="build" value="blocking: one fix round">
+          <mxGeometry relative="1" as="geometry">
+            <mxPoint y="-8.33" as="offset" />
+            <Array as="points">
+              <mxPoint x="342.67" y="459" />
+              <mxPoint x="357.33" y="459" />
+            </Array>
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>
