@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# Checks the /backroom kit commands, skills and subagents in claude-plugin/.
+set -uo pipefail
+cd "$(dirname "$0")/.."
+fail=0
+ok() { echo "ok   $1"; }
+bad() { echo "FAIL $1"; fail=1; }
+cp=claude-plugin
+
+front() { sed -n '1{/^---$/!q;};1d;/^---$/q;p' "$1"; } # front <file>: its YAML frontmatter lines
+fm() { front "$1" | sed -n "s/^$2:[[:space:]]*//p" | head -n 1; } # fm <file> <key>
+
+kit_files=
+for c in init design plan build review e2e ship; do
+  f=$cp/commands/$c.md; kit_files="$kit_files $f"
+  if [ -f "$f" ] && [ "$(head -n 1 "$f")" = "---" ] && [ -n "$(fm "$f" description)" ]; then
+    ok "command $c has a description"; else bad "command $c has a description"; fi
+done
+for s in backroom-kit-design backroom-kit-plan backroom-kit-review e2e-creation; do
+  f=$cp/skills/$s/SKILL.md; kit_files="$kit_files $f"
+  if [ -f "$f" ] && [ "$(fm "$f" name)" = "$s" ] && [ -n "$(fm "$f" description)" ]; then
+    ok "skill $s is named and described"; else bad "skill $s is named and described"; fi
+done
+for a in backroom-kit-builder backroom-kit-reviewer; do
+  f=$cp/agents/$a.md; kit_files="$kit_files $f"
+  if [ -f "$f" ] && [ "$(fm "$f" name)" = "$a" ]; then ok "agent $a is named"; else bad "agent $a is named"; fi
+done
+tools=$(fm $cp/agents/backroom-kit-reviewer.md tools)
+case "$tools" in *Edit*|*Write*|"") bad "the kit reviewer cannot edit ($tools)" ;; *) ok "the kit reviewer cannot edit" ;; esac
+
+has() { # has <text> <file>...: some file contains text
+  local t=$1; shift
+  if cat "$@" 2>/dev/null | grep -qF -- "$t"; then ok "$* has $t"; else bad "$* has $t"; fi
+}
+ship=$cp/commands/ship.md
+for t in 'git push -u origin' 'gh pr merge' '--merge'; do has "$t" "$ship"; done
+for t in --force --admin --squash --rebase --delete-branch; do
+  if grep -F -- "$t" "$ship" 2>/dev/null | grep -v '[Nn]ever' | grep -q .; then
+    bad "ship uses $t only to forbid it"; else ok "ship uses $t only to forbid it"; fi
+done
+for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-review; do
+  has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
+done
+for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp/agents/backroom-kit-builder.md; done
+for t in 'build: opus' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
+  has "$t" $cp/commands/init.md
+done
+# shellcheck disable=SC2086
+if grep -lF 'docs/superpowers/decisions' $kit_files 2>/dev/null | grep -q .; then
+  bad "no kit file points at docs/superpowers/decisions"; else ok "no kit file points at docs/superpowers/decisions"; fi
+
+exit "$fail"

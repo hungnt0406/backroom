@@ -1,0 +1,13 @@
+---
+description: Design a feature with the owner and write its spec (Backroom kit)
+argument-hint: "<what you want built>"
+---
+# /backroom:design
+
+The owner's request: $ARGUMENTS
+
+Load the `backroom-kit-design` skill with the Skill tool and follow it exactly,
+step by step, for this request. If the request above is empty, ask the owner
+what to build first.
+
+When the owner approves the spec, the next step is `/backroom:plan <slug>`.
