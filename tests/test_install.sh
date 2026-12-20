@@ -1073,6 +1073,29 @@ v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json"
 case "$v" in 1.0.0+*) ok "plugin version names the install commit ($v)" ;; *) bad "plugin version names the install commit ($v)" ;; esac
 [ ! -e "$c/plugin" ] && ok "the old plugin folder is gone" || bad "the old plugin folder is gone"
 [ -f "$pl/skills/brainstorming/.installed-by-backroom" ] && ok "a bundled superpowers skill is marked" || bad "a bundled superpowers skill is marked"
+for f in commands/init.md commands/design.md commands/plan.md commands/build.md commands/review.md commands/e2e.md commands/ship.md \
+  commands/pm.md agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
+  if [ -s "$pl/$f" ]; then ok "plugin has kit file $f"; else bad "plugin has kit file $f"; fi
+done
+for s in backroom-kit-design backroom-kit-plan backroom-kit-review e2e-creation; do
+  if [ -s "$pl/skills/$s/SKILL.md" ] && [ -f "$pl/skills/$s/.installed-by-backroom" ]; then ok "plugin has marked kit skill $s"; else bad "plugin has marked kit skill $s"; fi
+done
+[ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
+cmp -s claude-plugin/commands/ship.md "$pl/commands/ship.md" && ok "kit commands are copied as they are" || bad "kit commands are copied as they are"
+# A kit skill or command that clashes with another plugin name stops the install before any change.
+kit_clash() { # kit_clash <ref> <path> <expected message>: a ref adding <path> stops the install
+  git -C "$tmp/repo" checkout -q -b "$1" main
+  mkdir -p "$tmp/repo/$(dirname "$2")"; printf -- '---\nname: x\ndescription: x\n---\n' > "$tmp/repo/$2"
+  git -C "$tmp/repo" add -A; git_as -C "$tmp/repo" commit -qm "$1"
+  git -C "$tmp/repo" checkout -q main
+  local kout krc
+  kout=$(claude_out BACKROOM_REF="$1" HERMES_HOME="$tmp/hk-$1"); krc=$?
+  if [ "$krc" -ne 0 ] && printf '%s' "$kout" | grep -Fq "$3" && [ ! -e "$tmp/hk-$1/backroom/projects" ]; then
+    ok "$2 stops the install before any change"; else bad "$2 stops the install before any change: $kout"; fi
+}
+kit_clash kitskill claude-plugin/skills/drawio/SKILL.md 'two skills would get the same plugin name, drawio'
+kit_clash kitsp claude-plugin/skills/brainstorming/SKILL.md 'two skills would get the same plugin name, brainstorming'
+kit_clash kitpm claude-plugin/commands/pm.md 'a kit command would replace /backroom:pm'
 if [ -x "$tmp/chome/.local/bin/backroom-claude" ] && cmp -s bin/backroom-claude "$tmp/chome/.local/bin/backroom-claude"; then ok "backroom-claude is on the PATH"; else bad "backroom-claude is on the PATH"; fi
 if grep -Fxq "cproj $tmp/repo-c" "$tmp/hc/backroom/projects" && grep -Fxq 'cproj claude' "$tmp/hc/backroom/targets"; then ok "the project is registered as claude"; else bad "the project is registered as claude"; fi
 if git -C "$tmp/repo-c" show-ref --verify --quiet refs/heads/dev; then ok "claude target creates dev"; else bad "claude target creates dev"; fi
