@@ -7,6 +7,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- The Claude kit: `/backroom:init`, `/backroom:design`, `/backroom:plan`, `/backroom:build`, `/backroom:review`, `/backroom:e2e` and `/backroom:ship` commands in the Claude Code plugin, with the skills `backroom-kit-design`, `backroom-kit-plan`, `backroom-kit-review` and `e2e-creation`, the `backroom-kit-builder` and `backroom-kit-reviewer` subagents, and the scripts `backroom-kit-models` (reads `## Models` from `AGENTS.md`) and `backroom-kit-review` (runs one reviewer through opencode). `install.sh` puts them into the plugin beside `/backroom:pm`. Records go in `docs/tasks/<slug>/`.
 - Claude Code as a developer harness: a developer model that starts with `claude-code/` (for example `claude-code/opus`) runs `bin/run-claude.sh` instead of `run-opencode.sh`. `claude/settings.json` is the deny list for every Claude Code run, and a test checks it denies what `opencode.json` denies.
 - Backroom in a Claude Code session: `backroom-claude <repo>` starts a session where Claude Code is the PM and the `backroom-developer` and `backroom-reviewer` subagents do the work, with no Hermes or Telegram. `backroom-claude --open-pr <slug>` pushes the feature branch and opens its pull request to `dev`.
 - `backroom-claude` with no path starts the session in the repo you are in (a subfolder or a feature worktree works; it starts in the main checkout).
