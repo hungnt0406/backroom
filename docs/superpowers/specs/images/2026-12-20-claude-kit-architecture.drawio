@@ -99,7 +99,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="e9" edge="1" parent="1" source="spec" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.75;entryY=0;" target="ship" value="all pass">
+        <mxCell id="e9" edge="1" parent="1" source="spec" style="endArrow=block;html=1;strokeColor=#333333;fontColor=#000000;edgeStyle=orthogonalEdgeStyle;rounded=1;curved=0;exitX=0.5;exitY=1;entryX=0.75;entryY=0;" target="ship" value="">
           <mxGeometry relative="1" as="geometry">
             <mxPoint y="-37.87" as="offset" />
             <Array as="points">
