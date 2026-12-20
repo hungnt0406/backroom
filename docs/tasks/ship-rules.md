@@ -1,0 +1,37 @@
+# /backroom:ship rules
+
+Status: agreed with the owner in design, 2026-12-20. Part of the claude kit
+feature (`feature/claude-kit`); the spec will reference this file.
+
+`/backroom:ship` pushes the feature branch and opens the PR to `dev`. It stops
+once the PR is open.
+
+## Before pushing
+
+- The tree is clean, and the branch starts with `feature/`.
+- The last `/backroom:review` passed and nothing was committed after it. If
+  something was, tell the owner to run review again, and stop.
+- Run the test command from `AGENTS.md` one last time (and the `e2e:` command
+  when there is one) and show the output. Failing tests stop the ship.
+- A conflict with `dev` does not block: it is noted in the PR body and in the
+  report, and the owner resolves it on GitHub.
+
+## Push and PR
+
+- Push only the feature branch: `git push -u origin <branch>`. Never force,
+  never `dev` or `main`.
+- `gh pr create --base dev --head <branch>`. If a PR for the branch exists,
+  use its URL instead.
+- Title: a conventional commit, for example `feat: claude kit build command`.
+- Body, written for the reviewer:
+  - Summary: the smallest visual that makes the change clear.
+  - Evidence: the final test output, and the e2e evidence if e2e is set up.
+  - Merge danger: one-way or two-way door, and the blast radius.
+- Never rewrite history. Never merge the PR.
+
+## After the PR opens
+
+Report the PR link, the CI status at that moment, and that the owner merges on
+GitHub. Ask whether to keep or remove the worktree; never delete the branch.
+Then stop. CI failures and review comments go back through `/backroom:build`
+with those findings, then `/backroom:ship` again.
