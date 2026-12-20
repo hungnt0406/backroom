@@ -36,3 +36,10 @@ task failed and why.
 
 When a review sends the work back, fix exactly the reviewer's findings,
 copied word for word into the prompt, and nothing else.
+
+## Handoff to review
+
+When every plan task is done, the build runs `/backroom:review` itself. If the
+review has blocking findings, the build fixes exactly those findings (see
+"Reviewer findings") once, then stops and reports to the owner. It never
+loops a second time.
