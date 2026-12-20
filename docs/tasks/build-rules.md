@@ -16,13 +16,8 @@ plan, in plan order, in one session. The rules below bind that agent.
 
 If the work cannot be done without changing scope, a public interface, the
 data model, adding a dependency, or adding or dropping plan tasks: stop, write
-a record in `docs/superpowers/need-review/` (format in `AGENTS.md`), commit
-it, and ask the owner instead of guessing.
-
-## Decision records
-
-Record each choice made without the owner in `docs/superpowers/decisions/`,
-one file per decision (format in `AGENTS.md`).
+a record in `docs/tasks/<slug>/need-review/`, where `<slug>` is the
+feature's slug (format in `AGENTS.md`), commit it, and ask the owner instead of guessing.
 
 ## Commit checks
 
