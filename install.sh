@@ -192,7 +192,9 @@ case "$MODE" in
   migrate) . "$HOME_REPO/bin/migrate.sh"; migrate_check; NEED_HERMES=1 ;;
   global) NEED_CLAUDE=1 ;;
   all)
-    [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>"
+    [ -n "$(reg_names)" ] || [ -f "$GLOBAL" ] \
+      || stop "no projects installed" "Install one with install.sh --project <path> --name <name>, or the Claude Code plugin for every repo with install.sh --global"
+    if [ -f "$GLOBAL" ]; then NEED_CLAUDE=1; fi
     for n in $(reg_names); do need "$(tgt_get "$n")"; done ;;
   one)
     [[ "$P_NAME" =~ ^[a-z][a-z0-9-]{0,19}$ ]] \
@@ -575,24 +577,22 @@ plugin_into() { # plugin_into <user|local> <dir to run in> [label]
   fi
   did "Claude Code plugin backroom ($s scope${3:+, $3})"
 }
+# The plugin goes in once at user scope when there is a global install (it then
+# serves every repo); without one, each claude project being worked on gets it
+# at local scope in its repo.
 install_claude_scopes() {
-  local n r x names='' user=0 repos=''
-  if [ "$MODE" = global ]; then
-    step "claude: plugin in Claude Code"; plugin_into user "$HOME"; return 0
+  local n r x names=''
+  case "$MODE" in one) names=$P_NAME ;; all) names=$(reg_names) ;; esac
+  step "claude: plugin in Claude Code"
+  if [ -f "$GLOBAL" ]; then
+    plugin_into user "$HOME"
+    for n in $names; do
+      if has_claude "$(tgt_get "$n")"; then did "plugin: global install covers $n"; fi
+    done
+    return 0
   fi
-  if [ "$MODE" = one ]; then
-    [ -z "$CSCOPE" ] || cs_set "$P_NAME" "$CSCOPE"
-    names=$P_NAME
-  else names=$(reg_names); fi
   for n in $names; do
     has_claude "$(tgt_get "$n")" || continue
-    case "$(cs_get "$n")" in user) user=1 ;; repo) repos="$repos $n" ;; esac
-  done
-  if [ "$user" -eq 0 ] && [ -z "$repos" ]; then return 0; fi
-  step "claude: plugin in Claude Code"
-  # One user install per run, however many projects have it.
-  if [ "$user" -eq 1 ]; then plugin_into user "$HOME"; fi
-  for n in $repos; do
     r=$(reg_path "$n")
     plugin_into local "$r" "$n"
     if ! git -C "$r" check-ignore -q .claude/settings.local.json; then
