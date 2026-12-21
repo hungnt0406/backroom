@@ -140,7 +140,9 @@ check commits, then the review report.
 
 **Acceptance scenarios**
 
-1. **Given** a passing review whose `Reviewed:` commit is `HEAD`, a clean
+1. **Given** a passing review where `git diff --name-only <Reviewed>..HEAD`
+   lists nothing or only `docs/tasks/<slug>/review.md` (the report's own
+   commit), a clean
    tree, a `feature/` branch, passing final tests, and a clean merge with
    `origin/dev`, **when** the owner runs `/backroom:ship <slug>`, **then** the
    kit pushes the branch with `git push -u origin <branch>` and opens (or

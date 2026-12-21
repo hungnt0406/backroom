@@ -130,3 +130,24 @@ Content (each file plain, imperative, Backroom's writing style; every rule below
 - [ ] **Step 1:** `docs/usage.md` gets a section "The Claude kit" listing the seven commands in order, one line each, the `## Models` section with the four defaults and how to change them (any `provider/model` runs through opencode), that e2e is optional, and that ship merges only when asked. `README.md` gets a short paragraph linking to that section. `CHANGELOG.md` gets an entry under Unreleased.
 - [ ] **Step 2:** `bash tests/run.sh` prints `ALL PASSED` (test_docs checks links).
 - [ ] **Step 3: Commit** `docs: the Claude kit`.
+
+### Task 6: Test ship's after-review check (owner decision 2026-12-21)
+
+Tasks 1-5 are already done and committed on this branch (`f58d3a3..fa7917b`).
+Do not redo them. Spec story 7.1 now says: ship passes when
+`git diff --name-only <Reviewed>..HEAD` lists nothing or only
+`docs/tasks/<slug>/review.md`. `claude-plugin/commands/ship.md` already says
+this.
+
+**Files:**
+- Modify: `tests/test_kit_files.sh`
+
+- [ ] **Step 1:** In `tests/test_kit_files.sh`, add checks that `ship.md`
+  contains `git diff --name-only` and `docs/tasks/<slug>/review.md` on the
+  "Nothing was committed after the review" rule, and still says to run
+  `/backroom:review <slug>` again otherwise.
+- [ ] **Step 2:** Confirm the check fails when the line is removed from a
+  copy of `ship.md` (do not commit the broken copy), then passes on the real
+  file.
+- [ ] **Step 3:** `bash tests/run.sh` prints `ALL PASSED`.
+- [ ] **Step 4: Commit** `test: ship's after-review check allows only the report`.

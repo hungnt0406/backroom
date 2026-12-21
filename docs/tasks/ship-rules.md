@@ -9,7 +9,9 @@ once the PR is open. It merges the PR only when the owner tells it to.
 ## Before pushing
 
 - The tree is clean, and the branch starts with `feature/`.
-- The last `/backroom:review` passed and nothing was committed after it. If
+- The last `/backroom:review` passed and no file other than its report
+  (`docs/tasks/<slug>/review.md`) changed after its `Reviewed:` commit
+  (owner decision, 2026-12-21). If
   something was, tell the owner to run review again, and stop.
 - Run the test command from `AGENTS.md` one last time (and the `e2e:` command
   when there is one) and show the output. Failing tests stop the ship.

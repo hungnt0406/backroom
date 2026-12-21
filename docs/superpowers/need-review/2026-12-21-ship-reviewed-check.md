@@ -1,6 +1,6 @@
 # Ship's "nothing committed after review" check
 
-- **Decision** — Pending the owner. Recommended: `/backroom:ship` passes the
+- **Decision** — Owner chose A on 2026-12-21: `/backroom:ship` passes the
   check when `git diff --name-only <Reviewed>..HEAD` lists nothing or only
   `docs/tasks/<slug>/review.md`.
 - **Context** — Spec story 7.1 says the review's `Reviewed:` commit must be
@@ -17,8 +17,8 @@
   survives a re-committed report, and is already built and tested.
 - **Impact** — A: no rework. B: small code change, stricter. C: changes
   review and ship, and leaves an uncommitted file between commands.
-- **Next steps** — Owner picks; the PM updates the spec and replaces the
-  task.
+- **Next steps** — Spec and ship rules updated; plan Task 6 adds a test for
+  the rule; the blocked task is replaced.
 - **Why this needs review** — The approved spec's rule cannot work; any fix
   changes an agreed public workflow.
 - **Trade-off** — Simple and already built (A) against strictest (B).
