@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Runs one kit reviewer through opencode. Prints the report, then exactly one
+# last line: VERDICT: PASS, VERDICT: BLOCKING <n> or VERDICT: FAILED <reason>.
+# Usage: backroom-kit-review <worktree> <model> <prompt-file>
+set -uo pipefail
+
+if [ "$#" -ne 3 ] || [ ! -d "$1" ] || [ ! -f "$3" ]; then
+  echo "usage: backroom-kit-review <worktree> <model> <prompt-file>" >&2
+  exit 2
+fi
+worktree=$1
+model=$2
+prompt_file=$3
+bin=${OPENCODE_BIN:-opencode}
+log_dir=${BACKROOM_LOG_DIR:-${TMPDIR:-/tmp}/backroom-logs}
+mkdir -p "$log_dir"
+log="$log_dir/kit-review-$(date +%Y%m%d-%H%M%S)-$$.log"
+echo "LOG: $log" >&2
+
+# Skip the owner's Claude Code skills, as bin/run-opencode.sh does.
+OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run --dir "$worktree" -m "$model" "$(cat "$prompt_file")" >"$log" 2>&1
+rc=$?
+
+esc=$(printf '\033')
+clean=$(sed "s/${esc}\[[0-9;]*[a-zA-Z]//g" "$log")
+printf '%s\n' "$clean" | grep -v '^[[:space:]]*VERDICT:'
+
+# A crashed run is a failure even if it printed PASS before dying.
+if [ "$rc" -ne 0 ]; then
+  echo "VERDICT: FAILED opencode exited with status $rc"
+  exit 0
+fi
+# A line still holding "<n>" or "<reason>" is an echo of the prompt.
+line=$(printf '%s\n' "$clean" \
+  | grep -E '^[[:space:]]*VERDICT: (PASS|BLOCKING [0-9]+)[[:space:]]*$' \
+  | grep -vF -e '<n>' -e '<reason>' \
+  | tail -n 1 \
+  | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')
+echo "${line:-VERDICT: FAILED no verdict line}"

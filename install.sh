@@ -291,6 +291,16 @@ assemble_marketplace() {
   for s in brainstorming writing-plans; do
     cp -R "$SUPERPOWERS/skills/$s" "$pl/skills/$s"; : > "$pl/skills/$s/.installed-by-backroom"
   done
+  # The /backroom kit: its commands beside pm.md, its skills beside the rest.
+  # Name clashes were refused before any change; the check here is a backstop.
+  if git -C "$HOME_REPO" cat-file -e "$REF:claude-plugin/commands" 2>/dev/null; then
+    git -C "$HOME_REPO" archive "$REF" claude-plugin/commands | tar -x -C "$pl" --strip-components 1
+  fi
+  for s in $(skill_dirs claude-plugin/skills); do
+    [ ! -e "$pl/skills/${s##*/}" ] || stop "two skills would get the same plugin name, ${s##*/}" "Rename one of them, then run install.sh again"
+    put_skill "claude-plugin/skills/$s" "$pl/skills/${s##*/}"
+  done
+  chmod +x "$pl"/bin/backroom-kit-*
   printf 'registry=%s\ntargets=%s\nbackroom_home=%s\n' "$REGISTRY" "$TARGETS" "$HOME_REPO" > "$pl/backroom.conf"
   printf '%s\n' '{"name":"backroom-local","owner":{"name":"Backroom"},"plugins":[{"name":"backroom","source":"./backroom","description":"Backroom PM, developer and reviewer"}]}' \
     > "$m/.claude-plugin/marketplace.json"
@@ -303,6 +313,7 @@ for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.m
   bin/run-claude.sh claude/settings.json claude/session-settings.json claude-plugin/.claude-plugin/plugin.json \
   bin/backroom-claude claude-plugin/pm.md claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md \
   claude-plugin/commands-header.md claude-plugin/hooks/hooks.json claude-plugin/hooks/push-guard claude-plugin/bin/backroom-project \
+  claude-plugin/bin/backroom-kit-models claude-plugin/bin/backroom-kit-review \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }
@@ -320,6 +331,13 @@ oc_skills() {
 }
 clash=$(oc_skills | sort | awk '$1 == prev { print $1 ": " prevsrc " and " $2; exit } { prev = $1; prevsrc = $2 }')
 [ -z "$clash" ] || stop "two skills would get the same opencode name, $clash" "Rename one of them, then run install.sh again"
+# The kit's skills share the session plugin with those skills and the two
+# bundled superpowers ones; its commands share it with the generated pm.md.
+clash=$( { oc_skills | awk '{ print $1 }'; echo brainstorming; echo writing-plans
+  for s in $(skill_dirs claude-plugin/skills); do echo "${s##*/}"; done; } | sort | uniq -d | head -n 1)
+[ -z "$clash" ] || stop "two skills would get the same plugin name, $clash" "Rename one of them, then run install.sh again"
+! git -C "$HOME_REPO" cat-file -e "$REF:claude-plugin/commands/pm.md" 2>/dev/null \
+  || stop "a kit command would replace /backroom:pm, claude-plugin/commands/pm.md" "Rename it, then run install.sh again"
 # A fork folder that exists is used as it is. A missing one is cloned at the
 # pinned commit; a failed clone is removed so the next run clones again. Any
 # other existing path (a file, a dangling link) is never cloned over or removed.
