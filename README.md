@@ -29,6 +29,8 @@ reinstalls Backroom, which updates every project's team.
 
 Backroom runs on Hermes (with Telegram) or in Claude Code. In Hermes, a developer model that starts with `claude-code/` makes Claude Code the developer instead of opencode. With `install.sh --target claude`, there is no Hermes or Telegram at all: you run `backroom-claude <repo>`, the Claude Code session is the PM, and developer and reviewer subagents do the work. See [setup](docs/setup.md#hermes-claude-code-or-both) and [usage](docs/usage.md#backroom-in-a-claude-code-session).
 
+The same Claude Code plugin has a kit of commands you run yourself, step by step: `/backroom:init`, `/backroom:design`, `/backroom:plan`, `/backroom:build`, `/backroom:review`, `/backroom:e2e` (optional) and `/backroom:ship`. The models each step uses are set in a `## Models` section of the project's `AGENTS.md`. See [the Claude kit](docs/usage.md#the-claude-kit).
+
 ## Contents
 
 - [How it works](#how-it-works)

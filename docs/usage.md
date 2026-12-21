@@ -138,6 +138,33 @@ The guard is a safety net for agent mistakes, not a sandbox, and a push with no 
 
 Merge the pull request on GitHub, then reply `promote` in the session. The PM opens the pull request from `dev` to `main`; merge it and reply `merged`. The PM fast-forwards `dev` and `main` and reports the new `main` commit. It never runs `install.sh` and restarts nothing.
 
+## The Claude kit
+
+The plugin also has `/backroom:*` commands you run yourself in Claude Code, one step at a time, instead of handing a feature to the PM. They work in any repo where the plugin is installed. Run them in this order:
+
+1. `/backroom:init`: finds the test command and writes `AGENTS.md` (`## Tests`, `## Branches`, `## Conventions`, `## Records`, `## Models`), an empty `GLOSSARY.md` and `docs/tasks/`. In a repo that has `AGENTS.md`, it adds only missing sections.
+2. `/backroom:design <request>`: plays the request back to you, creates `feature/<slug>` and its worktree from `origin/dev`, asks the open decisions in numbered rounds (each with a recommendation; "yes" accepts), and writes `docs/tasks/<slug>/spec.md` for you to approve.
+3. `/backroom:plan <slug>`: writes `docs/tasks/<slug>/plan.md`, interfaces first, then vertical-slice tasks. It asks no approval.
+4. `/backroom:build <slug>`: one `backroom-kit-builder` subagent builds every task in order, then the build runs the review and fixes blocking findings once. A deviation writes `docs/tasks/<slug>/need-review/` and asks you.
+5. `/backroom:review <slug>`: the Spec, Standards and Break-it reviewers run in parallel on `origin/dev...HEAD` and write `docs/tasks/<slug>/review.md`, ending in `VERDICT: PASS` or `VERDICT: BLOCKING <n>`.
+6. `/backroom:e2e` (optional): sets up end-to-end tests and adds `e2e: <command>` under `## Tests`. `/backroom:e2e <slug>` adds one test per acceptance scenario; `/backroom:e2e maintain` fixes drift. Without an `e2e:` line, build and review skip e2e and say so.
+7. `/backroom:ship <slug>`: after a passing review, pushes the feature branch with `git push -u origin <branch>`, opens the pull request to `dev` and stops. It merges the pull request (`gh pr merge <url> --merge`) only when you ask it to in the session, and only when every check passed. It never touches `main`.
+
+### Models
+
+`/backroom:init` writes these defaults in `AGENTS.md`:
+
+```markdown
+## Models
+
+- build: opus
+- review-spec: cliproxy/gpt-6.1-sol
+- review-standards: opus
+- review-break-it: cliproxy/gpt-6.1-sol
+```
+
+Edit a line to change a model. A Claude name (`opus`, `sonnet`, `haiku`, `inherit`) runs as a Claude Code subagent. Any `provider/model` value runs that reviewer through opencode (`backroom-kit-review`), so it must be a model `opencode models` lists. `build:` must be a Claude name. A missing line means `inherit`, the session's own model.
+
 ---
 
 [← Back to README](../README.md)
