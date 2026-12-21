@@ -1077,7 +1077,7 @@ for f in commands/init.md commands/design.md commands/plan.md commands/build.md 
   commands/pm.md agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
   if [ -s "$pl/$f" ]; then ok "plugin has kit file $f"; else bad "plugin has kit file $f"; fi
 done
-for s in backroom-kit-design backroom-kit-plan backroom-kit-review e2e-creation; do
+for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation; do
   if [ -s "$pl/skills/$s/SKILL.md" ] && [ -f "$pl/skills/$s/.installed-by-backroom" ]; then ok "plugin has marked kit skill $s"; else bad "plugin has marked kit skill $s"; fi
 done
 [ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
