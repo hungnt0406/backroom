@@ -38,6 +38,11 @@ for t in --force --admin --squash --rebase --delete-branch; do
   if grep -F -- "$t" "$ship" 2>/dev/null | grep -v '[Nn]ever' | grep -q .; then
     bad "ship uses $t only to forbid it"; else ok "ship uses $t only to forbid it"; fi
 done
+# The "Nothing was committed after the review" rule, up to the next numbered item.
+after_review=$(awk '/Nothing was committed after the review/{p=1;print;next} p&&/^[0-9]+\. /{exit} p' "$ship" 2>/dev/null | tr '\n' ' ')
+for t in 'git diff --name-only' 'docs/tasks/<slug>/review.md' '/backroom:review <slug>'; do
+  case "$after_review" in *"$t"*) ok "ship's after-review rule has $t" ;; *) bad "ship's after-review rule has $t" ;; esac
+done
 for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-review; do
   has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
 done
