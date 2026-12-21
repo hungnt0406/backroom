@@ -1,7 +1,7 @@
 # Global install (`install.sh --global`): design
 
 **Date:** 2026-12-21
-**Status:** Draft, awaiting review
+**Status:** Approved by the owner in chat, 2026-12-21
 
 ## Summary
 
