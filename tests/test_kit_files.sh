@@ -16,7 +16,7 @@ for c in init design plan build review e2e ship; do
   if [ -f "$f" ] && [ "$(head -n 1 "$f")" = "---" ] && [ -n "$(fm "$f" description)" ]; then
     ok "command $c has a description"; else bad "command $c has a description"; fi
 done
-for s in backroom-kit-design backroom-kit-plan backroom-kit-review e2e-creation; do
+for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation; do
   f=$cp/skills/$s/SKILL.md; kit_files="$kit_files $f"
   if [ -f "$f" ] && [ "$(fm "$f" name)" = "$s" ] && [ -n "$(fm "$f" description)" ]; then
     ok "skill $s is named and described"; else bad "skill $s is named and described"; fi
@@ -50,6 +50,11 @@ for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp
 for t in 'build: opus' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
   has "$t" $cp/commands/init.md
 done
+ds=$cp/skills/backroom-kit-deslop/SKILL.md
+for t in 'origin/dev...HEAD' 'refactor: deslop <slug>' 'OUTCOME: DONE nothing to clean' 'OUTCOME: FAILED' \
+  'Sources:' pstack 'behaviour unchanged' 'try/catch' 'early return' '## Tests'; do has "$t" "$ds"; done
+if grep -F 'git reset' "$ds" 2>/dev/null | grep -v '[Nn]ever' | grep -q .; then
+  bad "deslop names git reset only to forbid it"; else ok "deslop names git reset only to forbid it"; fi
 # shellcheck disable=SC2086
 if grep -lF 'docs/superpowers/decisions' $kit_files 2>/dev/null | grep -q .; then
   bad "no kit file points at docs/superpowers/decisions"; else ok "no kit file points at docs/superpowers/decisions"; fi
