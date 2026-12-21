@@ -1186,7 +1186,15 @@ done
 out=$(scope_env "$tmp/hg3" bash "$tmp/repo/install.sh" --migrate --global); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--global takes no other option' && [ ! -e "$tmp/hg3" ]; then
   ok "--migrate --global stops before any change"
-else bad "--migrate --global stops before any change: $out"; fi
+  else bad "--migrate --global stops before any change: $out"; fi
+# 3b. an option given with an empty value still counts, in either order
+for args in "--global|--target|" "--target||--global" "--global|--project||--name|" "--project||--name||--global"; do
+  IFS='|' read -r -a argv <<< "$args|"
+  out=$(scope_env "$tmp/hg3" bash "$tmp/repo/install.sh" "${argv[@]}"); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--global takes no other option' && [ ! -e "$tmp/hg3" ]; then
+    ok "${argv[*]} (empty values) stops before any change"
+  else bad "${argv[*]} (empty values) stops before any change: $out"; fi
+done
 # 4. claude not logged in: stop, no marker
 out=$(global_out "$tmp/hg4" STUB_CLAUDE_LOGGED_IN=false); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude auth login' && [ ! -e "$tmp/hg4/backroom/claude-global" ]; then

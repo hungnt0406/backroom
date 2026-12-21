@@ -52,6 +52,7 @@ stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit
 # Which projects to work on. --project and --name go together; neither updates
 # every registered project; --migrate is the one-time move from the old install.
 MODE=''; P_NAME=''; P_PATH=''; TARGET=''; migrate=0; global=0
+others=0 # 1 once --project, --name or --target is given, even with an empty value
 while [ $# -gt 0 ]; do
   case "$1" in
     --global) global=1; shift ;;
@@ -59,16 +60,16 @@ while [ $# -gt 0 ]; do
     --project|--name)
       [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]"
       if [ "$1" = --project ]; then P_PATH=$2; else P_NAME=$2; fi
-      shift 2 ;;
+      others=1; shift 2 ;;
     --target)
       [ $# -ge 2 ] || stop "--target needs a value" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
-      TARGET=$2; shift 2 ;;
+      TARGET=$2; others=1; shift 2 ;;
     --migrate) migrate=1; shift ;;
     *) stop "unknown option $1" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]" ;;
   esac
 done
 if [ "$global" -eq 1 ]; then
-  [ -z "$P_PATH$P_NAME$TARGET" ] && [ "$migrate" -eq 0 ] || stop "--global takes no other option" "Run install.sh --global alone"
+  [ "$others" -eq 0 ] && [ "$migrate" -eq 0 ] || stop "--global takes no other option" "Run install.sh --global alone"
   MODE=global
 elif [ "$migrate" -eq 1 ]; then
   [ -z "$P_PATH$P_NAME$TARGET" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
