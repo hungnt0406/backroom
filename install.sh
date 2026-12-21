@@ -51,9 +51,10 @@ stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit
 
 # Which projects to work on. --project and --name go together; neither updates
 # every registered project; --migrate is the one-time move from the old install.
-MODE=''; P_NAME=''; P_PATH=''; TARGET=''; CSCOPE=''; migrate=0
+MODE=''; P_NAME=''; P_PATH=''; TARGET=''; CSCOPE=''; migrate=0; global=0
 while [ $# -gt 0 ]; do
   case "$1" in
+    --global) global=1; shift ;;
     --claude-scope)
       [ $# -ge 2 ] || stop "--claude-scope needs a value" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
       CSCOPE=$2; shift 2 ;;
@@ -68,7 +69,10 @@ while [ $# -gt 0 ]; do
     *) stop "unknown option $1" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]" ;;
   esac
 done
-if [ "$migrate" -eq 1 ]; then
+if [ "$global" -eq 1 ]; then
+  [ -z "$P_PATH$P_NAME$TARGET$CSCOPE" ] && [ "$migrate" -eq 0 ] || stop "--global takes no other option" "Run install.sh --global alone"
+  MODE=global
+elif [ "$migrate" -eq 1 ]; then
   [ -z "$P_PATH$P_NAME$TARGET$CSCOPE" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
   MODE=migrate
 elif [ -n "$P_PATH" ] && [ -n "$P_NAME" ]; then MODE=one
@@ -117,6 +121,8 @@ cs_set() { # cs_set <name> <scope>
   printf '%s %s\n' "$1" "$2" >> "$tmp"
   cat "$tmp" > "$CSCOPES"; rm -f "$tmp"
 }
+# The global install: this file (content "user") means the plugin is in Claude Code for every repo.
+GLOBAL="$H/backroom/claude-global"
 has_hermes() { case "$1" in hermes|both) return 0 ;; esac; return 1; }
 has_claude() { case "$1" in claude|both) return 0 ;; esac; return 1; }
 
@@ -184,6 +190,7 @@ case "$MODE" in
   # bin/migrate.sh only defines functions. Its first check needs no Hermes command, so a
   # migrated install answers at once.
   migrate) . "$HOME_REPO/bin/migrate.sh"; migrate_check; NEED_HERMES=1 ;;
+  global) NEED_CLAUDE=1 ;;
   all)
     [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>"
     for n in $(reg_names); do need "$(tgt_get "$n")"; done ;;
@@ -570,6 +577,9 @@ plugin_into() { # plugin_into <user|local> <dir to run in> [label]
 }
 install_claude_scopes() {
   local n r x names='' user=0 repos=''
+  if [ "$MODE" = global ]; then
+    step "claude: plugin in Claude Code"; plugin_into user "$HOME"; return 0
+  fi
   if [ "$MODE" = one ]; then
     [ -z "$CSCOPE" ] || cs_set "$P_NAME" "$CSCOPE"
     names=$P_NAME
@@ -616,6 +626,8 @@ if [ "$MODE" = one ]; then
   if has_hermes "$P_TARGET"; then install_project "$P_NAME" "$P_PATH"; fi
   if has_claude "$P_TARGET"; then install_claude_project "$P_NAME" "$P_PATH"; fi
   tgt_set "$P_NAME" "$P_TARGET"
+elif [ "$MODE" = global ]; then
+  mkdir -p "$(dirname "$GLOBAL")"; printf 'user\n' > "$GLOBAL"
 else
   # Each project runs in its own background subshell, so that one failing project
   # (stop or a failed command) does not end the run. A subshell in an || list
@@ -704,16 +716,19 @@ if [ -n "$failed" ]; then
   for n in $failed; do printf 'install.sh: project %s failed. Fix it, then run install.sh again.\n' "$n" >&2; done
   exit 1
 fi
-if [ "$NEED_HERMES" -eq 1 ]; then
+if [ "$MODE" = global ]; then
+  printf '\n%s✓ Installed.%s\n' "$green$bold" "$off"
+elif [ "$NEED_HERMES" -eq 1 ]; then
   printf '\n%s✓ Installed.%s Projects, each Hermes project with its own bot and board:\n' "$green$bold" "$off"
 else
   printf '\n%s✓ Installed.%s Projects:\n' "$green$bold" "$off"
 fi
-for n in $(reg_names); do
+[ "$MODE" = global ] || for n in $(reg_names); do
   t=$(tgt_get "$n")
   if has_hermes "$t"; then printf '  %s  board %s  %s\n' "$n" "$n" "$(reg_path "$n")"; fi
   if has_claude "$t"; then printf '  %s  claude  %s  start it with: backroom-claude %s\n' "$n" "$(reg_path "$n")" "$(reg_path "$n")"; fi
 done
+if [ "$NEED_CLAUDE" -eq 1 ] && [ -f "$GLOBAL" ]; then echo "  Claude Code plugin installed for every repo (/backroom:init to start)"; fi
 if [ "$NEED_HERMES" -eq 1 ] && [ "$need_restart" -eq 1 ]; then
   echo "The default gateway serves the Hermes projects. Restart it to load the settings:"
   echo "  hermes -p default gateway restart"
