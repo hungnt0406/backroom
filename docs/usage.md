@@ -109,7 +109,7 @@ The session is the PM. It stops without starting Claude Code if the path is not 
 
 ### From plain `claude`: `/backroom:pm`
 
-If the project was installed with `--claude-scope user` or `repo` (see [setup](setup.md#hermes-claude-code-or-both)), you can start the PM from a plain `claude` session in the project repo:
+If the plugin is in Claude Code, from `./install.sh --global` (every repo) or from a repo install of a `claude` or `both` project (see [setup](setup.md#global-or-repo-install)), you can start the PM from a plain `claude` session in the project repo:
 
 ```text
 /backroom:pm [your first request]
@@ -140,7 +140,7 @@ Merge the pull request on GitHub, then reply `promote` in the session. The PM op
 
 ## The Claude kit
 
-The plugin also has `/backroom:*` commands you run yourself in Claude Code, one step at a time, instead of handing a feature to the PM. They work in any repo where the plugin is installed. Run them in this order:
+The plugin also has `/backroom:*` commands you run yourself in Claude Code, one step at a time, instead of handing a feature to the PM. They work in any repo where the plugin is installed: every repo after `./install.sh --global`, or one repo after a repo install (see [setup](setup.md#global-or-repo-install)). Run them in this order:
 
 1. `/backroom:init`: finds the test command and writes `AGENTS.md` (`## Tests`, `## Branches`, `## Conventions`, `## Records`, `## Models`), an empty `GLOSSARY.md` and `docs/tasks/`. In a repo that has `AGENTS.md`, it adds only missing sections.
 2. `/backroom:design <request>`: plays the request back to you, creates `feature/<slug>` and its worktree from `origin/dev`, asks the open decisions in numbered rounds (each with a recommendation; "yes" accepts), and writes `docs/tasks/<slug>/spec.md` for you to approve.
