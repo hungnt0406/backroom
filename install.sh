@@ -51,13 +51,11 @@ stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit
 
 # Which projects to work on. --project and --name go together; neither updates
 # every registered project; --migrate is the one-time move from the old install.
-MODE=''; P_NAME=''; P_PATH=''; TARGET=''; CSCOPE=''; migrate=0; global=0
+MODE=''; P_NAME=''; P_PATH=''; TARGET=''; migrate=0; global=0
 while [ $# -gt 0 ]; do
   case "$1" in
     --global) global=1; shift ;;
-    --claude-scope)
-      [ $# -ge 2 ] || stop "--claude-scope needs a value" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
-      CSCOPE=$2; shift 2 ;;
+    --claude-scope) stop "--claude-scope was removed" "Use install.sh --global for every repo, or --project <path> --name <name> --target claude for one repo" ;;
     --project|--name)
       [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]"
       if [ "$1" = --project ]; then P_PATH=$2; else P_NAME=$2; fi
@@ -70,10 +68,10 @@ while [ $# -gt 0 ]; do
   esac
 done
 if [ "$global" -eq 1 ]; then
-  [ -z "$P_PATH$P_NAME$TARGET$CSCOPE" ] && [ "$migrate" -eq 0 ] || stop "--global takes no other option" "Run install.sh --global alone"
+  [ -z "$P_PATH$P_NAME$TARGET" ] && [ "$migrate" -eq 0 ] || stop "--global takes no other option" "Run install.sh --global alone"
   MODE=global
 elif [ "$migrate" -eq 1 ]; then
-  [ -z "$P_PATH$P_NAME$TARGET$CSCOPE" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
+  [ -z "$P_PATH$P_NAME$TARGET" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
   MODE=migrate
 elif [ -n "$P_PATH" ] && [ -n "$P_NAME" ]; then MODE=one
 elif [ -z "$P_PATH$P_NAME" ]; then MODE=all
@@ -81,8 +79,6 @@ else stop "--project and --name go together" "Give both, or neither to update ev
 fi
 [ -z "$TARGET" ] || [ "$MODE" = one ] || stop "--target goes with --project and --name" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
 case "$TARGET" in ''|hermes|claude|both) ;; *) stop "invalid target $TARGET" "Use --target hermes, claude or both" ;; esac
-[ -z "$CSCOPE" ] || [ "$MODE" = one ] || stop "--claude-scope goes with --project and --name" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
-case "$CSCOPE" in ''|none|user|repo) ;; *) stop "invalid claude scope $CSCOPE" "Use --claude-scope none, user or repo" ;; esac
 
 # The registry: one line per project, "<name> <absolute repo path>". No secrets,
 # and never inside a repo.
@@ -110,19 +106,15 @@ tgt_set() { # tgt_set <name> <target>
   printf '%s %s\n' "$1" "$2" >> "$tmp"
   cat "$tmp" > "$TARGETS"; rm -f "$tmp"
 }
-# The Claude Code plugin scope: one line per project, "<name> <none|user|repo>". No line means none.
-CSCOPES="$H/backroom/claude-scopes"
-cs_get() { local s; s=$(sed -n "s/^$1 //p" "$CSCOPES" 2>/dev/null | head -n 1); echo "${s:-none}"; }
-cs_set() { # cs_set <name> <scope>
-  local tmp
-  mkdir -p "$(dirname "$CSCOPES")"; touch "$CSCOPES"
-  tmp=$(mktemp)
-  grep -v "^$1 " "$CSCOPES" > "$tmp" || true
-  printf '%s %s\n' "$1" "$2" >> "$tmp"
-  cat "$tmp" > "$CSCOPES"; rm -f "$tmp"
-}
 # The global install: this file (content "user") means the plugin is in Claude Code for every repo.
 GLOBAL="$H/backroom/claude-global"
+# An older install saved a plugin scope per project in claude-scopes. A user line
+# there means the plugin is already in Claude Code for every repo: that becomes
+# the global install. Repo and none lines become repo installs. Read once, then gone.
+if [ "$MODE" != migrate ] && [ -f "$H/backroom/claude-scopes" ]; then
+  if grep -q ' user$' "$H/backroom/claude-scopes"; then printf 'user\n' > "$GLOBAL"; fi
+  rm -f "$H/backroom/claude-scopes"
+fi
 has_hermes() { case "$1" in hermes|both) return 0 ;; esac; return 1; }
 has_claude() { case "$1" in claude|both) return 0 ;; esac; return 1; }
 
@@ -203,7 +195,6 @@ case "$MODE" in
       pm|developer|reviewer|default) stop "project name $P_NAME is reserved" "Choose another --name" ;;
     esac
     P_TARGET=${TARGET:-$(tgt_get "$P_NAME")}
-    [ -z "$CSCOPE" ] || has_claude "$P_TARGET" || stop "--claude-scope needs --target claude or both" "Add --target claude or --target both, then run install.sh again"
     ! has_hermes "$P_TARGET" || creds "$P_NAME"
     check_project "$P_NAME" "$P_PATH"
     # A hermes part checks this in install_project.

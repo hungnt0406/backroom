@@ -1262,4 +1262,39 @@ if [ "$rc" -eq 0 ] && ! grep -q '^claude plugin' "$tmp/log"; then
 else bad "a hermes project runs no claude plugin command: $out"; fi
 rm -f "$tmp/stub/claude" "$tmp/h/backroom/claude-global"
 
+# global-install: --claude-scope is gone; a saved scope is migrated
+# 12. --claude-scope stops before any change, alone or with a project
+for a in "--claude-scope user" "--project $crepo --name cproj --target claude --claude-scope user" "--claude-scope"; do
+  # shellcheck disable=SC2086 # the options are split on purpose
+  out=$(scope_env "$tmp/hm0" bash "$tmp/repo/install.sh" $a); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--claude-scope was removed' \
+    && printf '%s' "$out" | grep -Fq 'Use install.sh --global for every repo' && [ ! -e "$tmp/hm0" ]; then
+    ok "$a stops before any change"
+  else bad "$a stops before any change: $out"; fi
+done
+mkscopes() { # mkscopes <home> <scope line>: cproj registered as claude, with an old saved scope
+  mkdir -p "$1/backroom"
+  printf 'cproj %s\n' "$tmp/repo-c" > "$1/backroom/projects"
+  echo 'cproj claude' > "$1/backroom/targets"
+  printf '%s\n' "$2" > "$1/backroom/claude-scopes"
+}
+# 13. a saved user scope becomes the global install: the plugin is updated, not installed again
+mkscopes "$tmp/hm1" 'cproj user'
+out=$(scope_all "$tmp/hm1" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/hm1/backroom/claude-global" 2>/dev/null)" = user ] && [ ! -e "$tmp/hm1/backroom/claude-scopes" ] \
+  && grep -Fxq 'claude plugin update backroom@backroom-local --scope user' "$tmp/clog" \
+  && ! grep -Fq 'plugin install' "$tmp/clog" && ! grep -Fq -- '--scope local' "$tmp/clog"; then
+  ok "a saved user scope becomes the global install"
+else bad "a saved user scope becomes the global install: $out"; fi
+# 14. a saved repo or none scope becomes a repo install
+for s in repo none; do
+  mkscopes "$tmp/hm-$s" "cproj $s"
+  out=$(scope_all "$tmp/hm-$s"); rc=$?
+  if [ "$rc" -eq 0 ] && [ ! -e "$tmp/hm-$s/backroom/claude-global" ] && [ ! -e "$tmp/hm-$s/backroom/claude-scopes" ] \
+    && grep -Fxq 'claude plugin install backroom@backroom-local --scope local' "$tmp/clog" && ! grep -Fq -- '--scope user' "$tmp/clog"; then
+    ok "a saved $s scope becomes a repo install"
+  else bad "a saved $s scope becomes a repo install: $out"; fi
+  rm -rf "$tmp/repo-c/.claude"
+done
+
 exit "$fail"
