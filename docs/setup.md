@@ -95,31 +95,34 @@ $HERMES_HOME/backroom/claude/pm.md                  the session PM's instruction
 $HERMES_HOME/backroom/claude/superpowers-dir        the superpowers fork's path
 $HERMES_HOME/backroom/claude/backroom-home          this Backroom clone's path
 $HERMES_HOME/backroom/claude/marketplace/           the local marketplace `backroom-local`; its plugin `backroom` (in `backroom/`) holds the subagents, Backroom's skills, `/backroom:pm` and the push guard
-$HERMES_HOME/backroom/claude-scopes                 each project's `--claude-scope`
+$HERMES_HOME/backroom/claude-global                 written by `--global`: the plugin is in Claude Code for every repo
 ~/.local/bin/backroom-claude                        the launcher
 ```
 
 If the checkout is not on `dev` and has uncommitted changes, the installer stops before changing anything; commit or stash them and run it again. The installer never writes to `~/.claude` or a repo's `.claude/` itself: only the `claude plugin` commands below change Claude Code's settings. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
 
-#### `--claude-scope none|user|repo`
+#### Global or repo install
+
+The Backroom plugin can also go into Claude Code itself, so `/backroom:pm` and the `/backroom:*` kit work from a plain `claude` session. There are two ways:
 
 ```bash
-./install.sh --project <path> --name <name> --target claude --claude-scope user
+./install.sh --global                                           # every repo on this machine, no project
+./install.sh --project <path> --name <name> --target claude     # that repo only, when there is no global install
 ```
 
-The scope goes with `--project`, `--name` and a `claude` or `both` target, and says whether the Backroom plugin is also installed into Claude Code, so `/backroom:pm` works from a plain `claude` session:
+- `--global` takes no other option. It needs Claude Code installed and logged in and the superpowers fork, and nothing else: no Hermes, opencode, Telegram token or owner id, and no project. It builds the shared files above, runs `claude plugin marketplace add <marketplace folder> --scope user` (or `marketplace update backroom-local` if it is known) and then `claude plugin install backroom@backroom-local --scope user` (or `claude plugin update` if it is installed), from your home folder, and writes `$HERMES_HOME/backroom/claude-global` (content `user`). The kit then works in every repo; `/backroom:pm` says "not a Backroom project" in a repo that is not registered.
+- With no global install, a `claude` or `both` project gets a repo install: the same commands with `--scope local`, run from the project repo. Claude Code keeps that in the repo's `.claude/settings.local.json`; the installer checks that git ignores it and, if not, adds it to `.git/info/exclude`. Nothing is added to the repo's commits.
+- With a global install, a `claude` or `both` project gets no repo install: the installer says `plugin: global install covers <name>`.
 
-- `none` (the default for a new project) installs nothing into Claude Code. Start sessions with `backroom-claude`.
-- `user` runs `claude plugin marketplace add <marketplace folder> --scope user` (or `marketplace update backroom-local` if it is known) and then `claude plugin install backroom@backroom-local --scope user` (or `claude plugin update` if it is installed). The plugin is then available in every repo; `/backroom:pm` says "not a Backroom project" in a repo that is not registered.
-- `repo` runs the same commands with `--scope local`, from the project repo. Claude Code keeps that in the repo's `.claude/settings.local.json`; the installer checks that git ignores it and, if not, adds it to `.git/info/exclude`. Nothing is added to the repo's commits.
+`./install.sh` with no flags refreshes the global install (once, at user scope), even when no project is registered, and each project's repo install when there is no global one. With no global install and no project it stops with `no projects installed`. A `claude plugin` command that fails stops the installer with its output; run it again to retry.
 
-The scope is saved in `$HERMES_HOME/backroom/claude-scopes`, one `<name> <scope>` line per project (no line means `none`). `./install.sh` with no flags updates each project's plugin in its saved scope (a `user` install runs once, however many projects have it). A `claude plugin` command that fails stops the installer with its output; run it again to retry. `--claude-scope` with a `hermes` target, or with a value other than `none`, `user` or `repo`, stops the installer before it changes anything.
+`--claude-scope` was removed: the installer stops with `--claude-scope was removed` before it changes anything. An older install saved a scope per project in `$HERMES_HOME/backroom/claude-scopes`. The next run of `install.sh` reads it once and deletes it: a `user` line makes the machine globally installed (it writes `claude-global`, and the plugin already installed at user scope is updated, not installed again), and a `repo` or `none` line becomes a repo install.
 
-`--claude-scope none` does not remove a plugin installed earlier. To remove it:
+`install.sh` never removes a plugin. To remove it:
 
 ```bash
-claude plugin uninstall backroom@backroom-local --scope user    # for a user install
-claude plugin uninstall backroom@backroom-local --scope local   # for a repo install, run in the repo
+claude plugin uninstall backroom@backroom-local --scope user    # the global install; then delete $HERMES_HOME/backroom/claude-global
+claude plugin uninstall backroom@backroom-local --scope local   # a repo install, run in the repo
 ```
 
 Each project's target is saved in `$HERMES_HOME/backroom/targets`, one `<name> <target>` line per project. A project with no line is `hermes`, so projects installed before this option keep working. `./install.sh` with no flags updates every project for its own saved target. `--target` goes with `--project` and `--name`; installing a `hermes` project again with `--target both` keeps its token, owner id and models and adds the Claude Code side. Any other `--target` value stops the installer before it changes anything.
@@ -210,7 +213,7 @@ One Telegram bot token can serve only one running gateway.
 bash tests/check_install.sh
 ```
 
-It checks the live install on your machine, once for every registered project for its target (each line starts with the project's name): the Hermes team for `hermes` and `both`, the Claude Code files for `claude` and `both`. The shared Hermes and opencode settings are checked only if some project has a Hermes part. It ends with `INSTALL OK` or `INSTALL BROKEN`. Add `--rerun` to also run `install.sh` with no flags and confirm that nothing changes. This check is yours to run; the test suite (`bash tests/run.sh`) does not run it.
+It checks the live install on your machine, once for every registered project for its target (each line starts with the project's name): the Hermes team for `hermes` and `both`, the Claude Code files for `claude` and `both`. The shared Hermes and opencode settings are checked only if some project has a Hermes part. With a global install, lines starting `global:` check the shared Claude Code files and that `backroom@backroom-local` is enabled at user scope, even with no project; without one, each `claude` or `both` project's repo install is checked at local scope. It ends with `INSTALL OK` or `INSTALL BROKEN`. Add `--rerun` to also run `install.sh` with no flags and confirm that nothing changes. This check is yours to run; the test suite (`bash tests/run.sh`) does not run it.
 
 ## When to re-run the installer
 

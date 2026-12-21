@@ -51,25 +51,28 @@ stop() { on_exit; finished=1; printf 'install.sh: %s. %s.\n' "$1" "$2" >&2; exit
 
 # Which projects to work on. --project and --name go together; neither updates
 # every registered project; --migrate is the one-time move from the old install.
-MODE=''; P_NAME=''; P_PATH=''; TARGET=''; CSCOPE=''; migrate=0
+MODE=''; P_NAME=''; P_PATH=''; TARGET=''; migrate=0; global=0
+others=0 # 1 once --project, --name or --target is given, even with an empty value
 while [ $# -gt 0 ]; do
   case "$1" in
-    --claude-scope)
-      [ $# -ge 2 ] || stop "--claude-scope needs a value" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
-      CSCOPE=$2; shift 2 ;;
+    --global) global=1; shift ;;
+    --claude-scope) stop "--claude-scope was removed" "Use install.sh --global for every repo, or --project <path> --name <name> --target claude for one repo" ;;
     --project|--name)
       [ $# -ge 2 ] || stop "$1 needs a value" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]"
       if [ "$1" = --project ]; then P_PATH=$2; else P_NAME=$2; fi
-      shift 2 ;;
+      others=1; shift 2 ;;
     --target)
       [ $# -ge 2 ] || stop "--target needs a value" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
-      TARGET=$2; shift 2 ;;
+      TARGET=$2; others=1; shift 2 ;;
     --migrate) migrate=1; shift ;;
     *) stop "unknown option $1" "Run install.sh --project <path> --name <name> [--target hermes|claude|both]" ;;
   esac
 done
-if [ "$migrate" -eq 1 ]; then
-  [ -z "$P_PATH$P_NAME$TARGET$CSCOPE" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
+if [ "$global" -eq 1 ]; then
+  [ "$others" -eq 0 ] && [ "$migrate" -eq 0 ] || stop "--global takes no other option" "Run install.sh --global alone"
+  MODE=global
+elif [ "$migrate" -eq 1 ]; then
+  [ -z "$P_PATH$P_NAME$TARGET" ] || stop "--migrate takes no other option" "Run install.sh --migrate alone"
   MODE=migrate
 elif [ -n "$P_PATH" ] && [ -n "$P_NAME" ]; then MODE=one
 elif [ -z "$P_PATH$P_NAME" ]; then MODE=all
@@ -77,8 +80,6 @@ else stop "--project and --name go together" "Give both, or neither to update ev
 fi
 [ -z "$TARGET" ] || [ "$MODE" = one ] || stop "--target goes with --project and --name" "Run install.sh --project <path> --name <name> --target hermes|claude|both"
 case "$TARGET" in ''|hermes|claude|both) ;; *) stop "invalid target $TARGET" "Use --target hermes, claude or both" ;; esac
-[ -z "$CSCOPE" ] || [ "$MODE" = one ] || stop "--claude-scope goes with --project and --name" "Run install.sh --project <path> --name <name> --target claude --claude-scope none|user|repo"
-case "$CSCOPE" in ''|none|user|repo) ;; *) stop "invalid claude scope $CSCOPE" "Use --claude-scope none, user or repo" ;; esac
 
 # The registry: one line per project, "<name> <absolute repo path>". No secrets,
 # and never inside a repo.
@@ -106,17 +107,15 @@ tgt_set() { # tgt_set <name> <target>
   printf '%s %s\n' "$1" "$2" >> "$tmp"
   cat "$tmp" > "$TARGETS"; rm -f "$tmp"
 }
-# The Claude Code plugin scope: one line per project, "<name> <none|user|repo>". No line means none.
-CSCOPES="$H/backroom/claude-scopes"
-cs_get() { local s; s=$(sed -n "s/^$1 //p" "$CSCOPES" 2>/dev/null | head -n 1); echo "${s:-none}"; }
-cs_set() { # cs_set <name> <scope>
-  local tmp
-  mkdir -p "$(dirname "$CSCOPES")"; touch "$CSCOPES"
-  tmp=$(mktemp)
-  grep -v "^$1 " "$CSCOPES" > "$tmp" || true
-  printf '%s %s\n' "$1" "$2" >> "$tmp"
-  cat "$tmp" > "$CSCOPES"; rm -f "$tmp"
-}
+# The global install: this file (content "user") means the plugin is in Claude Code for every repo.
+GLOBAL="$H/backroom/claude-global"
+# An older install saved a plugin scope per project in claude-scopes. A user line
+# there means the plugin is already in Claude Code for every repo: that becomes
+# the global install. Repo and none lines become repo installs. Read once, then gone.
+if [ "$MODE" != migrate ] && [ -f "$H/backroom/claude-scopes" ]; then
+  if grep -q ' user$' "$H/backroom/claude-scopes"; then printf 'user\n' > "$GLOBAL"; fi
+  rm -f "$H/backroom/claude-scopes"
+fi
 has_hermes() { case "$1" in hermes|both) return 0 ;; esac; return 1; }
 has_claude() { case "$1" in claude|both) return 0 ;; esac; return 1; }
 
@@ -184,8 +183,11 @@ case "$MODE" in
   # bin/migrate.sh only defines functions. Its first check needs no Hermes command, so a
   # migrated install answers at once.
   migrate) . "$HOME_REPO/bin/migrate.sh"; migrate_check; NEED_HERMES=1 ;;
+  global) NEED_CLAUDE=1 ;;
   all)
-    [ -n "$(reg_names)" ] || stop "no projects installed" "Install one first with install.sh --project <path> --name <name>"
+    [ -n "$(reg_names)" ] || [ -f "$GLOBAL" ] \
+      || stop "no projects installed" "Install one with install.sh --project <path> --name <name>, or the Claude Code plugin for every repo with install.sh --global"
+    if [ -f "$GLOBAL" ]; then NEED_CLAUDE=1; fi
     for n in $(reg_names); do need "$(tgt_get "$n")"; done ;;
   one)
     [[ "$P_NAME" =~ ^[a-z][a-z0-9-]{0,19}$ ]] \
@@ -194,7 +196,6 @@ case "$MODE" in
       pm|developer|reviewer|default) stop "project name $P_NAME is reserved" "Choose another --name" ;;
     esac
     P_TARGET=${TARGET:-$(tgt_get "$P_NAME")}
-    [ -z "$CSCOPE" ] || has_claude "$P_TARGET" || stop "--claude-scope needs --target claude or both" "Add --target claude or --target both, then run install.sh again"
     ! has_hermes "$P_TARGET" || creds "$P_NAME"
     check_project "$P_NAME" "$P_PATH"
     # A hermes part checks this in install_project.
@@ -568,21 +569,22 @@ plugin_into() { # plugin_into <user|local> <dir to run in> [label]
   fi
   did "Claude Code plugin backroom ($s scope${3:+, $3})"
 }
+# The plugin goes in once at user scope when there is a global install (it then
+# serves every repo); without one, each claude project being worked on gets it
+# at local scope in its repo.
 install_claude_scopes() {
-  local n r x names='' user=0 repos=''
-  if [ "$MODE" = one ]; then
-    [ -z "$CSCOPE" ] || cs_set "$P_NAME" "$CSCOPE"
-    names=$P_NAME
-  else names=$(reg_names); fi
+  local n r x names=''
+  case "$MODE" in one) names=$P_NAME ;; all) names=$(reg_names) ;; esac
+  step "claude: plugin in Claude Code"
+  if [ -f "$GLOBAL" ]; then
+    plugin_into user "$HOME"
+    for n in $names; do
+      if has_claude "$(tgt_get "$n")"; then did "plugin: global install covers $n"; fi
+    done
+    return 0
+  fi
   for n in $names; do
     has_claude "$(tgt_get "$n")" || continue
-    case "$(cs_get "$n")" in user) user=1 ;; repo) repos="$repos $n" ;; esac
-  done
-  if [ "$user" -eq 0 ] && [ -z "$repos" ]; then return 0; fi
-  step "claude: plugin in Claude Code"
-  # One user install per run, however many projects have it.
-  if [ "$user" -eq 1 ]; then plugin_into user "$HOME"; fi
-  for n in $repos; do
     r=$(reg_path "$n")
     plugin_into local "$r" "$n"
     if ! git -C "$r" check-ignore -q .claude/settings.local.json; then
@@ -616,6 +618,8 @@ if [ "$MODE" = one ]; then
   if has_hermes "$P_TARGET"; then install_project "$P_NAME" "$P_PATH"; fi
   if has_claude "$P_TARGET"; then install_claude_project "$P_NAME" "$P_PATH"; fi
   tgt_set "$P_NAME" "$P_TARGET"
+elif [ "$MODE" = global ]; then
+  mkdir -p "$(dirname "$GLOBAL")"; printf 'user\n' > "$GLOBAL"
 else
   # Each project runs in its own background subshell, so that one failing project
   # (stop or a failed command) does not end the run. A subshell in an || list
@@ -704,16 +708,19 @@ if [ -n "$failed" ]; then
   for n in $failed; do printf 'install.sh: project %s failed. Fix it, then run install.sh again.\n' "$n" >&2; done
   exit 1
 fi
-if [ "$NEED_HERMES" -eq 1 ]; then
+if [ "$MODE" = global ]; then
+  printf '\n%s✓ Installed.%s\n' "$green$bold" "$off"
+elif [ "$NEED_HERMES" -eq 1 ]; then
   printf '\n%s✓ Installed.%s Projects, each Hermes project with its own bot and board:\n' "$green$bold" "$off"
 else
   printf '\n%s✓ Installed.%s Projects:\n' "$green$bold" "$off"
 fi
-for n in $(reg_names); do
+[ "$MODE" = global ] || for n in $(reg_names); do
   t=$(tgt_get "$n")
   if has_hermes "$t"; then printf '  %s  board %s  %s\n' "$n" "$n" "$(reg_path "$n")"; fi
   if has_claude "$t"; then printf '  %s  claude  %s  start it with: backroom-claude %s\n' "$n" "$(reg_path "$n")" "$(reg_path "$n")"; fi
 done
+if [ "$NEED_CLAUDE" -eq 1 ] && [ -f "$GLOBAL" ]; then echo "  Claude Code plugin installed for every repo (/backroom:init to start)"; fi
 if [ "$NEED_HERMES" -eq 1 ] && [ "$need_restart" -eq 1 ]; then
   echo "The default gateway serves the Hermes projects. Restart it to load the settings:"
   echo "  hermes -p default gateway restart"

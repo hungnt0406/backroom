@@ -1131,106 +1131,178 @@ if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'has uncommitted changes and
   ok "claude target refuses a dirty checkout off dev before any change"
 else bad "claude target refuses a dirty checkout off dev before any change"; fi
 
-# backroom-claude-auto-repo: --claude-scope installs the plugin with `claude plugin` commands
+# global-install: --global puts the plugin into Claude Code for every repo, with `claude plugin` commands
 mkcstub
 cname=cproj; crepo="$tmp/repo-c"; ctarget=claude
-scope_env() { # scope_env <home> [VAR=value ...] -- <install.sh args>: run install.sh in the sandbox, log reset
+scope_env() { # scope_env <home> [VAR=value ...] <command...>: run in the sandbox, logs reset
   local h=$1; shift
   : > "$tmp/clog"; : > "$tmp/cpwd"
   env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
     PATH="$tmp/cstub:/usr/bin:/bin" HOME="$tmp/chome" HERMES_HOME="$h" SUPERPOWERS_DIR="$tmp/sp" \
     OPENCODE_INSTRUCTIONS="$tmp/instr-c.md" STUB_LOG="$tmp/clog" STUB_PWD_LOG="$tmp/cpwd" BACKROOM_REF=main "$@" 2>&1
 }
-scope_out() { # scope_out <home> <scope|''> [VAR=value ...]: install the project with --claude-scope when given
-  local h=$1 s=$2; shift 2
-  scope_env "$h" "$@" bash "$tmp/repo/install.sh" --project "$crepo" --name "$cname" --target "$ctarget" ${s:+--claude-scope "$s"}
-}
+global_out() { scope_env "$1" "${@:2}" bash "$tmp/repo/install.sh" --global; } # global_out <home> [VAR=value ...]
+proj_out() { scope_env "$1" "${@:2}" bash "$tmp/repo/install.sh" --project "$crepo" --name "$cname" --target "$ctarget"; }
 scope_all() { scope_env "$1" "${@:2}" bash "$tmp/repo/install.sh"; } # scope_all <home> [VAR=value ...]: no flags
 plist() { printf '  ❯ backroom@backroom-local\n    Version: 1.0.0+abc\n    Read from: /x\n    Scope: %s\n    Status: ✔ enabled\n' "$1"; }
-mkt="$tmp/hs1/backroom/claude/marketplace"
+pcount() { grep -Ec "^claude plugin (install|update) backroom@backroom-local --scope $1\$" "$tmp/clog"; } # pcount <scope>
+mkt="$tmp/hg1/backroom/claude/marketplace"
 
-# 1. user scope
-out=$(scope_out "$tmp/hs1" user); rc=$?
+# 1. --global with an empty home: user scope, run from the home folder, no project
+out=$(global_out "$tmp/hg1"); rc=$?
 if [ "$rc" -eq 0 ] && grep -Fxq "claude plugin marketplace add $mkt --scope user" "$tmp/clog" \
-  && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog"; then
-  ok "--claude-scope user adds the marketplace and installs the plugin"
-else bad "--claude-scope user adds the marketplace and installs the plugin: $out"; fi
-grep -Fxq 'cproj user' "$tmp/hs1/backroom/claude-scopes" && ok "the scope is saved" || bad "the scope is saved"
-[ ! -e "$tmp/chome/.claude" ] && ok "user scope writes nothing into ~/.claude" || bad "user scope writes nothing into ~/.claude"
+  && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog" \
+  && [ "$(grep -v '^$' "$tmp/cpwd" | sort -u)" = "$tmp/chome" ]; then
+  ok "--global adds the marketplace and installs the plugin at user scope, from the home folder"
+else bad "--global adds the marketplace and installs the plugin at user scope, from the home folder: $out"; fi
+[ "$(cat "$tmp/hg1/backroom/claude-global" 2>/dev/null)" = user ] && ok "--global writes the marker" || bad "--global writes the marker"
+[ ! -e "$tmp/hg1/backroom/projects" ] && [ ! -e "$tmp/hg1/profiles" ] && ok "--global registers no project and creates no profile" \
+  || bad "--global registers no project and creates no profile"
+[ -s "$mkt/backroom/commands/init.md" ] && ok "--global builds the marketplace with the kit" || bad "--global builds the marketplace with the kit"
+printf '%s' "$out" | grep -Fq 'Installed' && printf '%s' "$out" | grep -Fq 'Claude Code plugin installed for every repo' \
+  && ok "--global says it is installed for every repo" || bad "--global says it is installed for every repo: $out"
+[ ! -e "$tmp/chome/.claude" ] && ok "--global writes nothing into ~/.claude" || bad "--global writes nothing into ~/.claude"
+[ ! -e "$tmp/instr-c.md" ] && ok "--global leaves opencode alone" || bad "--global leaves opencode alone"
 # 2. again, with the plugin and marketplace known: update
-out=$(scope_out "$tmp/hs1" user STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+out=$(global_out "$tmp/hg1" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
 if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin marketplace update backroom-local' "$tmp/clog" \
   && grep -Fxq 'claude plugin update backroom@backroom-local --scope user' "$tmp/clog" && ! grep -Fq 'marketplace add' "$tmp/clog" \
   && ! grep -Fq 'plugin install' "$tmp/clog"; then
   ok "a known marketplace and an installed plugin are updated"
 else bad "a known marketplace and an installed plugin are updated: $out"; fi
 # 2b. installed at another scope only: install, not update
-out=$(scope_out "$tmp/hs1" user STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist local)"); rc=$?
+out=$(global_out "$tmp/hg1" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist local)"); rc=$?
 if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog" && ! grep -Fq 'plugin update' "$tmp/clog"; then
   ok "a plugin installed at another scope is installed here"
 else bad "a plugin installed at another scope is installed here: $out"; fi
-# 3. repo scope
-out=$(scope_out "$tmp/hs3" repo); rc=$?
-if [ "$rc" -eq 0 ] && grep -Fxq "claude plugin marketplace add $tmp/hs3/backroom/claude/marketplace --scope local" "$tmp/clog" \
-  && grep -Fxq 'claude plugin install backroom@backroom-local --scope local' "$tmp/clog" \
-  && [ "$(grep -v '^$' "$tmp/cpwd" | sort -u)" = "$tmp/repo-c" ]; then
-  ok "--claude-scope repo uses local scope, run from the repo"
-else bad "--claude-scope repo uses local scope, run from the repo: $out"; fi
-# The owner's global git ignore must not hide a missing rule: look with a clean HOME.
-if [ -f "$tmp/repo-c/.claude/settings.local.json" ] \
-  && HOME="$tmp/chome" XDG_CONFIG_HOME="$tmp/chome/.config" git -C "$tmp/repo-c" check-ignore -q .claude/settings.local.json; then
-  ok "the repo's .claude/settings.local.json is ignored by git"
-else bad "the repo's .claude/settings.local.json is ignored by git"; fi
-rm -rf "$tmp/repo-c/.claude"
-# 4. no flag: nothing for Claude Code
-out=$(scope_out "$tmp/hs4" ''); rc=$?
-if [ "$rc" -eq 0 ] && ! grep -q '^claude plugin' "$tmp/clog" && ! grep -q '^cproj ' "$tmp/hs4/backroom/claude-scopes" 2>/dev/null; then
-  ok "no --claude-scope runs no claude plugin command"
-else bad "no --claude-scope runs no claude plugin command: $out"; fi
-# 5. wrong use stops before any change
-ctarget=hermes
-out=$(scope_out "$tmp/hs5" user); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--claude-scope needs --target claude or both' && [ ! -e "$tmp/hs5/backroom/projects" ]; then
-  ok "--claude-scope with a hermes target stops before any change"
-else bad "--claude-scope with a hermes target stops before any change: $out"; fi
-ctarget=claude
-out=$(scope_out "$tmp/hs5" everywhere); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'invalid claude scope everywhere' && [ ! -e "$tmp/hs5/backroom/projects" ]; then
-  ok "an unknown scope stops before any change"
-else bad "an unknown scope stops before any change: $out"; fi
-out=$(scope_env "$tmp/hs5" bash "$tmp/repo/install.sh" --claude-scope user); rc=$?
-if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--claude-scope goes with --project and --name' && [ ! -e "$tmp/hs5/backroom/projects" ]; then
-  ok "--claude-scope alone stops before any change"
-else bad "--claude-scope alone stops before any change: $out"; fi
-# 6. a failed claude plugin command stops the installer
-out=$(scope_out "$tmp/hs6" user STUB_PLUGIN_FAIL=3); rc=$?
+# 3. --global with any other option stops before any change
+for a in "--project $crepo --name y" "--migrate" "--target claude"; do
+  # shellcheck disable=SC2086 # the options are split on purpose
+  out=$(scope_env "$tmp/hg3" bash "$tmp/repo/install.sh" --global $a); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--global takes no other option' && [ ! -e "$tmp/hg3" ]; then
+    ok "--global $a stops before any change"
+  else bad "--global $a stops before any change: $out"; fi
+done
+out=$(scope_env "$tmp/hg3" bash "$tmp/repo/install.sh" --migrate --global); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--global takes no other option' && [ ! -e "$tmp/hg3" ]; then
+  ok "--migrate --global stops before any change"
+  else bad "--migrate --global stops before any change: $out"; fi
+# 3b. an option given with an empty value still counts, in either order
+for args in "--global|--target|" "--target||--global" "--global|--project||--name|" "--project||--name||--global"; do
+  IFS='|' read -r -a argv <<< "$args|"
+  out=$(scope_env "$tmp/hg3" bash "$tmp/repo/install.sh" "${argv[@]}"); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--global takes no other option' && [ ! -e "$tmp/hg3" ]; then
+    ok "${argv[*]} (empty values) stops before any change"
+  else bad "${argv[*]} (empty values) stops before any change: $out"; fi
+done
+# 4. claude not logged in: stop, no marker
+out=$(global_out "$tmp/hg4" STUB_CLAUDE_LOGGED_IN=false); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude auth login' && [ ! -e "$tmp/hg4/backroom/claude-global" ]; then
+  ok "--global with claude logged out stops before the marker"
+else bad "--global with claude logged out stops before the marker: $out"; fi
+# 5. a failed claude plugin command stops the installer
+out=$(global_out "$tmp/hg6" STUB_PLUGIN_FAIL=3); rc=$?
 if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'claude plugin install' && printf '%s' "$out" | grep -Fq 'boom from claude plugin'; then
   ok "a failed claude plugin command stops the installer"
 else bad "a failed claude plugin command stops the installer: $out"; fi
-# 6b. every claude plugin command, listings included, stops the installer with its output and the step
+# 5b. every claude plugin command, listings included, stops the installer with its output and the step
 # (a failed listing must not read as an empty one: later add/install commands succeed in the stub)
 for f in 'plugin list' 'plugin marketplace list' 'plugin marketplace add' 'plugin marketplace update' 'plugin update'; do
-  out=$(scope_out "$tmp/hs6b" user STUB_FAIL_ON="$f" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+  out=$(global_out "$tmp/hg6b" STUB_FAIL_ON="$f" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
   case "$f" in 'plugin marketplace add') # needs an unknown marketplace to reach add
-    out=$(scope_out "$tmp/hs6b" user STUB_FAIL_ON="$f"); rc=$? ;;
+    out=$(global_out "$tmp/hg6b" STUB_FAIL_ON="$f"); rc=$? ;;
   esac
   if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq "claude $f" && printf '%s' "$out" | grep -Fq 'boom from claude plugin' \
     && ! printf '%s' "$out" | grep -Fq 'Claude Code plugin backroom'; then
     ok "a failed '$f' stops the installer with its output"
   else bad "a failed '$f' stops the installer with its output: $out"; fi
 done
-# a listing that succeeds empty is the normal add/install path (case 1)
-# 7. no flags: each saved scope again; one user install per run
-out=$(scope_all "$tmp/hs1"); rc=$?
-if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog"; then
-  ok "install.sh with no flags installs in the saved scope"
-else bad "install.sh with no flags installs in the saved scope: $out"; fi
+
+# global-install: no flags refreshes the global install; a repo install only without it
+# 6. marker, empty registry, no flags: the global plugin is refreshed
+out=$(scope_all "$tmp/hg1"); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq 'claude plugin install backroom@backroom-local --scope user' "$tmp/clog" \
+  && ! printf '%s' "$out" | grep -Fq 'no projects installed'; then
+  ok "install.sh with no flags refreshes the global install with no project"
+else bad "install.sh with no flags refreshes the global install with no project: $out"; fi
+# 7. no marker, empty registry: stop, and the action names --global
+out=$(scope_all "$tmp/hg7"); rc=$?
+if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq 'no projects installed' && printf '%s' "$out" | grep -Fq 'install.sh --global'; then
+  ok "no project and no global install stops, naming --global"
+else bad "no project and no global install stops, naming --global: $out"; fi
+# 8. no marker: a claude project gets a repo (local scope) install, run from the repo
+out=$(proj_out "$tmp/hr1"); rc=$?
+if [ "$rc" -eq 0 ] && grep -Fxq "claude plugin marketplace add $tmp/hr1/backroom/claude/marketplace --scope local" "$tmp/clog" \
+  && grep -Fxq 'claude plugin install backroom@backroom-local --scope local' "$tmp/clog" && ! grep -Fq -- '--scope user' "$tmp/clog" \
+  && [ "$(grep -v '^$' "$tmp/cpwd" | sort -u)" = "$tmp/repo-c" ]; then
+  ok "without a global install a claude project gets a local-scope install, run from the repo"
+else bad "without a global install a claude project gets a local-scope install, run from the repo: $out"; fi
+# The owner's global git ignore must not hide a missing rule: look with a clean HOME.
+if [ -f "$tmp/repo-c/.claude/settings.local.json" ] \
+  && HOME="$tmp/chome" XDG_CONFIG_HOME="$tmp/chome/.config" git -C "$tmp/repo-c" check-ignore -q .claude/settings.local.json; then
+  ok "the repo's .claude/settings.local.json is ignored by git"
+else bad "the repo's .claude/settings.local.json is ignored by git"; fi
+rm -rf "$tmp/repo-c/.claude"
+# 9. marker: the same project gets no repo install, and the global one is refreshed once
+out=$(proj_out "$tmp/hg1"); rc=$?
+if [ "$rc" -eq 0 ] && ! grep -Fq -- '--scope local' "$tmp/clog" && printf '%s' "$out" | grep -Fq 'plugin: global install covers cproj' \
+  && [ "$(pcount user)" = 1 ]; then
+  ok "with a global install a claude project gets no repo install"
+else bad "with a global install a claude project gets no repo install: $out"; fi
+[ ! -e "$tmp/repo-c/.claude" ] && ok "with a global install the repo gets no .claude" || bad "with a global install the repo gets no .claude"
+# 10. marker and two claude projects, no flags: one user install per run
 mkproj "$tmp/repo-c3" "git@github.com:me/repo-c3.git"
 cname=cproj3; crepo="$tmp/repo-c3"
-scope_out "$tmp/hs1" user >/dev/null
-out=$(scope_all "$tmp/hs1"); rc=$?
-if [ "$rc" -eq 0 ] && [ "$(grep -Ec '^claude plugin (install|update) backroom@backroom-local --scope user$' "$tmp/clog")" = 1 ]; then
-  ok "two user projects make one user install per run"
-else bad "two user projects make one user install per run: $out"; fi
+proj_out "$tmp/hg1" >/dev/null
+cname=cproj; crepo="$tmp/repo-c"
+out=$(scope_all "$tmp/hg1"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(pcount user)" = 1 ] && ! grep -Fq -- '--scope local' "$tmp/clog" \
+  && printf '%s' "$out" | grep -Fq 'plugin: global install covers cproj3'; then
+  ok "two claude projects make one user install per run"
+else bad "two claude projects make one user install per run: $out"; fi
+# 11. a hermes project runs no claude plugin command, even with a global install
+cp "$tmp/cstub/claude" "$tmp/stub/claude"
+mkdir -p "$tmp/h/backroom"; echo user > "$tmp/h/backroom/claude-global"
+: > "$tmp/log"
+out=$(raw_out -- --project "$tmp/repo-proj" --name backroom --target hermes); rc=$?
+if [ "$rc" -eq 0 ] && ! grep -q '^claude plugin' "$tmp/log"; then
+  ok "a hermes project runs no claude plugin command"
+else bad "a hermes project runs no claude plugin command: $out"; fi
+rm -f "$tmp/stub/claude" "$tmp/h/backroom/claude-global"
+
+# global-install: --claude-scope is gone; a saved scope is migrated
+# 12. --claude-scope stops before any change, alone or with a project
+for a in "--claude-scope user" "--project $crepo --name cproj --target claude --claude-scope user" "--claude-scope"; do
+  # shellcheck disable=SC2086 # the options are split on purpose
+  out=$(scope_env "$tmp/hm0" bash "$tmp/repo/install.sh" $a); rc=$?
+  if [ "$rc" -ne 0 ] && printf '%s' "$out" | grep -Fq -- '--claude-scope was removed' \
+    && printf '%s' "$out" | grep -Fq 'Use install.sh --global for every repo' && [ ! -e "$tmp/hm0" ]; then
+    ok "$a stops before any change"
+  else bad "$a stops before any change: $out"; fi
+done
+mkscopes() { # mkscopes <home> <scope line>: cproj registered as claude, with an old saved scope
+  mkdir -p "$1/backroom"
+  printf 'cproj %s\n' "$tmp/repo-c" > "$1/backroom/projects"
+  echo 'cproj claude' > "$1/backroom/targets"
+  printf '%s\n' "$2" > "$1/backroom/claude-scopes"
+}
+# 13. a saved user scope becomes the global install: the plugin is updated, not installed again
+mkscopes "$tmp/hm1" 'cproj user'
+out=$(scope_all "$tmp/hm1" STUB_MKT_LIST=backroom-local "STUB_PLUGIN_LIST=$(plist user)"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$tmp/hm1/backroom/claude-global" 2>/dev/null)" = user ] && [ ! -e "$tmp/hm1/backroom/claude-scopes" ] \
+  && grep -Fxq 'claude plugin update backroom@backroom-local --scope user' "$tmp/clog" \
+  && ! grep -Fq 'plugin install' "$tmp/clog" && ! grep -Fq -- '--scope local' "$tmp/clog"; then
+  ok "a saved user scope becomes the global install"
+else bad "a saved user scope becomes the global install: $out"; fi
+# 14. a saved repo or none scope becomes a repo install
+for s in repo none; do
+  mkscopes "$tmp/hm-$s" "cproj $s"
+  out=$(scope_all "$tmp/hm-$s"); rc=$?
+  if [ "$rc" -eq 0 ] && [ ! -e "$tmp/hm-$s/backroom/claude-global" ] && [ ! -e "$tmp/hm-$s/backroom/claude-scopes" ] \
+    && grep -Fxq 'claude plugin install backroom@backroom-local --scope local' "$tmp/clog" && ! grep -Fq -- '--scope user' "$tmp/clog"; then
+    ok "a saved $s scope becomes a repo install"
+  else bad "a saved $s scope becomes a repo install: $out"; fi
+  rm -rf "$tmp/repo-c/.claude"
+done
 
 exit "$fail"

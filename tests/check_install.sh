@@ -28,8 +28,10 @@ cfg_is() { # cfg_is <profile> <key> <value>
 }
 
 REG="$H/backroom/projects"
+# install.sh --global writes this: the plugin is in Claude Code for every repo, no project needed.
+GLOBAL="$H/backroom/claude-global"
 projects=$(grep -c . "$REG" 2>/dev/null)
-check "a project is registered" test "${projects:-0}" -gt 0
+[ -f "$GLOBAL" ] || check "a project is registered" test "${projects:-0}" -gt 0
 # Model names are compared whole, literally and case-sensitively (cfg_is is a regex word match).
 rev_matches() { # rev_matches <reviewer profile> <model>
   [ -n "$2" ] && [ "$(hermes -p "$1" config get model.default 2>/dev/null | tr -d '[:space:]')" = "$2" ]
@@ -45,7 +47,7 @@ hermes_projects=0
 while read -r n _ <&3; do
   [ -n "$n" ] || continue
   if has_hermes "$(target_of "$n")"; then hermes_projects=$((hermes_projects + 1)); fi
-done 3< "$REG"
+done 3< <(cat "$REG" 2>/dev/null)
 
 # One project's Hermes team. Its checks stay off the registry's stdin (the loop below reads fd 3).
 hermes_project() { # hermes_project <name> <repo path>
@@ -113,17 +115,13 @@ hermes_project() { # hermes_project <name> <repo path>
 # One project's Claude Code files. The files are shared; the dev branch is also
 # checked here only when no Hermes part checks it.
 claude_project() { # claude_project <name> <repo path> <target>
-  local n=$1 path=$2 scope
+  local n=$1 path=$2
   check "$n: claude pm.md matches $REF" same_as_ref claude-plugin/pm.md "$H/backroom/claude/pm.md"
   check "$n: claude settings match $REF" same_as_ref claude/settings.json "$H/backroom/claude/settings.json"
   check "$n: backroom-claude matches $REF" same_as_ref bin/backroom-claude "$HOME/.local/bin/backroom-claude"
   if ! has_hermes "$3"; then check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev; fi
-  # The plugin is in Claude Code, enabled, in the project's saved scope (the same file as install.sh's cs_get).
-  scope=$(sed -n "s/^$n //p" "$H/backroom/claude-scopes" 2>/dev/null | head -n 1)
-  case "${scope:-none}" in
-    user) check "$n: Claude Code plugin is installed (user)" plugin_enabled "$HOME" user ;;
-    repo) check "$n: Claude Code plugin is installed (repo)" plugin_enabled "$path" local ;;
-  esac
+  # Without a global install (install.sh's marker), the plugin is in the repo, enabled at local scope.
+  [ -f "$GLOBAL" ] || check "$n: Claude Code plugin is installed (repo)" plugin_enabled "$path" local
 }
 # plugin_enabled <dir> <user|local>: `claude plugin list`, run in <dir>, has the plugin enabled at that scope.
 # The id's block holds a Scope line and a Status line; a bare grep of the id would match another scope.
@@ -141,7 +139,15 @@ while read -r n path <&3; do
   t=$(target_of "$n")
   if has_hermes "$t"; then hermes_project "$n" "$path"; fi
   if has_claude "$t"; then claude_project "$n" "$path" "$t"; fi
-done 3< "$REG"
+done 3< <(cat "$REG" 2>/dev/null)
+
+# The global install: the shared Claude Code files and the plugin at user scope, run from the home folder.
+if [ -f "$GLOBAL" ]; then
+  check "global: claude pm.md matches $REF" same_as_ref claude-plugin/pm.md "$H/backroom/claude/pm.md"
+  check "global: claude settings match $REF" same_as_ref claude/settings.json "$H/backroom/claude/settings.json"
+  check "global: backroom-claude matches $REF" same_as_ref bin/backroom-claude "$HOME/.local/bin/backroom-claude"
+  check "global: Claude Code plugin is installed (user)" plugin_enabled "$HOME" user
+fi
 
 # The Hermes and opencode checks apply only when some project has a Hermes part.
 if [ "$hermes_projects" -gt 0 ]; then
@@ -178,7 +184,7 @@ if [ "${1:-}" = "--rerun" ]; then
       find "$H/profiles/developer-$n/claude-plugin" -type f -exec shasum {} + 2>/dev/null | sort
       find "$H/profiles/pm-$n/skills" "$H/profiles/developer-$n/skills" "$H/profiles/reviewer-$n/skills" \
         -type f -exec shasum {} + 2>/dev/null | sort
-    done 3< "$REG"
+    done 3< <(cat "$REG" 2>/dev/null)
     find "$OC/skills" -type f -exec shasum {} + 2>/dev/null | sort
   }
   before=$(snapshot)

@@ -5,7 +5,7 @@ machine (macOS or Linux). This file is your procedure. Follow it in order.
 
 ## 1. Before you start
 
-- You may run `./install.sh` (with `--project` and `--name`, or with no flags) and write under `~/.hermes` and
+- You may run `./install.sh` (with `--project` and `--name`, with `--global`, or with no flags) and write under `~/.hermes` and
   `~/.config/opencode` only for this install. Nothing else changes.
 - You never type, print, save or paste a bot token, a model key or any other
   secret. When a step needs one, the person types it in their own terminal. You
@@ -37,6 +37,8 @@ Ask for these, one at a time:
 
 `--target` defaults to `hermes` for a new project. Use `claude` to run Backroom inside a Claude Code session instead (no Hermes, no Telegram token and no owner id; Claude Code must be installed and logged in, which only the person can do with `claude auth login`), or `both`. Ask the person which they want before you run it. A project keeps its target on later runs.
 
+If the person only wants the Claude Code plugin (`/backroom:pm` and the `/backroom:*` kit) in every repo, with no project, run `./install.sh --global` alone instead. It needs only Claude Code, installed and logged in, and asks for nothing in section 2.
+
 To refresh every project already installed, with no new token, run `./install.sh` with no flags.
 
 It installs Hermes and opencode if they are missing, checks the models, clones
@@ -65,7 +67,9 @@ again; it carries on.
 | `invalid target <value>` or `--target goes with --project and --name` | Use `--target hermes`, `claude` or `both`, together with `--project` and `--name`. |
 | `claude is not installed` | Ask the person to install Claude Code (`npm install -g @anthropic-ai/claude-code`), then rerun. |
 | `claude is not logged in` | The person runs `claude auth login`. Then rerun. |
-| `no projects installed` | Run it with `--project` and `--name` instead. |
+| `no projects installed` | Run it with `--project` and `--name` instead, or with `--global` for the Claude Code plugin in every repo. |
+| `--global takes no other option` | Run `./install.sh --global` alone. |
+| `--claude-scope was removed` | Use `./install.sh --global` for every repo, or `--project <path> --name <name> --target claude` for one repo. |
 | `invalid project name` or `project name <name> is reserved` | Ask the person for another name. |
 | `<path> is not a git repo`, `... has no github.com origin` or `... has no main branch` | Ask the person to fix the repo, or give another path. You change nothing in it. |
 | `project name <name> is already used by ...` or `this bot token is already used by project ...` | Ask for another name, or for a new bot's token. Never ask the person to paste the token to you. |
