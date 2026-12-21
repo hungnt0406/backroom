@@ -312,12 +312,13 @@ else
   echo "FAIL $h: another allowed-tools entry"; fail=1
 fi
 # Every skill the PM or a subagent names as "`<name>` skill" is one the plugin carries:
-# a Backroom skill, or one of the superpowers skills install.sh bundles.
+# a Backroom skill, a kit skill in claude-plugin/skills, or one of the superpowers skills install.sh bundles.
 for f in claude-plugin/pm.md claude-plugin/agents/*.md; do
   for s in $(grep -o '`[a-z][a-z-]*` skill' "$f" | sed 's/^`\(.*\)` skill$/\1/'); do
     case "$s" in
       brainstorming|writing-plans) found=1 ;;
-      *) found=; [ -d "opencode/skills/$s" ] && found=1
+       *) found=; [ -d "opencode/skills/$s" ] && found=1
+          [ -d "claude-plugin/skills/$s" ] && found=1
          [ -n "$(find profiles/*/skills -type d -name "$s" 2>/dev/null)" ] && found=1 ;;
     esac
     if [ -n "$found" ]; then echo "ok   $f: skill $s is bundled"; else echo "FAIL $f: skill $s is not bundled"; fail=1; fi

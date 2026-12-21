@@ -66,6 +66,11 @@ If the prompt has `Retry:`, the first try failed for that reason. Run
 `git status` first; finish or revert any uncommitted changes, then carry on
 from the first task that is not committed.
 
+## Deslop
+
+If the prompt has `Work: Deslop the branch diff ...`, do not run the per-task loop.
+Load the `backroom-kit-deslop` skill, follow it, and end with its outcome line.
+
 ## Reviewer findings
 
 If `Work:` lists reviewer findings, fix exactly those findings, as written,

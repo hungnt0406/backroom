@@ -61,10 +61,37 @@ It ends with one line: `OUTCOME: DONE`, `OUTCOME: DEVIATION <reason>` or
   nothing and `git log --oneline <start commit>..HEAD` shows new commits. If
   either check fails, treat it as `OUTCOME: FAILED <what the check showed>`.
 
-## 3. Hand off to review
+## 3. Deslop
 
-When every task is done, run the review yourself: follow the
-`/backroom:review` steps (load the `backroom-kit-review` skill) for this slug.
+Run this only after the builder ended `OUTCOME: DONE` and its checks passed.
+Save `git rev-parse HEAD` as the pre-deslop commit. Start one fresh
+`backroom-kit-builder` subagent on the same model, with the prompt from step 2
+but with this `Work:` line:
+
+```
+Work: Deslop the branch diff (load the backroom-kit-deslop skill)
+```
+
+It ends with `OUTCOME: DONE`, `OUTCOME: DONE nothing to clean` or
+`OUTCOME: FAILED <reason>`.
+
+- `OUTCOME: DONE`: check it yourself. `git status --porcelain` prints nothing
+  and `git log --oneline <pre-deslop commit>..HEAD` shows exactly one commit.
+  If either check fails, treat it as `OUTCOME: FAILED <what the check showed>`.
+- `OUTCOME: DONE nothing to clean`: no new commit. Go on.
+- `OUTCOME: FAILED <reason>`, or a failed check: if `git status --porcelain`
+  prints anything, discard those uncommitted edits. For each commit in
+  `<pre-deslop commit>..HEAD`, newest first, run `git revert --no-edit <commit>`.
+  Never rewrite history. Tell the owner `deslop skipped: <reason>`. Do not
+  retry.
+
+Then go on to step 4. The fix round in step 4 does not run deslop again.
+
+## 4. Hand off to review
+
+When every task is done and deslop has run or been skipped, run the review
+yourself: follow the `/backroom:review` steps (load the `backroom-kit-review`
+skill) for this slug.
 
 - `VERDICT: PASS`: tell the owner, and say the next step is
   `/backroom:ship <slug>`.
@@ -74,5 +101,8 @@ When every task is done, run the review yourself: follow the
   blocking findings copied word for word from `review.md`. Check its commits
   as above. Then stop and report to the owner what was fixed, and that
   `/backroom:review <slug>` should run again. Never run a second fix round.
+
+Either way, the report to the owner says whether deslop committed, found
+nothing to clean, or was skipped.
 
 Never push. Never merge.
