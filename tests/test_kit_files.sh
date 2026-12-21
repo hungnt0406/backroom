@@ -55,6 +55,19 @@ for t in 'origin/dev...HEAD' 'refactor: deslop <slug>' 'OUTCOME: DONE nothing to
   'Sources:' pstack 'behaviour unchanged' 'try/catch' 'early return' '## Tests'; do has "$t" "$ds"; done
 if grep -F 'git reset' "$ds" 2>/dev/null | grep -v '[Nn]ever' | grep -q .; then
   bad "deslop names git reset only to forbid it"; else ok "deslop names git reset only to forbid it"; fi
+b=$cp/commands/build.md
+# Section 3 of build.md, up to the next "## " heading.
+deslop_step=$(awk '/^## 3\. /{p=1;print;next} p&&/^## /{exit} p' "$b" 2>/dev/null | tr '\n' ' ')
+for t in backroom-kit-deslop 'Work: Deslop the branch diff' 'deslop skipped: <reason>' 'git revert --no-edit' 'git status --porcelain'; do
+  case "$deslop_step" in *"$t"*) ok "build's deslop step has $t" ;; *) bad "build's deslop step has $t" ;; esac
+done
+case "$deslop_step" in *'git reset'*) bad "build's deslop step has no git reset" ;; *) ok "build's deslop step has no git reset" ;; esac
+n_builder=$(grep -n '^## 2\. Start one builder' "$b" | cut -d: -f1)
+n_deslop=$(grep -n '^## 3\. .*[Dd]eslop' "$b" | cut -d: -f1)
+n_review=$(grep -n '^## 4\. Hand off to review' "$b" | cut -d: -f1)
+if [ -n "$n_builder" ] && [ -n "$n_deslop" ] && [ -n "$n_review" ] && [ "$n_builder" -lt "$n_deslop" ] && [ "$n_deslop" -lt "$n_review" ]; then
+  ok "build runs deslop after the builder and before review"; else bad "build runs deslop after the builder and before review"; fi
+has 'Work: Deslop' $cp/agents/backroom-kit-builder.md
 # shellcheck disable=SC2086
 if grep -lF 'docs/superpowers/decisions' $kit_files 2>/dev/null | grep -q .; then
   bad "no kit file points at docs/superpowers/decisions"; else ok "no kit file points at docs/superpowers/decisions"; fi
