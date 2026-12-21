@@ -155,41 +155,66 @@ out=$(run_check)
 if grep -Fq 'default runs' <<<"$out" || grep -Fq 'headless exception' <<<"$out" || grep -Fq 'opencode has the' <<<"$out"; then
   bad "claude-only installs skip the Hermes and opencode checks"; else ok "claude-only installs skip the Hermes and opencode checks"; fi
 
-# A claude project with a saved scope of user or repo needs the plugin enabled in that scope.
+# A claude project needs the plugin enabled at local scope in its repo, unless
+# there is a global install: then one user-scope check, in lines starting global:.
 # The fake claude prints STUB_PLUGIN_LIST for `plugin list`, in the real block format.
-cat > "$tmp/stub/claude" <<'EOF'
+cat > "$tmp/stub/claude" <<'EOS'
 #!/bin/sh
 if [ "$1 $2" = "plugin list" ]; then pwd >> "$STUB_PWD_LOG"; printf '%s\n' "$STUB_PLUGIN_LIST"; fi
 exit 0
-EOF
+EOS
 chmod +x "$tmp/stub/claude"
 export STUB_PWD_LOG="$tmp/plugin-pwd"
 pblock() { printf '  ❯ backroom@backroom-local\n    Version: 1.0.0+abc\n    Read from: /x\n    Scope: %s\n    Status: %s\n' "$1" "$2"; }
 mkrepo_on_dev "$tmp/cp1"; mkrepo_on_dev "$tmp/cp2"
 printf 'cp1 %s\ncp2 %s\n' "$tmp/cp1" "$tmp/cp2" > "$H/backroom/projects"
 printf 'cp1 claude\ncp2 claude\n' > "$H/backroom/targets"
-printf 'cp1 user\ncp2 repo\n' > "$H/backroom/claude-scopes"
+# No global install: each repo is checked at local scope, from the repo.
 export STUB_PLUGIN_LIST=''
 out=$(run_check)
-expect FAIL "cp1: Claude Code plugin is installed (user)"
+expect FAIL "cp1: Claude Code plugin is installed (repo)"
 expect FAIL "cp2: Claude Code plugin is installed (repo)"
 export STUB_PLUGIN_LIST="$(pblock user '✔ enabled')"
 out=$(run_check)
-expect ok   "cp1: Claude Code plugin is installed (user)"
 expect FAIL "cp2: Claude Code plugin is installed (repo)"
+: > "$tmp/plugin-pwd"
 export STUB_PLUGIN_LIST="$(pblock local '✔ enabled')"
 out=$(run_check)
-expect FAIL "cp1: Claude Code plugin is installed (user)"
+expect ok   "cp1: Claude Code plugin is installed (repo)"
 expect ok   "cp2: Claude Code plugin is installed (repo)"
+if grep -Fxq "$(cd "$tmp/cp2" && pwd)" "$tmp/plugin-pwd" && ! grep -Fxq "$tmp/home" "$tmp/plugin-pwd"; then
+  ok "a repo install is checked in the repo"; else bad "a repo install is checked in the repo"; fi
+if grep -Fq 'global:' <<<"$out"; then bad "no global: lines without a global install"; else ok "no global: lines without a global install"; fi
+# A global install: one user-scope check from the home folder, none per project.
+echo user > "$H/backroom/claude-global"
+: > "$tmp/plugin-pwd"
+export STUB_PLUGIN_LIST="$(pblock user '✔ enabled')"
+out=$(run_check)
+expect ok   "global: Claude Code plugin is installed (user)"
+expect ok   "global: claude pm.md matches HEAD"
+expect ok   "global: claude settings match HEAD"
+expect ok   "global: backroom-claude matches HEAD"
+if grep -Fq 'cp1: Claude Code plugin' <<<"$out"; then bad "a global install has no per-repo plugin check"; else ok "a global install has no per-repo plugin check"; fi
+if [ "$(sort -u "$tmp/plugin-pwd")" = "$tmp/home" ]; then ok "the global plugin is checked in the home folder"; else bad "the global plugin is checked in the home folder"; fi
+export STUB_PLUGIN_LIST="$(pblock local '✔ enabled')"
+out=$(run_check)
+expect FAIL "global: Claude Code plugin is installed (user)"
 export STUB_PLUGIN_LIST="$(pblock user '✘ disabled')"
 out=$(run_check)
-expect FAIL "cp1: Claude Code plugin is installed (user)"
-# user scope runs from the home folder, repo scope from the repo.
-if grep -Fxq "$tmp/home" "$tmp/plugin-pwd" && grep -Fxq "$(cd "$tmp/cp2" && pwd)" "$tmp/plugin-pwd"; then
-  ok "the plugin list runs in the home folder (user) and in the repo (repo)"; else bad "the plugin list runs in the home folder (user) and in the repo (repo)"; fi
-# No saved scope: no plugin check.
-: > "$H/backroom/claude-scopes"
+expect FAIL "global: Claude Code plugin is installed (user)"
+# A global install with no project, empty or missing registry, is a good install.
+export STUB_PLUGIN_LIST="$(pblock user '✔ enabled')"
+: > "$H/backroom/projects"
 out=$(run_check)
-if grep -Fq 'Claude Code plugin is installed' <<<"$out"; then bad "scope none has no plugin check"; else ok "scope none has no plugin check"; fi
+expect ok "global: Claude Code plugin is installed (user)"
+case "$out" in *"INSTALL OK"*) ok "a global install with an empty registry is OK" ;; *) bad "a global install with an empty registry is OK: $out" ;; esac
+rm -f "$H/backroom/projects"
+out=$(run_check)
+case "$out" in *"INSTALL OK"*) ok "a global install with no registry is OK" ;; *) bad "a global install with no registry is OK: $out" ;; esac
+if grep -Fq 'No such file' <<<"$out"; then bad "a missing registry prints no error"; else ok "a missing registry prints no error"; fi
+echo 'claude-plugin edited' >> "$H/backroom/claude/settings.json"
+out=$(run_check)
+expect FAIL "global: claude settings match HEAD"
+cp claude/settings.json "$H/backroom/claude/settings.json"
 
 if [ "$fail" -eq 0 ]; then echo "check_install tests passed"; else exit 1; fi
