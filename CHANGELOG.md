@@ -7,6 +7,8 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- `/backroom:plan` has one reviewer try to break the plan before anything is built. Plain corrections go into the plan, and the owner is asked only about findings that need a decision. The model is the new `review-plan:` line under `## Models` (`inherit` when missing).
+- `/backroom:review <slug> --recheck`: after a fix, one reviewer checks the fixes, other paths to the same failure and new problems, instead of three reviewers on the whole diff. Large or design-changing fixes still get the full review.
 - `/backroom:build` has a deslop step after the builder and before the review: a fresh builder runs the new `backroom-kit-deslop` skill over the branch's code diff, removes AI slop without changing behaviour, reruns the tests and commits `refactor: deslop <slug>`. A failed pass is dropped (`git revert --no-edit` if it committed) and the build goes on to review. The skill is based on pstack's `deslop` (poteto).
 - `install.sh --global` installs the Backroom Claude Code plugin (`/backroom:pm` and the kit) at user scope with no project, so it works in every repo. It writes `backroom/claude-global`; `install.sh` with no flags refreshes it even with no project registered, and `tests/check_install.sh` checks it in lines starting `global:`. A `claude` or `both` project gets a repo (local scope) install only when there is no global install.
 - The Claude kit: `/backroom:init`, `/backroom:design`, `/backroom:plan`, `/backroom:build`, `/backroom:review`, `/backroom:e2e` and `/backroom:ship` commands in the Claude Code plugin, with the skills `backroom-kit-design`, `backroom-kit-plan`, `backroom-kit-review` and `e2e-creation`, the `backroom-kit-builder` and `backroom-kit-reviewer` subagents, and the scripts `backroom-kit-models` (reads `## Models` from `AGENTS.md`) and `backroom-kit-review` (runs one reviewer through opencode). `install.sh` puts them into the plugin beside `/backroom:pm`. Records go in `docs/tasks/<slug>/`.
@@ -22,6 +24,10 @@ All notable changes to Backroom are listed here. The format follows
 ### Removed
 
 - `install.sh --claude-scope none|user|repo`: it now stops with `--claude-scope was removed`. Use `--global` for every repo, or a `claude` project for one repo. The next install reads the old `backroom/claude-scopes` once and deletes it: a `user` line becomes the global install, `repo` and `none` lines become repo installs.
+
+### Fixed
+
+- `backroom-kit-review` works with opencode 2.x, which has no `run --dir`: it changes to the worktree instead.
 
 ### Changed
 

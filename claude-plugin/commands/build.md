@@ -100,7 +100,7 @@ skill) for this slug.
   `Work: Fix exactly these reviewer findings, nothing else:` followed by the
   blocking findings copied word for word from `review.md`. Check its commits
   as above. Then stop and report to the owner what was fixed, and that
-  `/backroom:review <slug>` should run again. Never run a second fix round.
+  `/backroom:review <slug> --recheck` should run next. Never run a second fix round.
 
 Either way, the report to the owner says whether deslop committed, found
 nothing to clean, or was skipped.

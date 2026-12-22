@@ -1,6 +1,6 @@
 ---
 name: backroom-kit-plan
-description: Use for /backroom:plan. Turns an approved docs/tasks/<slug>/spec.md into docs/tasks/<slug>/plan.md - an Interfaces section first, then vertical-slice tasks with Waits on, Seams and Proof - and commits it.
+description: Use for /backroom:plan. Turns an approved docs/tasks/<slug>/spec.md into docs/tasks/<slug>/plan.md - an Interfaces section first, then vertical-slice tasks with Waits on, Seams and Proof - commits it, and has one reviewer try to break it.
 ---
 
 # Backroom kit: plan
@@ -52,5 +52,74 @@ Write `docs/tasks/<slug>/plan.md`: a title, a link to the spec, the test
 command from `AGENTS.md`, `## Interfaces`, `## Tasks`. Commit it on the feature
 branch with `docs: plan for <slug>`. Never push.
 
+## 4. Break the plan
+
+A builder follows the plan exactly, so a flaw in it comes back as a blocking
+finding after everything is built. One fresh reviewer looks for those now. It
+is one round: never review the plan a second time.
+
+1. Model: `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-models" <worktree> review-plan`.
+2. Write the prompt below to a new file from `mktemp`, outside the repo.
+3. Start the reviewer. A model with a `/`: run
+   `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-review" <worktree> <model> <prompt-file>`
+   with a timeout of up to 30 minutes. Otherwise: a `backroom-kit-reviewer`
+   subagent on that model (`inherit` passes no model) with the file's contents
+   as its prompt.
+
+```
+BACKROOM KIT REVIEW
+Worktree: <absolute worktree path>
+Axis: Plan
+Spec: docs/tasks/<slug>/spec.md
+Plan: docs/tasks/<slug>/plan.md
+
+No code is written yet. Assume the builder follows the plan exactly: where
+does the result break? "The plan says so" is not evidence that it is right.
+
+1. For every command, process start, job and endpoint in the plan, list the
+   steps in the plan's order. Mark each step that writes data or has an
+   outside effect.
+2. For each marked step: if any LATER step fails, is refused or never runs,
+   what state is left behind, and who sees it?
+3. Ask the same for running twice, running at the same time, being killed
+   halfway, and a dependency that is down or slow.
+4. Check that two parts that must agree (a check and what it checks, a writer
+   and its reader) use the same rules.
+5. Read the source of the code the plan calls. Do not guess what it does.
+
+A finding counts only with the plan's lines, a concrete scenario (state,
+action, result), who is harmed, and what the plan should say instead. Drop
+what you cannot trace. Wording, style and missing detail are not findings.
+
+Blocking: the built feature would behave wrongly, lose or corrupt data, open
+a security hole, or cut off live users. Minor: everything else, including a
+mistake the builder hits at once when a command or test fails.
+
+Say of each finding whether it is a plain correction or needs an owner decision
+(it changes scope, behaviour, a public interface or the data model). At most
+12 findings, blocking first. Never edit files.
+
+End with exactly one line: VERDICT: PASS, or VERDICT: BLOCKING followed by
+the number of blocking findings.
+```
+
+Read the verdict first. On `VERDICT: FAILED <reason>`, or when the reviewer
+stopped with no verdict line: do not retry, ignore any findings it printed, and change nothing but the note below: the plan stands,
+unreviewed. Otherwise handle the findings, blocking and minor:
+
+- Check each one against the plan and the code. Drop a wrong one and keep the
+  reason.
+- A plain correction: fix the plan.
+- One that needs an owner decision: ask the owner, all of them in one message,
+  each with your recommendation. Wait, then change the plan, and the spec too
+  when the decision changes it.
+
+Add `## Plan review` at the end of the plan: the model, the reviewer's verdict
+line, and one line per finding with what was done (fixed, decided by the owner,
+or dropped and why). Commit with `docs: plan review for <slug>`.
+
+## 5. Hand off
+
 Do not ask for approval of the plan. Tell the owner it is ready, list the task
-titles, and say the next step is `/backroom:build <slug>`.
+titles, say what the plan review changed (or that it failed, and why), and say
+the next step is `/backroom:build <slug>`.
