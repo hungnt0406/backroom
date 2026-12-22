@@ -49,12 +49,13 @@ and `need-review/` for anything the owner must decide. Terms go in
 ## Models
 
 - build: opus
+- review-plan: cliproxy/gpt-6.2-sol
 - review-spec: cliproxy/gpt-6.1-sol
 - review-standards: opus
 - review-break-it: cliproxy/gpt-6.1-sol
 ```
 
-`## Models` holds exactly those four lines. A plain Claude name (`opus`,
+`## Models` holds exactly those five lines. A plain Claude name (`opus`,
 `sonnet`, `haiku`, `inherit`) runs as a Claude subagent; any `provider/model`
 runs through opencode.
 
