@@ -3,6 +3,7 @@ name: backroom-kit-builder
 description: Backroom kit builder. Implements every task of a feature plan, in order, on the feature branch. Start it only from /backroom:build with a BACKROOM KIT BUILD prompt.
 tools: Read, Edit, Write, Bash, Glob, Grep, Skill
 model: inherit
+autoCompactWindow: 700000
 ---
 
 # Backroom kit builder
