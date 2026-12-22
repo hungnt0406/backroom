@@ -103,7 +103,9 @@ End with exactly one line: VERDICT: PASS, or VERDICT: BLOCKING followed by
 the number of blocking findings.
 ```
 
-Then handle the findings, blocking and minor:
+Read the verdict first. `VERDICT: FAILED <reason>`: do not retry, ignore any
+findings it printed, and change nothing but the note below: the plan stands,
+unreviewed. Otherwise handle the findings, blocking and minor:
 
 - Check each one against the plan and the code. Drop a wrong one and keep the
   reason.
@@ -111,7 +113,6 @@ Then handle the findings, blocking and minor:
 - One that needs an owner decision: ask the owner, all of them in one message,
   each with your recommendation. Wait, then change the plan, and the spec too
   when the decision changes it.
-- `VERDICT: FAILED <reason>`: do not retry. The plan stands, unreviewed.
 
 Add `## Plan review` at the end of the plan: the model, the reviewer's verdict
 line, and one line per finding with what was done (fixed, decided by the owner,

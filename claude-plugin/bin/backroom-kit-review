@@ -8,10 +8,11 @@ if [ "$#" -ne 3 ] || [ ! -d "$1" ] || [ ! -f "$3" ]; then
   echo "usage: backroom-kit-review <worktree> <model> <prompt-file>" >&2
   exit 2
 fi
-worktree=$1
+worktree=$(CDPATH= cd -- "$1" && pwd) || exit 2
 model=$2
 prompt_file=$3
 bin=${OPENCODE_BIN:-opencode}
+case "$bin" in /*) ;; */*) bin=$PWD/$bin ;; esac # it runs from the worktree
 log_dir=${BACKROOM_LOG_DIR:-${TMPDIR:-/tmp}/backroom-logs}
 mkdir -p "$log_dir"
 log="$log_dir/kit-review-$(date +%Y%m%d-%H%M%S)-$$.log"

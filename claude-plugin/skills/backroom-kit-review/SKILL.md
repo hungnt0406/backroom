@@ -160,6 +160,10 @@ review (sections 1 to 6) instead:
 
 - There is no `review.md`, or a reviewer in it ended `VERDICT: FAILED`.
 - `git merge-base --is-ancestor <last> HEAD` fails.
+- `git merge-base origin/dev <full>` and `git merge-base origin/dev HEAD` print
+  different commits: the branch took in `dev` since, so its diff is a new one.
+- A commit in `<last>..HEAD`, other than the report's own, does something other
+  than fix the report's findings.
 - `<full>..HEAD` changes the spec, a public interface, the data model or a
   dependency.
 - `git diff --shortstat <full>..HEAD`, leaving out `docs/` and the tests, shows
@@ -184,8 +188,9 @@ and these axis instructions:
      the commits claim to fix. Say of each: fixed or not, with the output.
   2. Look for other paths to the same failure anywhere in the feature
      (`git diff origin/dev...HEAD`), not only on the path the finding named.
-  3. Look for new problems the fixes introduce, against the spec and
-     `AGENTS.md`.
+  3. Go through every change in `Diff:` and look for new problems, against the
+     spec and `AGENTS.md`. List any change that is not part of a fix; it is a
+     blocking finding, because only a full review covers it.
   In the finding rules, "the diff" means `git diff origin/dev...HEAD`. A
   blocking finding that is not fixed is still blocking. Repeat an old minor
   finding only if you now show it is blocking.

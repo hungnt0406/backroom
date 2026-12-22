@@ -2,7 +2,8 @@
 
 - **Decision** — `/backroom:review <slug> --recheck` runs one reviewer, on the `review-break-it` model, over the fixes
   since the last review. A full review runs instead after more than 300 changed lines of code since the last full
-  review, or a change to the spec, a public interface, the data model or a dependency.
+  review, or a change to the spec, a public interface, the data model or a dependency. It also runs when the branch has
+  taken in `dev` since, or holds a commit that is not a fix.
 - **Context** — Each fix round reran all three reviewers on the whole diff, even for a fix of a few dozen lines.
 - **Options considered** — Always three reviewers; resume the reviewer that reported the finding; one fresh reviewer.
 - **Reasoning** — A resumed reviewer rereads its whole old context on every turn, and `review.md` already holds what a

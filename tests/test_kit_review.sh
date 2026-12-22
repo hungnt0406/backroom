@@ -49,6 +49,12 @@ expected=$(printf '%s\n' run -m test/model "review the diff")
 [ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/work" && pwd -P)" ] && ok "runs in the worktree" || bad "runs in the worktree: got '$(cat "$tmp/args.cwd")'"
 [ "$(cat "$tmp/args.env")" = "1" ] && ok "skips the owner's Claude Code skills" || bad "skips the owner's Claude Code skills"
 
+# A relative worktree, prompt and opencode, with a CDPATH that holds another "work".
+mkdir -p "$tmp/other/work"
+rel=$(cd "$tmp" && CDPATH="$tmp/other" OPENCODE_BIN=./fake-opencode FAKE_OUT="VERDICT: PASS" bash "$OLDPWD/$kr" work test/model prompt.txt 2>/dev/null)
+[ "$rel" = "VERDICT: PASS" ] && ok "relative paths work" || bad "relative paths work: got '$rel'"
+[ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/work" && pwd -P)" ] && ok "CDPATH does not change the worktree" || bad "CDPATH does not change the worktree: got '$(cat "$tmp/args.cwd")'"
+
 log_line=$(FAKE_OUT="VERDICT: PASS" bash "$kr" "$tmp/work" test/model "$tmp/prompt.txt" 2>&1 >/dev/null)
 log_path=${log_line#LOG: }
 [ -f "$log_path" ] && grep -Fq "VERDICT: PASS" "$log_path" && ok "LOG: names the full log" || bad "LOG: names the full log: '$log_line'"
