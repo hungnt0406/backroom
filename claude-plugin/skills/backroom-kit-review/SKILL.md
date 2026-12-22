@@ -162,8 +162,10 @@ review (sections 1 to 6) instead:
 - `git merge-base --is-ancestor <last> HEAD` fails.
 - `git merge-base origin/dev <full>` and `git merge-base origin/dev HEAD` print
   different commits: the branch took in `dev` since, so its diff is a new one.
-- A commit in `<last>..HEAD`, other than the report's own, does something other
-  than fix the report's findings.
+- A commit in `<last>..HEAD` does something other than fix the report's
+  findings. What goes with a fix is part of it: its tests, its decision record,
+  and plan or doc lines that describe the fixed behaviour. The report's own
+  commit does not count.
 - `<full>..HEAD` changes the spec, a public interface, the data model or a
   dependency.
 - `git diff --shortstat <full>..HEAD`, leaving out `docs/` and the tests, shows
@@ -178,7 +180,7 @@ prompt of section 3, but with these lines:
 ```
 Axis: Recheck
 Report: docs/tasks/<slug>/review.md
-Diff: git diff <last>..HEAD
+Diff: git diff <last>..HEAD -- . ':!docs/tasks/<slug>/review.md'
 ```
 
 and these axis instructions:
@@ -189,8 +191,9 @@ and these axis instructions:
   2. Look for other paths to the same failure anywhere in the feature
      (`git diff origin/dev...HEAD`), not only on the path the finding named.
   3. Go through every change in `Diff:` and look for new problems, against the
-     spec and `AGENTS.md`. List any change that is not part of a fix; it is a
-     blocking finding, because only a full review covers it.
+     spec and `AGENTS.md`. A change that is not part of a fix is a blocking
+     finding, because only a full review covers it. A fix's tests, its decision
+     record, and plan or doc lines that describe it are part of the fix.
   In the finding rules, "the diff" means `git diff origin/dev...HEAD`. A
   blocking finding that is not fixed is still blocking. Repeat an old minor
   finding only if you now show it is blocking.

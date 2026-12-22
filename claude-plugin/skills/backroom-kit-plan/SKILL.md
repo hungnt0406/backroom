@@ -59,7 +59,7 @@ finding after everything is built. One fresh reviewer looks for those now. It
 is one round: never review the plan a second time.
 
 1. Model: `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-models" <worktree> review-plan`.
-2. Write the prompt below to `${TMPDIR:-/tmp}/backroom-kit-review-<slug>-plan.md`.
+2. Write the prompt below to a new file from `mktemp`, outside the repo.
 3. Start the reviewer. A model with a `/`: run
    `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-review" <worktree> <model> <prompt-file>`
    with a timeout of up to 30 minutes. Otherwise: a `backroom-kit-reviewer`
@@ -103,8 +103,8 @@ End with exactly one line: VERDICT: PASS, or VERDICT: BLOCKING followed by
 the number of blocking findings.
 ```
 
-Read the verdict first. `VERDICT: FAILED <reason>`: do not retry, ignore any
-findings it printed, and change nothing but the note below: the plan stands,
+Read the verdict first. On `VERDICT: FAILED <reason>`, or when the reviewer
+stopped with no verdict line: do not retry, ignore any findings it printed, and change nothing but the note below: the plan stands,
 unreviewed. Otherwise handle the findings, blocking and minor:
 
 - Check each one against the plan and the code. Drop a wrong one and keep the

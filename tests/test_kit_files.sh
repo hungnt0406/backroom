@@ -52,12 +52,13 @@ for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliprox
 done
 ps=$cp/skills/backroom-kit-plan/SKILL.md
 for t in 'backroom-kit-models" <worktree> review-plan' 'Axis: Plan' 'any LATER step fails' 'needs an owner decision' '## Plan review' \
-  'VERDICT: FAILED' 'one round' 'Read the verdict first'; do has "$t" "$ps"; done
+  'VERDICT: FAILED' 'one round' 'Read the verdict first' 'no verdict line' mktemp; do has "$t" "$ps"; done
 rs=$cp/skills/backroom-kit-review/SKILL.md
 # The recheck section of the review skill, up to the next "## " heading.
 recheck=$(awk '/^## 7\. Recheck/{p=1;print;next} p&&/^## /{exit} p' "$rs" 2>/dev/null | tr '\n' ' ')
 for t in 'Axis: Recheck' 'git merge-base --is-ancestor' 'Full review:' '300' 'other paths' 'origin/dev...HEAD' 'run the full review' \
-  'git merge-base origin/dev <full>' 'every change in `Diff:`'; do
+  'git merge-base origin/dev <full>' 'every change in `Diff:`' \
+  'decision record' "':!docs/tasks/<slug>/review.md'"; do
   case "$recheck" in *"$t"*) ok "recheck has $t" ;; *) bad "recheck has $t" ;; esac
 done
 has '--recheck' $cp/commands/review.md
