@@ -21,6 +21,7 @@ review-spec: wrong/from-tests
 
 - build: opus
 review-spec: cliproxy/gpt-6.1-sol   
+- review-plan: cliproxy/gpt-6.2-sol
 
 ## Records
 
@@ -36,6 +37,7 @@ check() { # check <name> <expected stdout> <repo> <role>
 
 check "build with a leading dash" opus "$tmp/r" build
 check "review-spec without a dash, trailing spaces trimmed" cliproxy/gpt-6.1-sol "$tmp/r" review-spec
+check "review-plan is a role" cliproxy/gpt-6.2-sol "$tmp/r" review-plan
 check "a line under another section is ignored" inherit "$tmp/r" review-standards
 check "missing role line is inherit" inherit "$tmp/r" review-break-it
 check "no AGENTS.md is inherit" inherit "$tmp/empty" build

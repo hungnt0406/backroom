@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 # backroom-kit-models <repo> <role>: the model for one kit role, read from the
-# "## Models" section of <repo>/AGENTS.md. Roles: build, review-spec,
-# review-standards, review-break-it. A missing file, section or line prints
+# "## Models" section of <repo>/AGENTS.md. Roles: build, review-plan,
+# review-spec, review-standards, review-break-it. A missing file, section or line prints
 # "inherit" (and a note on stderr). A bad role exits 2.
 set -uo pipefail
 
-usage() { echo "usage: backroom-kit-models <repo> <build|review-spec|review-standards|review-break-it>" >&2; exit 2; }
+usage() { echo "usage: backroom-kit-models <repo> <build|review-plan|review-spec|review-standards|review-break-it>" >&2; exit 2; }
 [ "$#" -eq 2 ] || usage
 repo=$1 role=$2
-case "$role" in build|review-spec|review-standards|review-break-it) ;; *) usage ;; esac
+case "$role" in build|review-plan|review-spec|review-standards|review-break-it) ;; *) usage ;; esac
 
 model=$(tr -d '\r' < "$repo/AGENTS.md" 2>/dev/null \
   | sed -n '/^## Models[[:space:]]*$/,/^## /p' \

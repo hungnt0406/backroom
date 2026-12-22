@@ -1,6 +1,6 @@
 ---
 name: backroom-kit-review
-description: Use for /backroom:review (and the review step of /backroom:build). Runs the Spec, Standards and Break-it reviewers in parallel on origin/dev...HEAD, each on its own model, and writes docs/tasks/<slug>/review.md with one final VERDICT line.
+description: Use for /backroom:review (and the review step of /backroom:build). Runs the Spec, Standards and Break-it reviewers in parallel on origin/dev...HEAD, each on its own model, and writes docs/tasks/<slug>/review.md with one final VERDICT line. With --recheck, one reviewer checks only the fixes since the last review.
 ---
 
 # Backroom kit: review
@@ -11,6 +11,8 @@ verification-before-completion (no claim without output).
 
 You never edit the code under review. The only file you write in the repo is
 the report.
+
+With `--recheck`, do sections 1 and 7 only.
 
 ## 1. Set up
 
@@ -72,7 +74,8 @@ Axis instructions:
   tautological tests, mocks that drift from the real thing. Smells are minor
   unless they cause a real failure.
 - **Break-it**: Try to break the change: edge inputs, empty and huge values,
-  bad state, concurrency, failure paths, security. Keep only findings you
+  bad state, concurrency, failure paths, security. That the plan prescribes a
+  behaviour does not make it right. Keep only findings you
   proved by running something; give the exact command and its output. A
   finding you could not reproduce is dropped.
 
@@ -102,6 +105,7 @@ Write `docs/tasks/<slug>/review.md`:
 # Review: <slug>
 
 Reviewed: <reviewed commit>
+Full review: <reviewed commit>
 Diff: origin/dev...<reviewed commit>
 
 ## Spec
@@ -144,3 +148,60 @@ Commit only the report, on the feature branch: `docs: review for <slug>`.
 Never push. Tell the owner the verdict and the blocking findings. On PASS the
 next step is `/backroom:ship <slug>`; on BLOCKING it is `/backroom:build <slug>`
 with those findings.
+
+## 7. Recheck (`--recheck`)
+
+One reviewer checks the fixes made since the last review. `<last>` is the
+commit on the `Reviewed:` line of `docs/tasks/<slug>/review.md`; `<full>` is
+the one on its `Full review:` line, or `<last>` when there is no such line.
+
+First check that a recheck is enough. In these cases say why, and run the full
+review (sections 1 to 6) instead:
+
+- There is no `review.md`, or a reviewer in it ended `VERDICT: FAILED`.
+- `git merge-base --is-ancestor <last> HEAD` fails.
+- `<full>..HEAD` changes the spec, a public interface, the data model or a
+  dependency.
+- `git diff --shortstat <full>..HEAD`, leaving out `docs/` and the tests, shows
+  more than 300 lines added and deleted.
+
+If `git diff --name-only <last>..HEAD` lists nothing but `review.md`, there is
+nothing to recheck: say so and stop.
+
+Start one reviewer, as in section 2, on the `review-break-it` model, with the
+prompt of section 3, but with these lines:
+
+```
+Axis: Recheck
+Report: docs/tasks/<slug>/review.md
+Diff: git diff <last>..HEAD
+```
+
+and these axis instructions:
+
+- **Recheck**: Do the commits in `Diff:` really fix the findings in `Report:`?
+  1. Run the reproduction of every blocking finding, and of every minor one
+     the commits claim to fix. Say of each: fixed or not, with the output.
+  2. Look for other paths to the same failure anywhere in the feature
+     (`git diff origin/dev...HEAD`), not only on the path the finding named.
+  3. Look for new problems the fixes introduce, against the spec and
+     `AGENTS.md`.
+  In the finding rules, "the diff" means `git diff origin/dev...HEAD`. A
+  blocking finding that is not fixed is still blocking. Repeat an old minor
+  finding only if you now show it is blocking.
+
+Run the checks of section 4 yourself. Then edit `review.md`:
+
+- `Reviewed:` and the `Diff:` line get the new commit. `Full review:` keeps
+  `<full>`; add the line if it is missing.
+- Leave the Spec, Standards and Break-it sections as they are. After them add
+  `## Recheck of <last>..<new commit>`: the model, each earlier finding with
+  fixed or not, the new findings, and `Reviewer verdict: <its VERDICT line>`.
+- Replace Tests with the new output, and correct any scenario row whose
+  evidence changed.
+- The last line follows the rules of section 5, counting only what is still
+  open: blocking findings of the recheck, a reviewer that returned
+  `VERDICT: FAILED`, failing tests or e2e, and scenarios with no evidence.
+
+Commit as in section 6. Tell the owner this was a recheck, and which commit
+had the last full review.

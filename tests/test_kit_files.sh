@@ -47,9 +47,21 @@ for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-re
   has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
 done
 for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp/agents/backroom-kit-builder.md; done
-for t in 'build: opus' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
+for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
   has "$t" $cp/commands/init.md
 done
+ps=$cp/skills/backroom-kit-plan/SKILL.md
+for t in 'backroom-kit-models" <worktree> review-plan' 'Axis: Plan' 'any LATER step fails' 'needs an owner decision' '## Plan review' \
+  'VERDICT: FAILED' 'one round'; do has "$t" "$ps"; done
+rs=$cp/skills/backroom-kit-review/SKILL.md
+# The recheck section of the review skill, up to the next "## " heading.
+recheck=$(awk '/^## 7\. Recheck/{p=1;print;next} p&&/^## /{exit} p' "$rs" 2>/dev/null | tr '\n' ' ')
+for t in 'Axis: Recheck' 'git merge-base --is-ancestor' 'Full review:' '300' 'other paths' 'origin/dev...HEAD' 'run the full review'; do
+  case "$recheck" in *"$t"*) ok "recheck has $t" ;; *) bad "recheck has $t" ;; esac
+done
+has '--recheck' $cp/commands/review.md
+has '/backroom:review <slug> --recheck' $cp/commands/build.md
+for t in 'Axis: Plan' 'Axis: Recheck'; do has "$t" $cp/agents/backroom-kit-reviewer.md; done
 ds=$cp/skills/backroom-kit-deslop/SKILL.md
 for t in 'origin/dev...HEAD' 'refactor: deslop <slug>' 'OUTCOME: DONE nothing to clean' 'OUTCOME: FAILED' \
   'Sources:' pstack 'behaviour unchanged' 'try/catch' 'early return' '## Tests'; do has "$t" "$ds"; done
