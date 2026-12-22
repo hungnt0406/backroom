@@ -14,6 +14,7 @@ echo "review the diff" > "$tmp/prompt.txt"
 cat > "$tmp/fake-opencode" <<'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$FAKE_ARGS"
+pwd -P > "$FAKE_ARGS.cwd"
 printf '%s\n' "${OPENCODE_DISABLE_CLAUDE_CODE_SKILLS:-unset}" > "$FAKE_ARGS.env"
 printf '%b\n' "$FAKE_OUT"
 exit "${FAKE_RC:-0}"
@@ -43,8 +44,9 @@ out=$(run "## Findings\nnone\nVERDICT: PASS")
 printf '%s\n' "$out" | grep -Fxq "## Findings" && ok "the report is printed" || bad "the report is printed: '$out'"
 
 run "VERDICT: PASS" >/dev/null
-expected=$(printf '%s\n' run --dir "$tmp/work" -m test/model "review the diff")
+expected=$(printf '%s\n' run -m test/model "review the diff")
 [ "$(cat "$tmp/args")" = "$expected" ] && ok "passes the right arguments" || bad "passes the right arguments: got '$(cat "$tmp/args")'"
+[ "$(cat "$tmp/args.cwd")" = "$(cd "$tmp/work" && pwd -P)" ] && ok "runs in the worktree" || bad "runs in the worktree: got '$(cat "$tmp/args.cwd")'"
 [ "$(cat "$tmp/args.env")" = "1" ] && ok "skips the owner's Claude Code skills" || bad "skips the owner's Claude Code skills"
 
 log_line=$(FAKE_OUT="VERDICT: PASS" bash "$kr" "$tmp/work" test/model "$tmp/prompt.txt" 2>&1 >/dev/null)

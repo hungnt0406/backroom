@@ -18,7 +18,9 @@ log="$log_dir/kit-review-$(date +%Y%m%d-%H%M%S)-$$.log"
 echo "LOG: $log" >&2
 
 # Skip the owner's Claude Code skills, as bin/run-opencode.sh does.
-OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run --dir "$worktree" -m "$model" "$(cat "$prompt_file")" >"$log" 2>&1
+# cd, not --dir: opencode 2.x dropped that flag.
+prompt=$(cat "$prompt_file")
+(cd "$worktree" && OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run -m "$model" "$prompt") >"$log" 2>&1
 rc=$?
 
 esc=$(printf '\033')
