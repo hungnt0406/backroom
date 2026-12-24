@@ -1,7 +1,7 @@
 # /backroom:flow: design
 
 **Date:** 2026-12-25
-**Status:** Draft, awaiting review
+**Status:** Approved by the owner, 2026-12-25
 
 ## Summary
 
@@ -144,8 +144,10 @@ dependency. `install.sh` already copies every file in `claude-plugin/commands`.
   edit the feature's code itself.
 - **FR-009** `/backroom:design` and `/backroom:plan` must name `/backroom:flow`
   as a next step, and the README, usage guide and changelog must describe it.
-- **FR-010** This repo's `review-spec` and `review-break-it` models are
-  `cliproxy/gpt-6.2-sol`.
+- **FR-010** The `review-spec` and `review-break-it` models are
+  `cliproxy/gpt-6.2-sol`, both in this repo's `AGENTS.md` and in the defaults
+  `/backroom:init` writes. The usage guide shows the same defaults. Repos that
+  already have a `## Models` section keep theirs.
 
 ## Failure handling
 
@@ -181,5 +183,4 @@ dependency. `install.sh` already copies every file in `claude-plugin/commands`.
 - Shipping: the owner still runs `/backroom:ship`.
 - Fixing minor findings.
 - A setting for the number of rounds.
-- Changing the default models `/backroom:init` writes in other repos.
 - The Hermes and Telegram flow.
