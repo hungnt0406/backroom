@@ -1,27 +1,20 @@
 # Review: spec-visuals
 
-Reviewed: 414deb012a0bb08d9be6678caaf71f0824c068da
-Full review: 414deb012a0bb08d9be6678caaf71f0824c068da
-Diff: origin/dev...414deb012a0bb08d9be6678caaf71f0824c068da
+Reviewed: 13917cbd8b9c880e8fa4b90b247e621690026097
+Full review: 13917cbd8b9c880e8fa4b90b247e621690026097
+Diff: origin/dev...13917cbd8b9c880e8fa4b90b247e621690026097
 
-This replaces the review of 46cd945 (`VERDICT: BLOCKING 11`; see fd0adb2). A
-recheck was asked for, but the fixes add a shared skill that `install.sh` puts
-in every profile, opencode and the plugin. That is a public interface change,
-so this is a full review.
+This replaces the review of 414deb0 (`VERDICT: PASS`; see 70a50fe). Since then
+the branch took in `origin/dev` (02c9fad, which removed the Claude Code PM
+session) and fixed that review's minor findings, so this is a full review.
 
 There is no `spec.md` for this branch: the change was agreed with the owner in
 chat. The reviewers checked it against those agreed points, listed as R1 to R6
 under Acceptance scenarios.
 
-All three reviewers ran on `opus`. Spec and Break-it were started on
-`cliproxy/gpt-6.2-sol`, which the owner reported as rate limited, and
-`cliproxy/gpt-6.1-sol`, the model `AGENTS.md` names, did not answer a test
-within 90 seconds. Three reviewers on one model are more likely to share a
-blind spot.
-
-**`dev` moved during the review.** It now holds `feature/remove-claude-pm`
-(02c9fad). A trial merge has one conflict: `claude-plugin/pm.md`, deleted there
-and changed here. The verdict below is for this branch before that merge.
+All three reviewers ran on `opus`: `cliproxy/gpt-6.2-sol` was rate limited and
+`cliproxy/gpt-6.1-sol` did not answer. Three reviewers on one model are more
+likely to share a blind spot.
 
 No finding was dropped.
 
@@ -31,18 +24,9 @@ Model: opus. No blocking findings.
 
 Minor:
 
-1. `templates/diagrams/sequence.drawio`, the starting point named by
-   `profiles/pm/SOUL.md:117-118`, `claude-plugin/pm.md:85-86` and
-   `templates/spec-template.md:46`, does not follow the guide: no title, labels
-   such as "POST /login". Resolve: a question as title, and plain words.
-2. `docs/usage.md:146` describes `/backroom:design` without the concept picture
-   or the `images/` folder. Resolve: mention both.
-3. `templates/spec-template.md:33-35` asks for "a few lines" under the
-   architecture diagram, not the one sentence on what to notice. Resolve: add
-   the caption there.
-4. `templates/spec-template.md:12-13` defines "The guide" inside the Summary
-   placeholder, which is gone once that section is filled in. Resolve: name the
-   `spec-diagrams` skill in the Architecture section.
+1. `tests/test_kit_files.sh:31-34`: dropping `grep -q` from `has()` is not part
+   of R1 to R6. It affects only the tests and does not weaken the check.
+   Resolve: mention it in the pull request.
 
 Reviewer verdict: VERDICT: PASS
 
@@ -52,19 +36,10 @@ Model: opus. No blocking findings.
 
 Minor:
 
-1. `docs/setup.md:61` says "Today the only shared skill is `drawio`", which is
-   now wrong. Resolve: name both.
-2. `docs/usage.md:146` leaves out the concept picture, the `images/` folder and
-   that draw.io is now needed. Resolve: add all three.
-3. `templates/diagrams/sequence.drawio` has no title, no font size and technical
-   labels. Resolve: update it to match the guide.
-4. `templates/spec-template.md:42-51` repeats the guide's sequence trigger,
-   alt-frame rule, export command and rule summary. Resolve: keep names, the
-   location and a pointer.
-5. `tests/check_install.sh:106-109` and `165-166` check only `drawio`, so an
-   install without `spec-diagrams` passes. Resolve: check it the same way.
-6. `claude-plugin/skills/backroom-kit-design/SKILL.md:72` is about 140
-   characters long. Resolve: rewrap.
+1. `templates/spec-template.md:42-44` repeats when a sequence diagram is needed,
+   and `profiles/pm/SOUL.md:122-123` repeats what to do without draw.io. Both
+   rules are in the `spec-diagrams` skill. The copies agree today. Resolve: keep
+   only names, locations and the starting file, and point to the skill.
 
 Reviewer verdict: VERDICT: PASS
 
@@ -74,35 +49,21 @@ Model: opus. No blocking findings.
 
 Minor:
 
-1. The merge advice in
-   `docs/superpowers/decisions/2026-12-24-spec-diagram-guide.md:17-20` ("delete
-   the file") leaves `tests/test_repo.sh` failing. Reproduced in a clone:
-   `FAIL claude-plugin/pm.md: missing 'spec-diagrams'` and
-   `FAIL claude-plugin/pm.md: still has 'greyscale'`. Resolve: also take
-   `claude-plugin/pm.md` out of the loop at `tests/test_repo.sh:270`.
-2. `tests/test_repo.sh:267-280` misses a reversed "always" rule. With "Always,
-   under Summary" changed to "Rarely" in the guide, "Every spec has a concept
-   picture." deleted from `profiles/pm/SOUL.md`, or "Always add" changed to "Do
-   not add" in the template, the tests exit 0. The kit's own rule is protected.
-   Resolve: check the full row and sentences.
-3. `templates/diagrams/sequence.drawio` exports with 11 px and 12 px text, no
-   title and technical labels. Resolve: update it.
-4. `profiles/shared/skills/creative/drawio/SKILL.md:43` says to delete the
-   source `.drawio` after an export; the guide says to commit it. Resolve: say
-   in the guide to keep it, whatever the drawio skill says.
+1. Each spec now commits at least one exported SVG, and
+   `claude-plugin/agents/backroom-kit-reviewer.md:18` tells reviewers to read the
+   whole diff. The concept example with its export is a diff of 186,924 bytes,
+   3,981 without the `.drawio.svg`. No review was seen to fail from it. Resolve:
+   leave `*.drawio.svg` out of the reviewers' diff.
+2. `tests/test_repo.sh` checks the accent colour's code but not the rule. With
+   "One accent colour, only" changed to "Many colours", no test fails. Resolve:
+   check the sentence.
 
 Reviewer verdict: VERDICT: PASS
 
 ## Tests
 
-`bash tests/run.sh`: exit 0, 1299 `ok` lines, no `FAIL`, last line `ALL PASSED`
-(two runs).
-
-The Spec reviewer's first run ended `FAILED` and its second passed.
-`tests/test_kit_files.sh` fails now and then: 1 of 30 runs here and 1 of 30 on
-`origin/dev`, both on a `review.md` check this diff does not touch. The likely
-cause is `has()` piping `cat` into `grep -q` under `pipefail`. It was there
-before this change, so it is not counted.
+`bash tests/run.sh`: exit 0, 1028 `ok` lines, no `FAIL`, last line `ALL PASSED`.
+`tests/test_kit_files.sh`, which failed about 1 run in 30 before, passed 40 of 40.
 
 e2e: not set up (run /backroom:e2e)
 
@@ -112,11 +73,11 @@ No live `/backroom:design` or Telegram session was run.
 
 | Scenario | Evidence |
 |---|---|
-| R1: concept picture under Summary in every spec | Design skill step 6, `templates/spec-template.md:10-13`; test "the concept picture stands on its own" |
-| R2: other diagrams only when needed | The table in `spec-diagrams/SKILL.md`; `tests/test_repo.sh` checks the three-part sequence trigger |
-| R3: readability rules, and the export is checked | "Rules" and "Draw, look, fix" in `spec-diagrams/SKILL.md`; `concept-example.drawio` exported and looked at |
+| R1: concept picture under Summary in every spec | Design skill step 6, `templates/spec-template.md:10-14`, `profiles/pm/SOUL.md:115-116`; test "the concept picture stands on its own" |
+| R2: other diagrams only when needed | The table in `spec-diagrams/SKILL.md` |
+| R3: readability rules, and the export is checked | "Rules" and "Draw, look, fix" in `spec-diagrams/SKILL.md`, checked in `tests/test_repo.sh`; both examples exported and looked at |
 | R4: concept picture shown at play-back, before the questions | Design skill step 1; test "the play-back opens the picture before it asks" |
-| R5: files in `docs/tasks/<slug>/images/`, committed, kept by a test | Design skill steps 6 and 7; tests "design step 6" and "design step 7", which fail when either rule is removed |
-| R6: same rules in `/backroom:design` and the PM flows | All flows name `spec-diagrams`; `tests/test_install.sh` checks the PM profile, the plugin and that shared skills come from the installed ref |
+| R5: files in `docs/tasks/<slug>/images/`, committed, kept by a test | Design skill steps 6 and 7; the matching tests fail when a rule is broken |
+| R6: same rules in `/backroom:design` and the PM flow | The design skill, `profiles/pm/SOUL.md` and the template name `spec-diagrams`; `tests/test_install.sh` checks the PM and plugin copies |
 
 VERDICT: PASS
