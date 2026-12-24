@@ -24,6 +24,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Removed
 
+- The PM in Claude Code: `/backroom:pm`, the `backroom-claude` launcher (with `--open-pr`), the `backroom-developer` and `backroom-reviewer` subagents, and the push guard hook. The `/backroom:*` kit is now the only Backroom flow in Claude Code. The next `install.sh` run deletes the old files; finish or drop a feature started with that PM first. Nothing in Backroom blocks a push from Claude Code any more, so turn on branch protection for `main` and `dev`. The Telegram team does not change.
 - `install.sh --claude-scope none|user|repo`: it now stops with `--claude-scope was removed`. Use `--global` for every repo, or a `claude` project for one repo. The next install reads the old `backroom/claude-scopes` once and deletes it: a `user` line becomes the global install, `repo` and `none` lines become repo installs.
 
 ### Fixed
