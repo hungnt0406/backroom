@@ -65,6 +65,9 @@ With a worktree, check first:
   Claude name or `inherit`. If not, say `build:` must be a Claude name, and stop.
 - A record in `docs/tasks/<slug>/need-review/` that says `Waiting for the owner`:
   ask the owner about it now, then finish it as section 3 says.
+- `spec.md` exists and its status does not start with `Approved`: do "Approve"
+  (section 2) now, whichever row below matches. Skip this when `review.md` ends
+  `VERDICT: PASS`.
 
 Then take the first row that matches, and tell the owner which one:
 
@@ -73,7 +76,7 @@ Then take the first row that matches, and tell the owner which one:
 | `review.md` | section 5, "Starting from an earlier review" |
 | `plan.md` with a `## Plan review` section | section 4 |
 | `plan.md` without one | the plan review (section 2), then section 4 |
-| `spec.md` | section 2, from "Approve" |
+| `spec.md` | section 2, from "Plan" |
 | A design under way in this session (the owner's request was played back) | section 2, from the top |
 | None of these | change nothing, say to run `/backroom:design` first, and stop |
 
@@ -112,10 +115,12 @@ one: edit it.
 - **Not a hard stop:** take the option you would recommend and write it under
   **Decision**. Change the plan, and the spec too when it now says something
   different. Commit them together as `docs: decide <topic> for <slug>` and go on.
+  When the decision changes work that is already committed, add that change as a
+  new task at the end of the plan: builders skip tasks already committed.
 - **Hard stop:** write `Waiting for the owner` under **Decision**, and commit. Settle
   the other findings first, then ask about all hard stops in one message, each
   with your recommendation. When the owner answers, replace that line with the
-  answer, change the plan and spec to match, commit, and go on from the same
+  answer, change the plan and spec to match in the same way, commit, and go on from the same
   place with the same round count.
 
 In a plan review, write and commit `## Plan review` before you ask, naming the
@@ -127,7 +132,10 @@ prompt plus:
     Retry: the last builder stopped for a decision: <reason>
     The decision is in <record path>. Tasks already committed stay done.
 
-This does not use up the one retry a failed builder gets. The same deviation
+Save a new start commit after the `docs: decide` commit, so the check for new
+commits counts only what this builder adds. From then on, every builder prompt,
+fixes and later runs included, has the line `Decisions: <paths of the decided
+records>`. This does not use up the one retry a failed builder gets. The same deviation
 again after its decision is a hard stop.
 
 ## 4. Build
@@ -145,7 +153,9 @@ file means the same folder as here. The differences:
       Retry: an earlier run stopped before the plan was finished.
       Tasks already committed stay done.
 
-  and use that commit as the start commit in the check for new commits.
+  The start commit stays the HEAD this builder starts from. No new commit is
+  fine only when the builder names, for every plan task, the commit that already
+  did it, and `git log` shows those commits.
 
 ## 5. Review and fix, at most 5 rounds
 
@@ -195,6 +205,8 @@ At every stop after section 1, tell the owner:
 - whether deslop committed, found nothing to clean, or was skipped;
 - whether the plan went unreviewed because its reviewer failed;
 - any commit that no review has checked;
+- what `git status --porcelain` prints, if anything: these edits must be committed
+  or discarded before the flow can carry on;
 - each record in `docs/tasks/<slug>/need-review/`: its path and what was decided;
 - the next step: `/backroom:ship <slug>` after a PASS, else what the owner must
   decide, and that `/backroom:flow <slug>` carries on.
@@ -231,17 +243,19 @@ Never push, merge, open a pull request or rewrite history.
   inside the section that owns the rule:
   - frontmatter description, by adding `flow` to the existing command list;
   - section 1: each start row, the clean-tree check, the build model check,
-    `Waiting for the owner`, `/backroom:design` (stories 1.4, 2.1, 2.2);
+    `Waiting for the owner`, a draft spec approved whichever row matches,
+    `/backroom:design` (stories 1.4, 2.1, 2.2);
   - section 2: the approved status line, that section 8 is skipped, open
     questions first (stories 1.1, 1.2, 1.3);
   - section 3: the four hard stops, the record folder, `Waiting for the owner`,
-    the `Retry:` lines (stories 4.1, 4.2);
+    the `Retry:` and `Decisions:` lines, the new start commit, the new plan task
+    for changed work (stories 4.1, 4.2);
   - section 4: build steps 1, 2 and 3 only, never step 4, and the earlier-run
     check (stories 2.1, 5.4);
   - section 5: `at most 5 rounds`, `Round <r> of 5`, the five outcomes in their
     order, the once-more rule for a crashed reviewer, `word for word`, and the
     three earlier-review starts (stories 3.1 to 3.4, 5.1 to 5.3);
-  - section 6: `need-review/`, minor findings, unreviewed commits,
+  - section 6: `need-review/`, minor findings, unreviewed commits, leftover edits,
     `/backroom:ship <slug>` (stories 3.1, 4.3);
   - `git push`, `gh pr` and `git merge` appear nowhere in the file, and the
     never line does.
@@ -265,3 +279,19 @@ Never push, merge, open a pull request or rewrite history.
     that it never pushes. The README's command list and the changelog's
     `Unreleased` `Added` list name it.
 - Proof: `bash tests/run.sh` prints `ALL PASSED`.
+
+## Plan review
+
+Model: opus (the owner asked not to use `gpt-6.2-sol`, which was rate limited; its
+run was stopped before a verdict). Verdict: `VERDICT: BLOCKING 1`.
+
+1. Blocking: with no slug given, the current branch wins over the feature just
+   designed, so the flow could approve and build another feature. Waiting for the
+   owner.
+2. Minor: a draft spec that already has a plan was built without approval. Fixed.
+3. Minor: a decision that changes finished work, or is answered in a later run,
+   might not reach the next builder. Fixed.
+4. Minor: the check for new commits passed when a retried builder wrote nothing.
+   Fixed.
+5. Minor: after a stop with leftover edits the report said a rerun carries on, but
+   it would refuse. Fixed.
