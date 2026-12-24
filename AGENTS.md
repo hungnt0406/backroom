@@ -73,6 +73,6 @@ Files in `need-review/` add three more:
 
 - build: opus
 - review-plan: cliproxy/gpt-6.2-sol
-- review-spec: cliproxy/gpt-6.1-sol
+- review-spec: cliproxy/gpt-6.2-sol
 - review-standards: opus
-- review-break-it: cliproxy/gpt-6.1-sol
+- review-break-it: cliproxy/gpt-6.2-sol
