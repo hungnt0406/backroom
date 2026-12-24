@@ -264,6 +264,10 @@ has templates/spec-template.md 'drawio -x -f svg -e -b 10'
 has profiles/pm/SOUL.md 'drawio skill'
 has profiles/pm/SOUL.md 'docs/superpowers/specs/images/'
 has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
+has templates/spec-template.md '-concept.drawio.svg'
+for f in templates/spec-template.md profiles/pm/SOUL.md; do
+  has "$f" 'claude-plugin/skills/backroom-kit-design/diagrams.md'
+done
 has templates/diagrams/sequence.drawio '<mxfile'
 has templates/diagrams/sequence.drawio 'umlLifeline'
 

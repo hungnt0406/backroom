@@ -15,8 +15,13 @@ Do not write code for the feature in this skill. The output is a spec.
 
 Say in your own words, in a few lines: the goal (what the owner wants to be
 true when this is done) and the problem (what is wrong or missing today).
-Ask "Is that right?" and wait for a yes. If the owner corrects you, play back
-again. Do nothing else until the play-back is confirmed.
+With it, show the concept picture (Before and After), so a misunderstanding
+shows now and not after the spec is written. Follow
+`${CLAUDE_PLUGIN_ROOT}/skills/backroom-kit-design/diagrams.md`, draw it in a
+temporary folder outside the repo (`mktemp -d`), export a PNG and give the
+owner its full path. Keep the source for step 6.
+Ask "Is that right?" and wait for a yes. If the owner corrects you, fix the
+picture and play back again. Do nothing else until the play-back is confirmed.
 
 ## 2. Branch and worktree
 
@@ -59,7 +64,12 @@ report the result in one or two lines. Delete the folder afterwards.
 
 ## 6. Write the spec
 
-Write `docs/tasks/<slug>/spec.md` with these sections, in this order:
+Write `docs/tasks/<slug>/spec.md` with the sections below, in this order.
+Choose and draw its diagrams by
+`${CLAUDE_PLUGIN_ROOT}/skills/backroom-kit-design/diagrams.md`. The concept
+picture is always there: move its source from step 1 and update it to match
+what was decided since. Each diagram is a `.drawio` source and its
+`.drawio.svg` export in `docs/tasks/<slug>/images/`, named `<slug>-<kind>`.
 
 ```markdown
 # <Feature name>: design
@@ -69,6 +79,8 @@ Write `docs/tasks/<slug>/spec.md` with these sections, in this order:
 
 ## Summary
 Two to four sentences: what is built and why.
+![Concept](images/<slug>-concept.drawio.svg)
+One sentence: what to notice.
 
 ## User stories
 ### 1. <Short title> (P1)
@@ -78,7 +90,9 @@ The story in plain language.
 1. **Given** <state>, **when** <action>, **then** <result>.
 
 ## Architecture
-What is new and what is unchanged, or "No change to the architecture."
+What is new and what is unchanged, with the architecture diagram, or "No
+change to the architecture." Then the other diagrams the feature needs, each
+with one sentence saying what to notice.
 
 ## Requirements
 - **FR-001** The system must ...
@@ -102,12 +116,12 @@ prototype, before asking for approval.
 ## 7. Glossary and commit
 
 Add every new domain term to `GLOSSARY.md` (term, one-line meaning). Commit
-the spec and glossary on the feature branch with
+the spec, its images and the glossary on the feature branch with
 `docs: spec for <slug>`. Never push.
 
 ## 8. Ask for approval
 
-Tell the owner the spec path and a short summary, and ask them to approve it.
+Tell the owner the spec path, the concept picture's path and a short summary, and ask them to approve it.
 If they ask for changes, make them, commit, and ask again. When approved, set
 `**Status:**` to `Approved by the owner, YYYY-MM-DD`, commit, and say the next
 step is `/backroom:plan <slug>`.
