@@ -1073,7 +1073,7 @@ v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json"
 case "$v" in 1.0.0+*) ok "plugin version names the install commit ($v)" ;; *) bad "plugin version names the install commit ($v)" ;; esac
 [ ! -e "$c/plugin" ] && ok "the old plugin folder is gone" || bad "the old plugin folder is gone"
 [ -f "$pl/skills/brainstorming/.installed-by-backroom" ] && ok "a bundled superpowers skill is marked" || bad "a bundled superpowers skill is marked"
-for f in commands/init.md commands/design.md commands/plan.md commands/build.md commands/review.md commands/e2e.md commands/ship.md \
+for f in commands/init.md commands/design.md commands/plan.md commands/flow.md commands/build.md commands/review.md commands/e2e.md commands/ship.md \
   commands/pm.md agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
   if [ -s "$pl/$f" ]; then ok "plugin has kit file $f"; else bad "plugin has kit file $f"; fi
 done
