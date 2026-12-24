@@ -83,34 +83,30 @@ Each project is installed for a target:
 ```
 
 - `hermes` (the default for a new project) is everything described above: Telegram, the board and the three profiles.
-- `claude` runs Backroom inside a Claude Code session instead (see [usage](usage.md#backroom-in-a-claude-code-session)). It needs Claude Code installed and logged in (`claude auth login`), the superpowers fork, and the project repo. It needs no Hermes, no Telegram token and no owner id, and creates no profiles, board or bot.
+- `claude` installs the Claude kit instead, the `/backroom:*` commands you run in Claude Code (see [usage](usage.md#the-claude-kit)). It needs Claude Code installed and logged in (`claude auth login`), the superpowers fork, and the project repo. It needs no Hermes, no Telegram token and no owner id, and creates no profiles, board or bot.
 - `both` does both installs for the project.
 
-A `claude` install registers the project, creates the repo's `dev` branch if it is missing, puts the repo's checkout on `dev` (the promotion step needs it there; it never pushes) and sets up, shared by every Claude Code project:
+A `claude` install registers the project, creates the repo's `dev` branch if it is missing, puts the repo's checkout on `dev` (it never pushes) and sets up, shared by every Claude Code project:
 
 ```text
-$HERMES_HOME/backroom/claude/settings.json          the deny list (claude/settings.json), used by headless runs
-$HERMES_HOME/backroom/claude/session-settings.json  the same list without `git push`, used by the launcher
-$HERMES_HOME/backroom/claude/pm.md                  the session PM's instructions
-$HERMES_HOME/backroom/claude/superpowers-dir        the superpowers fork's path
-$HERMES_HOME/backroom/claude/backroom-home          this Backroom clone's path
-$HERMES_HOME/backroom/claude/marketplace/           the local marketplace `backroom-local`; its plugin `backroom` (in `backroom/`) holds the subagents, Backroom's skills, `/backroom:pm` and the push guard
-$HERMES_HOME/backroom/claude-global                 written by `--global`: the plugin is in Claude Code for every repo
-~/.local/bin/backroom-claude                        the launcher
+$HERMES_HOME/backroom/claude/marketplace/  the local marketplace `backroom-local`; its plugin `backroom` (in `backroom/`) holds the kit's commands, subagents and scripts, and Backroom's skills
+$HERMES_HOME/backroom/claude-global        written by `--global`: the plugin is in Claude Code for every repo
 ```
 
-If the checkout is not on `dev` and has uncommitted changes, the installer stops before changing anything; commit or stash them and run it again. The installer never writes to `~/.claude` or a repo's `.claude/` itself: only the `claude plugin` commands below change Claude Code's settings. Put `~/.local/bin` on your `PATH` to run `backroom-claude`.
+An install from before the PM session was removed also had `pm.md`, settings files and `~/.local/bin/backroom-claude`. The next run deletes them. A `backroom-claude` that is not Backroom's is left alone.
+
+If the checkout is not on `dev` and has uncommitted changes, the installer stops before changing anything; commit or stash them and run it again. The installer never writes to `~/.claude` or a repo's `.claude/` itself: only the `claude plugin` commands below change Claude Code's settings.
 
 #### Global or repo install
 
-The Backroom plugin can also go into Claude Code itself, so `/backroom:pm` and the `/backroom:*` kit work from a plain `claude` session. There are two ways:
+The plugin goes into Claude Code itself, so the `/backroom:*` kit works from a plain `claude` session. There are two ways:
 
 ```bash
 ./install.sh --global                                           # every repo on this machine, no project
 ./install.sh --project <path> --name <name> --target claude     # that repo only, when there is no global install
 ```
 
-- `--global` takes no other option. It needs Claude Code installed and logged in and the superpowers fork, and nothing else: no Hermes, opencode, Telegram token or owner id, and no project. It builds the shared files above, runs `claude plugin marketplace add <marketplace folder> --scope user` (or `marketplace update backroom-local` if it is known) and then `claude plugin install backroom@backroom-local --scope user` (or `claude plugin update` if it is installed), from your home folder, and writes `$HERMES_HOME/backroom/claude-global` (content `user`). The kit then works in every repo; `/backroom:pm` says "not a Backroom project" in a repo that is not registered.
+- `--global` takes no other option. It needs Claude Code installed and logged in and the superpowers fork, and nothing else: no Hermes, opencode, Telegram token or owner id, and no project. It builds the shared files above, runs `claude plugin marketplace add <marketplace folder> --scope user` (or `marketplace update backroom-local` if it is known) and then `claude plugin install backroom@backroom-local --scope user` (or `claude plugin update` if it is installed), from your home folder, and writes `$HERMES_HOME/backroom/claude-global` (content `user`). The kit then works in every repo.
 - With no global install, a `claude` or `both` project gets a repo install: the same commands with `--scope local`, run from the project repo. Claude Code keeps that in the repo's `.claude/settings.local.json`; the installer checks that git ignores it and, if not, adds it to `.git/info/exclude`. Nothing is added to the repo's commits.
 - With a global install, a `claude` or `both` project gets no repo install: the installer says `plugin: global install covers <name>`.
 
@@ -131,13 +127,13 @@ A Hermes project can also use Claude Code as its developer, whatever its target:
 
 #### Protect `main` and `dev` on GitHub
 
-The push guard is a safety net for agent mistakes, not a sandbox: it reads the command text, so it cannot stop someone who builds a push on purpose (for example by assembling the word from variables). The hard stop is on GitHub. Turn on branch protection for `main` and `dev` on the project's repo (Settings → Branches → Add rule): require a pull request before merging, block force pushes and do not allow deletions. Private repos need GitHub Pro (or make the repo public).
+In Claude Code, the kit's instructions tell agents never to push `main` or `dev`, but nothing in Backroom blocks it. Branch protection on GitHub is the only hard stop. Turn on branch protection for `main` and `dev` on the project's repo (Settings → Branches → Add rule): require a pull request before merging, block force pushes and do not allow deletions. Private repos need GitHub Pro (or make the repo public).
 
 ## Environment variables
 
 | Variable | Used by | Meaning |
 |---|---|---|
-| `CLAUDE_BIN` | `install.sh`, `run-claude.sh`, `backroom-claude` | The Claude Code program. Default `claude`. Tests set it to a fake. |
+| `CLAUDE_BIN` | `install.sh`, `run-claude.sh` | The Claude Code program. Default `claude`. Tests set it to a fake. |
 | `BACKROOM_REF` | `install.sh`, `tests/check_install.sh` | The branch the installer reads files from. Default `main`. |
 | `TELEGRAM_BOT_TOKEN` | `install.sh` | The project's bot token from @BotFather. Required the first time a project is installed. On a later run it may be left out; the installer keeps the token that project's PM already has. |
 | `TELEGRAM_OWNER_ID` | `install.sh` | Your numeric Telegram user id. Required the first time a project is installed; kept after that. |
