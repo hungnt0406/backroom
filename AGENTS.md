@@ -68,3 +68,11 @@ Files in `need-review/` add three more:
   data risk, or "approved verbally, logged for re-review".
 - **Trade-off** — the core tension.
 - **Alternatives — pros & cons** — each alternative's pros and cons.
+
+## Models
+
+- build: opus
+- review-plan: cliproxy/gpt-6.2-sol
+- review-spec: cliproxy/gpt-6.1-sol
+- review-standards: opus
+- review-break-it: cliproxy/gpt-6.1-sol
