@@ -9,8 +9,8 @@
 
 <Always add the concept picture, Before and After from the owner's side:
 ![Concept](images/<this file's name without .md>-concept.drawio.svg)
-then one sentence saying what to notice. The diagram guide is Backroom's
-claude-plugin/skills/backroom-kit-design/diagrams.md.>
+then, after a blank line, one sentence saying what to notice. "The guide" below
+is the spec-diagrams skill.>
 
 ## User stories
 
@@ -39,9 +39,8 @@ Add the other diagrams the guide's table asks for (user flow, states, screen
 sketch, data model), each with one sentence saying what to notice, named
 images/<this file's name without .md>-<topic>.drawio.svg.
 
-If the project builds a web app, a mobile or desktop app, or an API that
-clients call: add a sequence diagram for each user flow the feature adds or
-changes, named images/<this file's name without .md>-sequence-<flow>.drawio.svg.
+If three or more parts talk to each other in a flow the feature adds or
+changes: add a sequence diagram for that flow, named images/<this file's name without .md>-sequence-<flow>.drawio.svg.
 Show the user, each component, the messages in order (solid arrows for calls,
 dashed for replies), and an alt frame for each failure path in Failure
 handling. Start from templates/diagrams/sequence.drawio.

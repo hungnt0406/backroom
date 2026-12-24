@@ -113,9 +113,8 @@ every `NEEDS CLARIFICATION` marker before asking for approval. Write it in the
 feature worktree and commit it there.
 
 Fill in the Summary and Architecture sections as the template says. Every spec
-has a concept picture. Choose and draw the diagrams with the drawio skill, by
-`$BACKROOM_HOME/claude-plugin/skills/backroom-kit-design/diagrams.md`. For a
-sequence diagram, start from
+has a concept picture. Choose and draw the diagrams by the `spec-diagrams`
+skill, with the drawio skill. For a sequence diagram, start from
 `$BACKROOM_HOME/templates/diagrams/sequence.drawio`. Put each `.drawio` and its
 `.drawio.svg` in `docs/superpowers/specs/images/` and commit them with the
 spec (the `git add docs/superpowers/specs` below includes them). Look at each

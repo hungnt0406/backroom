@@ -1,3 +1,8 @@
+---
+name: spec-diagrams
+description: Use when writing a Backroom spec, or playing an idea back to the owner before one. Says which diagrams a spec needs, how they must look, and how to check them. Draw them with the drawio skill.
+---
+
 # Diagrams in a spec
 
 The pictures are for the owner. Someone who reads only the pictures and the
@@ -13,7 +18,7 @@ most specs need one or two more.
 | Concept | What changes for me, and why? | Always, under Summary | `-concept` |
 | User flow | What does the user do, and where can it branch? | The feature has steps or decisions | `-flow` |
 | Architecture | Which parts exist, and which are new? | Parts or their connections change | `-architecture` |
-| Sequence | Who calls whom, in what order, and what if it fails? | Three or more parts talk to each other, or a user flow changes in a web app, a mobile or desktop app, or an API | `-sequence-<flow>` |
+| Sequence | Who calls whom, in what order, and what if it fails? | Three or more parts talk to each other | `-sequence-<flow>` |
 | State | What stages does a thing go through? | Something has a status | `-states` |
 | Screen sketch | What will it look like? | There is a UI | `-screen-<name>` |
 | Data model | What is stored, and how is it linked? | Stored data changes | `-data` |
@@ -51,6 +56,6 @@ shows how the owner copes without the feature.
    `drawio -x -f svg -e -b 10 -o <name>.drawio.svg <name>.drawio`
 5. Commit the `.drawio` and the `.drawio.svg` together with the spec.
 
-If the `drawio` command is missing, tell the owner the diagrams could not be
-drawn and how to install it (`brew install --cask drawio` on macOS). Then wait
-for them to install it or to say to go on without pictures.
+If draw.io is not installed, tell the owner the diagrams could not be drawn and
+how to install it (`brew install --cask drawio` on macOS), and wait. Never go
+on without the concept picture.

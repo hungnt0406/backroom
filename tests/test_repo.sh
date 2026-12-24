@@ -265,9 +265,19 @@ has profiles/pm/SOUL.md 'drawio skill'
 has profiles/pm/SOUL.md 'docs/superpowers/specs/images/'
 has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
 has templates/spec-template.md '-concept.drawio.svg'
-for f in templates/spec-template.md profiles/pm/SOUL.md; do
-  has "$f" 'claude-plugin/skills/backroom-kit-design/diagrams.md'
+has templates/spec-template.md 'three or more parts talk'
+lacks templates/spec-template.md 'a mobile or desktop app'
+for f in templates/spec-template.md profiles/pm/SOUL.md claude-plugin/pm.md claude-plugin/skills/backroom-kit-design/SKILL.md; do
+  has "$f" 'spec-diagrams'
+  lacks "$f" 'greyscale'
 done
+sd=profiles/shared/skills/creative/spec-diagrams
+has "$sd/SKILL.md" 'name: spec-diagrams'
+has "$sd/SKILL.md" '| Three or more parts talk to each other | `-sequence-<flow>` |'
+has "$sd/SKILL.md" 'on without the concept picture.'
+for t in Concept 'User flow' Architecture State 'Screen sketch' 'Data model' '#dbeafe' 'concept-example.drawio' \
+  'One question per diagram' 'nine boxes' 'Plain words' 'look at it' 'drawio -x -f svg -e -b 10' 'what to notice'; do has "$sd/SKILL.md" "$t"; done
+has "$sd/concept-example.drawio" '<mxfile'
 has templates/diagrams/sequence.drawio '<mxfile'
 has templates/diagrams/sequence.drawio 'umlLifeline'
 

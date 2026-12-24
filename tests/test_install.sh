@@ -826,7 +826,10 @@ else
   bad "a second install changes no skill file (got $rc)"
 fi
 
-skill_ref roleskills profiles/reviewer/skills/x/SKILL.md profiles/developer/skills/creative/drawio/SKILL.md
+if same_skill profiles/shared/skills/creative/spec-diagrams "$tmp/h20/profiles/pm-backroom/skills/creative/spec-diagrams"; then
+  ok "the pm gets the spec-diagrams guide, marked"; else bad "the pm gets the spec-diagrams guide, marked"; fi
+
+skill_ref roleskills profiles/reviewer/skills/x/SKILL.md profiles/developer/skills/creative/drawio/SKILL.md profiles/shared/skills/creative/fresh/SKILL.md
 out=$(install_out HERMES_HOME="$tmp/h21" OPENCODE_HOME="$tmp/oc21" BACKROOM_REF=roleskills); rc=$?
 p21=$tmp/h21/profiles
 if [ "$rc" -eq 0 ] && [ -f "$p21/reviewer-backroom/skills/x/SKILL.md" ] \
@@ -835,6 +838,8 @@ if [ "$rc" -eq 0 ] && [ -f "$p21/reviewer-backroom/skills/x/SKILL.md" ] \
 else
   bad "a reviewer skill goes only to the reviewer (got $rc)"
 fi
+if [ ! -e "$tmp/repo/profiles/shared/skills/creative/fresh" ] && [ -f "$p21/pm-backroom/skills/creative/fresh/SKILL.md" ]; then
+  ok "a shared skill comes from the ref, not from an older checkout"; else bad "a shared skill comes from the ref, not from an older checkout"; fi
 if [ "$(cat "$p21/developer-backroom/skills/$dw/SKILL.md" 2>/dev/null)" = "# profiles/developer/skills/creative/drawio/SKILL.md" ] \
   && [ ! -e "$p21/developer-backroom/skills/$dw/scripts" ] \
   && same_skill "profiles/shared/skills/$dw" "$p21/pm-backroom/skills/$dw"; then
@@ -1077,7 +1082,7 @@ for f in commands/init.md commands/design.md commands/plan.md commands/build.md 
   commands/pm.md agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
   if [ -s "$pl/$f" ]; then ok "plugin has kit file $f"; else bad "plugin has kit file $f"; fi
 done
-for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation; do
+for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation spec-diagrams; do
   if [ -s "$pl/skills/$s/SKILL.md" ] && [ -f "$pl/skills/$s/.installed-by-backroom" ]; then ok "plugin has marked kit skill $s"; else bad "plugin has marked kit skill $s"; fi
 done
 [ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
