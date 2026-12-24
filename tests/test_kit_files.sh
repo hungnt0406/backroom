@@ -30,7 +30,8 @@ case "$tools" in *Edit*|*Write*|"") bad "the kit reviewer cannot edit ($tools)" 
 
 has() { # has <text> <file>...: some file contains text
   local t=$1; shift
-  if cat "$@" 2>/dev/null | grep -qF -- "$t"; then ok "$* has $t"; else bad "$* has $t"; fi
+  # No grep -q: it would end cat early, and pipefail would call that a failure.
+  if cat "$@" 2>/dev/null | grep -F -- "$t" >/dev/null; then ok "$* has $t"; else bad "$* has $t"; fi
 }
 ship=$cp/commands/ship.md
 for t in 'git push -u origin' 'gh pr merge' '--merge'; do has "$t" "$ship"; done
@@ -50,6 +51,22 @@ for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp
 for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
   has "$t" $cp/commands/init.md
 done
+# Diagrams in specs: whole rules, each in its own section, so a reversed one fails.
+kd=$cp/skills/backroom-kit-design/SKILL.md
+kd_section() { awk -v h="## $1. " 'index($0,h)==1{p=1;print;next} p&&/^## [0-9]/{exit} p' "$kd" | tr '\n' ' '; } # kd_section <n>
+in_section() { case "$(kd_section "$1")" in *"$2"*) ok "design step $1: $2" ;; *) bad "design step $1: $2" ;; esac; }
+in_section 1 'With it goes the concept picture'
+in_section 1 'Load the `spec-diagrams` skill'
+case "$(kd_section 1)" in
+  *"Open the PNG on the owner's screen before you ask anything"*'Then ask "Is that right?"'*) ok "the play-back opens the picture before it asks" ;;
+  *) bad "the play-back opens the picture before it asks" ;;
+esac
+in_section 6 'Choose and draw its diagrams by the `spec-diagrams` skill. The concept picture is always there'
+in_section 6 'in `docs/tasks/<slug>/images/`'
+in_section 7 'Commit the spec, its images (every `.drawio` and `.drawio.svg`) and the glossary on the feature branch'
+# A blank line on each side puts the caption under the picture, not beside it.
+if awk '/^!\[Concept\]\(images\/<slug>-concept\.drawio\.svg\)$/{f=(prev=="");getline;g=($0=="")} {prev=$0} END{exit !(f&&g)}' "$kd"; then
+  ok "the concept picture stands on its own"; else bad "the concept picture stands on its own"; fi
 ps=$cp/skills/backroom-kit-plan/SKILL.md
 for t in 'backroom-kit-models" <worktree> review-plan' 'Axis: Plan' 'any LATER step fails' 'needs an owner decision' '## Plan review' \
   'VERDICT: FAILED' 'one round' 'Read the verdict first' 'no verdict line' mktemp; do has "$t" "$ps"; done

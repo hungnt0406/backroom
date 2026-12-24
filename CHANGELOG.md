@@ -7,6 +7,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- Every spec opens with a concept picture (before and after), and has a user flow, architecture, sequence, state, screen or data diagram when the feature needs one. `/backroom:design` now draws diagrams, and shows the concept picture with the play-back, before its questions. The Telegram PM follows the same guide, the new shared skill `spec-diagrams`: one question per diagram, about nine boxes, plain words, and one accent colour for what is new.
 - `/backroom:plan` has one reviewer try to break the plan before anything is built. Plain corrections go into the plan, and the owner is asked only about findings that need a decision. The model is the new `review-plan:` line under `## Models` (`inherit` when missing).
 - `/backroom:review <slug> --recheck`: after a fix, one reviewer checks the fixes, other paths to the same failure and new problems, instead of three reviewers on the whole diff. Large or design-changing fixes still get the full review.
 - `/backroom:build` has a deslop step after the builder and before the review: a fresh builder runs the new `backroom-kit-deslop` skill over the branch's code diff, removes AI slop without changing behaviour, reruns the tests and commits `refactor: deslop <slug>`. A failed pass is dropped (`git revert --no-edit` if it committed) and the build goes on to review. The skill is based on pstack's `deslop` (poteto).
@@ -19,7 +20,7 @@ All notable changes to Backroom are listed here. The format follows
 - Feature-branch pushes in a Claude Code session run without a prompt when the command is exactly `git push [-u] origin <branch>` or `backroom-claude --open-pr <slug>`. A plugin hook denies every other push, including force pushes, deletions, mirror and `--all` pushes, pushes to `main` or `dev`, and pushes it cannot place. After the final review approves, the PM runs `backroom-claude --open-pr <slug>` itself and sends you the PR link. Headless runs still cannot push.
 - `install.sh --target hermes|claude|both` installs a project for Hermes, Claude Code or both. Each project's target is kept in `backroom/targets`; `install.sh` with no flags updates each project for its own target, and `tests/check_install.sh` checks each for its target.
 - Shared and per-role skills: `profiles/shared/skills/` goes to every role of every project, `profiles/<role>/skills/` to one role, and the shared and developer skills also go to opencode. The first shared skill is jgraph's draw.io skill, pinned at `a7d1ead` with its reference guides.
-- Specs have an `## Architecture` section with draw.io diagrams, and a sequence diagram per user flow for web, app and API projects. Example: `templates/diagrams/sequence.drawio`.
+- Specs have an `## Architecture` section with draw.io diagrams, and a sequence diagram for each flow where three or more parts talk to each other. Example: `templates/diagrams/sequence.drawio`.
 
 ### Removed
 

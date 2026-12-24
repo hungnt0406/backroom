@@ -104,8 +104,10 @@ hermes_project() { # hermes_project <name> <repo path>
     check "$n: pm has the $s skill" test -f "$H/profiles/$pm/skills/$s/SKILL.md"
   done
   for r in pm developer reviewer; do
-    check "$n: $r has the drawio skill from $REF" \
-      same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$H/profiles/$r-$n/skills/creative/drawio/SKILL.md"
+    for s in drawio spec-diagrams; do
+      check "$n: $r has the $s skill from $REF" \
+        same_as_ref "profiles/shared/skills/creative/$s/SKILL.md" "$H/profiles/$r-$n/skills/creative/$s/SKILL.md"
+    done
   done
   check "$n: $n board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*$1([[:space:]]|\$)"' _ "$n"
   check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev
@@ -164,8 +166,10 @@ check "headless exception is in only one file" test "$(printf '%s\n' "$INSTR" "$
 check "a superpowers plugin is loaded by opencode" sh -c '[ -e "$1/plugins/superpowers.js" ] || grep -qs "superpowers\.js" "$1/opencode.json"' _ "$OC"
 check "opencode has the constraint-driven-development skill from $REF" \
   same_as_ref opencode/skills/constraint-driven-development/SKILL.md "$OC/skills/constraint-driven-development/SKILL.md"
-check "opencode has the drawio skill from $REF" \
-  same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$OC/skills/drawio/SKILL.md"
+for s in drawio spec-diagrams; do
+  check "opencode has the $s skill from $REF" \
+    same_as_ref "profiles/shared/skills/creative/$s/SKILL.md" "$OC/skills/$s/SKILL.md"
+done
 fi
 
 if [ "${1:-}" = "--rerun" ]; then
