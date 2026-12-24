@@ -51,7 +51,9 @@ The owner sees the kit's commands and no second, competing flow.
 **Acceptance scenarios**
 
 1. **Given** a `hermes` project, **when** the installer runs, **then** its
-   profiles, board, skills and runners are the same as before.
+   profiles, board, skills and runners are the same as before. The only
+   difference is that the plugin copy in the developer's profile loses the two
+   old subagents, which its headless runs never start.
 2. **Given** a developer model `claude-code/<model>`, **when** a task runs,
    **then** `run-claude.sh` works as before and still cannot push.
 
@@ -126,8 +128,8 @@ push guard. Nothing is new.
 ## Success criteria
 
 - **SC-001** `bash tests/run.sh` prints `ALL PASSED`.
-- **SC-002** Outside `docs/superpowers/`, `CHANGELOG.md`, the clean-up code and
-  its tests, nothing in the repo mentions `/backroom:pm`, `backroom-claude`,
+- **SC-002** Outside `docs/superpowers/`, `CHANGELOG.md`, the clean-up code,
+  its tests and the upgrade note in `docs/setup.md`, nothing in the repo mentions `/backroom:pm`, `backroom-claude`,
   `backroom-project` or the push guard.
 - **SC-003** After an upgrade, Claude Code offers no `/backroom:pm`.
 
