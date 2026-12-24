@@ -957,8 +957,7 @@ if [ -f "$d/claude-plugin/.claude-plugin/plugin.json" ] && [ -f "$d/claude-plugi
   && [ -f "$d/claude-plugin/skills/constraint-driven-development/SKILL.md" ]; then
   ok "developer claude-plugin has the manifest and Backroom's skills"
 else bad "developer claude-plugin has the manifest and Backroom's skills"; fi
-if [ ! -e "$d/claude-plugin/pm.md" ]; then ok "developer claude-plugin has no pm.md"; else bad "developer claude-plugin has no pm.md"; fi
-# Headless runs keep the plugin they had: no command, no hook, no project check.
+# Headless runs keep the plugin they had: no command, no script.
 if [ ! -e "$d/claude-plugin/hooks" ] && [ ! -e "$d/claude-plugin/commands" ] && [ ! -e "$d/claude-plugin/bin" ]; then
   ok "developer claude-plugin has no hooks, commands or scripts"
 else bad "developer claude-plugin has no hooks, commands or scripts"; fi
@@ -1000,7 +999,7 @@ chmod +x "$tmp/stub/claude"
 raw_out -- --project "$tmp/repo-proj" --name backroom --target both >/dev/null
 if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "--target both is saved"; else bad "--target both is saved"; fi
 if grep -Fxq 'TELEGRAM_BOT_TOKEN=fake-token' "$pm/.env"; then ok "both keeps the Hermes team"; else bad "both keeps the Hermes team"; fi
-if [ -s "$tmp/h/backroom/claude/pm.md" ] && [ -x "$tmp/home/.local/bin/backroom-claude" ]; then ok "both adds the Claude Code side"; else bad "both adds the Claude Code side"; fi
+if [ -s "$tmp/h/backroom/claude/marketplace/backroom/commands/init.md" ]; then ok "both adds the Claude Code side"; else bad "both adds the Claude Code side"; fi
 raw_out -- >/dev/null
 if [ "$(grep '^backroom ' "$T")" = "backroom both" ]; then ok "install.sh with no flags keeps each target"; else bad "install.sh with no flags keeps each target"; fi
 raw_out -- --project "$tmp/repo-proj" --name backroom >/dev/null
@@ -1048,33 +1047,33 @@ c="$tmp/hc/backroom/claude"
 if [ "$rc" -eq 0 ]; then ok "claude target installs with no Hermes, token or owner id"; else bad "claude target installs with no Hermes, token or owner id: $out"; fi
 if [ ! -d "$tmp/hc/profiles" ]; then ok "claude target creates no Hermes profiles"; else bad "claude target creates no Hermes profiles"; fi
 if [ ! -e "$tmp/instr-c.md" ]; then ok "claude target leaves opencode alone"; else bad "claude target leaves opencode alone"; fi
-for f in settings.json session-settings.json pm.md superpowers-dir backroom-home \
-  marketplace/backroom/.claude-plugin/plugin.json marketplace/backroom/agents/backroom-developer.md marketplace/backroom/agents/backroom-reviewer.md \
-  marketplace/backroom/skills/drawio/SKILL.md marketplace/backroom/skills/constraint-driven-development/SKILL.md; do
+for f in marketplace/backroom/.claude-plugin/plugin.json marketplace/backroom/skills/drawio/SKILL.md marketplace/backroom/skills/constraint-driven-development/SKILL.md; do
   if [ -s "$c/$f" ]; then ok "claude home has $f"; else bad "claude home has $f"; fi
 done
-if [ "$(cat "$c/backroom-home")" = "$tmp/repo" ]; then ok "backroom-home names the Backroom repo"; else bad "backroom-home names the Backroom repo"; fi
-if [ ! -e "$c/marketplace/backroom/pm.md" ]; then ok "the plugin has no pm.md"; else bad "the plugin has no pm.md"; fi
 m="$c/marketplace"; pl="$m/backroom"
-for f in .claude-plugin/marketplace.json backroom/.claude-plugin/plugin.json backroom/commands/pm.md \
-  backroom/hooks/hooks.json backroom/hooks/push-guard backroom/bin/backroom-project backroom/backroom.conf \
-  backroom/agents/backroom-developer.md backroom/skills/drawio/SKILL.md \
+for f in .claude-plugin/marketplace.json backroom/.claude-plugin/plugin.json backroom/skills/drawio/SKILL.md \
   backroom/skills/brainstorming/SKILL.md backroom/skills/writing-plans/SKILL.md; do
   if [ -s "$m/$f" ]; then ok "plugin has $f"; else bad "plugin has $f"; fi
 done
 grep -q '"name": *"backroom-local"' "$m/.claude-plugin/marketplace.json" && ok "marketplace is backroom-local" || bad "marketplace is backroom-local"
 grep -Fq '"source":"./backroom"' "$m/.claude-plugin/marketplace.json" && ok "marketplace points at the plugin folder" || bad "marketplace points at the plugin folder"
-[ -x "$pl/hooks/push-guard" ] && [ -x "$pl/bin/backroom-project" ] && ok "plugin scripts are executable" || bad "plugin scripts are executable"
-grep -Fxq "registry=$tmp/hc/backroom/projects" "$pl/backroom.conf" && grep -Fxq "targets=$tmp/hc/backroom/targets" "$pl/backroom.conf" \
-  && grep -Fxq "backroom_home=$tmp/repo" "$pl/backroom.conf" && ok "backroom.conf names the registry, targets and home" || bad "backroom.conf names the registry, targets and home"
-head -n 1 "$pl/commands/pm.md" | grep -Fxq -- '---' && tail -n +2 "$pl/commands/pm.md" | grep -Fq "$(sed -n 1p claude-plugin/pm.md)" && ok "/backroom:pm holds the PM instructions" || bad "/backroom:pm holds the PM instructions"
-grep -Fq 'backroom-project' "$pl/commands/pm.md" && grep -Fq '$ARGUMENTS' "$pl/commands/pm.md" && ok "/backroom:pm checks the project first" || bad "/backroom:pm checks the project first"
+# remove-claude-pm: the kit is the only Claude Code flow. No PM, no launcher, no push guard.
+[ "$(ls "$pl/commands" | tr '\n' ' ')" = "build.md design.md e2e.md init.md plan.md review.md ship.md " ] \
+  && ok "the plugin has exactly the seven kit commands" || bad "the plugin has exactly the seven kit commands: $(ls "$pl/commands")"
+[ "$(ls "$pl/agents" | tr '\n' ' ')" = "backroom-kit-builder.md backroom-kit-reviewer.md " ] \
+  && ok "the plugin has exactly the two kit subagents" || bad "the plugin has exactly the two kit subagents: $(ls "$pl/agents")"
+for f in hooks bin/backroom-project backroom.conf; do
+  if [ ! -e "$pl/$f" ]; then ok "the plugin has no $f"; else bad "the plugin has no $f"; fi
+done
+if [ "$(ls "$c")" = marketplace ]; then ok "the claude home holds only the marketplace"; else bad "the claude home holds only the marketplace: $(ls "$c")"; fi
+if [ ! -e "$tmp/chome/.local/bin/backroom-claude" ]; then ok "no launcher is installed"; else bad "no launcher is installed"; fi
+if ! grep -Eqi 'PM|developer' "$m/.claude-plugin/marketplace.json" "$pl/.claude-plugin/plugin.json"; then ok "the plugin descriptions name the kit"; else bad "the plugin descriptions name the kit"; fi
 v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json")
 case "$v" in 1.0.0+*) ok "plugin version names the install commit ($v)" ;; *) bad "plugin version names the install commit ($v)" ;; esac
 [ ! -e "$c/plugin" ] && ok "the old plugin folder is gone" || bad "the old plugin folder is gone"
 [ -f "$pl/skills/brainstorming/.installed-by-backroom" ] && ok "a bundled superpowers skill is marked" || bad "a bundled superpowers skill is marked"
 for f in commands/init.md commands/design.md commands/plan.md commands/build.md commands/review.md commands/e2e.md commands/ship.md \
-  commands/pm.md agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
+  agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
   if [ -s "$pl/$f" ]; then ok "plugin has kit file $f"; else bad "plugin has kit file $f"; fi
 done
 for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation; do
@@ -1095,13 +1094,11 @@ kit_clash() { # kit_clash <ref> <path> <expected message>: a ref adding <path> s
 }
 kit_clash kitskill claude-plugin/skills/drawio/SKILL.md 'two skills would get the same plugin name, drawio'
 kit_clash kitsp claude-plugin/skills/brainstorming/SKILL.md 'two skills would get the same plugin name, brainstorming'
-kit_clash kitpm claude-plugin/commands/pm.md 'a kit command would replace /backroom:pm'
-if [ -x "$tmp/chome/.local/bin/backroom-claude" ] && cmp -s bin/backroom-claude "$tmp/chome/.local/bin/backroom-claude"; then ok "backroom-claude is on the PATH"; else bad "backroom-claude is on the PATH"; fi
 if grep -Fxq "cproj $tmp/repo-c" "$tmp/hc/backroom/projects" && grep -Fxq 'cproj claude' "$tmp/hc/backroom/targets"; then ok "the project is registered as claude"; else bad "the project is registered as claude"; fi
 if git -C "$tmp/repo-c" show-ref --verify --quiet refs/heads/dev; then ok "claude target creates dev"; else bad "claude target creates dev"; fi
 if [ "$(git -C "$tmp/repo-c" rev-parse --abbrev-ref HEAD)" = dev ]; then ok "claude target puts the checkout on dev"; else bad "claude target puts the checkout on dev"; fi
 if [ ! -e "$tmp/chome/.claude" ]; then ok "nothing is written to ~/.claude"; else bad "nothing is written to ~/.claude"; fi
-if printf '%s' "$out" | grep -Fq 'start it with: backroom-claude'; then ok "the summary says how to start a session"; else bad "the summary says how to start a session"; fi
+if printf '%s' "$out" | grep -Fq 'run /backroom:init in Claude Code to start'; then ok "the summary says how to start a session"; else bad "the summary says how to start a session"; fi
 if ! printf '%s' "$out" | grep -Fq 'gateway'; then ok "no gateway note for a claude-only install"; else bad "no gateway note for a claude-only install"; fi
 # No flags: the saved claude target is kept and still needs no Hermes.
 out=$(env -u BACKROOM_DEVELOPER_MODEL -u BACKROOM_REVIEWER_MODEL -u TELEGRAM_BOT_TOKEN -u TELEGRAM_OWNER_ID \
@@ -1304,5 +1301,35 @@ for s in repo none; do
   else bad "a saved $s scope becomes a repo install: $out"; fi
   rm -rf "$tmp/repo-c/.claude"
 done
+
+# remove-claude-pm: an upgrade clears the old PM session's files, and only Backroom's own launcher
+old_pm() { # old_pm <home>: the files an install with the Claude Code PM left behind
+  local o="$1/backroom/claude" b="$tmp/chome/.local/bin"
+  mkdir -p "$o/marketplace/backroom/commands" "$o/marketplace/backroom/hooks" "$b"
+  for f in pm.md session-settings.json settings.json superpowers-dir backroom-home \
+    marketplace/backroom/commands/pm.md marketplace/backroom/hooks/push-guard marketplace/backroom/backroom.conf; do echo old > "$o/$f"; done
+  printf '#!/usr/bin/env bash\n# Starts a Backroom Claude Code session in a project repo, or (--open-pr)\n' > "$b/backroom-claude"
+}
+launcher="$tmp/chome/.local/bin/backroom-claude"
+clean_home() { # clean_home <home>: nothing of the PM is left, and the kit is there
+  [ "$(ls "$1/backroom/claude")" = marketplace ] && [ ! -e "$launcher" ] \
+    && [ ! -e "$1/backroom/claude/marketplace/backroom/commands/pm.md" ] && [ ! -e "$1/backroom/claude/marketplace/backroom/hooks" ] \
+    && [ ! -e "$1/backroom/claude/marketplace/backroom/backroom.conf" ] && [ -s "$1/backroom/claude/marketplace/backroom/commands/init.md" ]
+}
+old_pm "$tmp/hu1"
+out=$(global_out "$tmp/hu1"); rc=$?
+if [ "$rc" -eq 0 ] && clean_home "$tmp/hu1"; then ok "a global upgrade clears the old PM"; else bad "a global upgrade clears the old PM: $out"; fi
+out=$(global_out "$tmp/hu1"); rc=$?
+if [ "$rc" -eq 0 ] && clean_home "$tmp/hu1" && ! printf '%s' "$out" | grep -Fq 'removed'; then
+  ok "a second run has nothing left to clear"; else bad "a second run has nothing left to clear: $out"; fi
+old_pm "$tmp/hu2"
+out=$(proj_out "$tmp/hu2"); rc=$?
+if [ "$rc" -eq 0 ] && clean_home "$tmp/hu2"; then ok "a claude project's upgrade clears the old PM"; else bad "a claude project's upgrade clears the old PM: $out"; fi
+rm -rf "$tmp/repo-c/.claude"
+echo 'my own script' > "$launcher"
+out=$(global_out "$tmp/hu1"); rc=$?
+if [ "$rc" -eq 0 ] && [ "$(cat "$launcher")" = 'my own script' ] && printf '%s' "$out" | grep -Fq "left alone, $launcher is not Backroom's"; then
+  ok "a backroom-claude that is not Backroom's is left alone"; else bad "a backroom-claude that is not Backroom's is left alone: $out"; fi
+rm -f "$launcher"
 
 exit "$fail"
