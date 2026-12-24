@@ -159,9 +159,9 @@ The plugin also has `/backroom:*` commands you run yourself in Claude Code, one 
 
 - build: opus
 - review-plan: cliproxy/gpt-6.2-sol
-- review-spec: cliproxy/gpt-6.1-sol
+- review-spec: cliproxy/gpt-6.2-sol
 - review-standards: opus
-- review-break-it: cliproxy/gpt-6.1-sol
+- review-break-it: cliproxy/gpt-6.2-sol
 ```
 
 Edit a line to change a model. A Claude name (`opus`, `sonnet`, `haiku`, `inherit`) runs as a Claude Code subagent. Any `provider/model` value runs that reviewer through opencode (`backroom-kit-review`), so it must be a model `opencode models` lists. `build:` must be a Claude name. A missing line means `inherit`, the session's own model. `AGENTS.md` files written before `review-plan` existed do not have that line: add it to choose the model.

@@ -31,6 +31,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Changed
 
+- `/backroom:init` writes `cliproxy/gpt-6.2-sol` for `review-spec` and `review-break-it`. A repo that already has a `## Models` section keeps its own.
 - The docs diagrams ("How it works" in the README, "Task lifecycle" in `docs/architecture.md`) are now greyscale, top-to-bottom draw.io diagrams in `docs/images/`, exported as SVG with the diagram embedded. See `docs/images/README.md` to edit them.
 
 ## [2.0] - 2026-11-22

@@ -50,9 +50,9 @@ and `need-review/` for anything the owner must decide. Terms go in
 
 - build: opus
 - review-plan: cliproxy/gpt-6.2-sol
-- review-spec: cliproxy/gpt-6.1-sol
+- review-spec: cliproxy/gpt-6.2-sol
 - review-standards: opus
-- review-break-it: cliproxy/gpt-6.1-sol
+- review-break-it: cliproxy/gpt-6.2-sol
 ```
 
 `## Models` holds exactly those five lines. A plain Claude name (`opus`,

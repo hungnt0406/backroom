@@ -47,7 +47,7 @@ for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-re
   has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
 done
 for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp/agents/backroom-kit-builder.md; done
-for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
+for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.2-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.2-sol'; do
   has "$t" $cp/commands/init.md
 done
 ps=$cp/skills/backroom-kit-plan/SKILL.md
