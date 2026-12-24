@@ -196,7 +196,7 @@ git commit -m "test: the live check looks at the Claude kit, not the PM" -m "Co-
 
 **Files:**
 - Modify: `install.sh`, `claude-plugin/.claude-plugin/plugin.json`
-- Delete: the ten files listed in step 4, and `tests/test_backroom_claude.sh`, `tests/test_push_guard.sh`
+- Delete: the files listed in step 4, and `tests/test_backroom_claude.sh`, `tests/test_push_guard.sh`
 - Test: `tests/test_install.sh`, `tests/test_repo.sh`
 
 **Interfaces:**
