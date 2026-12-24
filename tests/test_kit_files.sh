@@ -30,7 +30,8 @@ case "$tools" in *Edit*|*Write*|"") bad "the kit reviewer cannot edit ($tools)" 
 
 has() { # has <text> <file>...: some file contains text
   local t=$1; shift
-  if cat "$@" 2>/dev/null | grep -qF -- "$t"; then ok "$* has $t"; else bad "$* has $t"; fi
+  # No grep -q: it would end cat early, and pipefail would call that a failure.
+  if cat "$@" 2>/dev/null | grep -F -- "$t" >/dev/null; then ok "$* has $t"; else bad "$* has $t"; fi
 }
 ship=$cp/commands/ship.md
 for t in 'git push -u origin' 'gh pr merge' '--merge'; do has "$t" "$ship"; done

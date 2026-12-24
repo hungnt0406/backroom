@@ -69,8 +69,9 @@ report the result in one or two lines. Delete the folder afterwards.
 ## 6. Write the spec
 
 Write `docs/tasks/<slug>/spec.md` with the sections below, in this order.
-Choose and draw its diagrams by the `spec-diagrams` skill. The concept picture is always there: move its source from step 1 and update it to match
-what was decided since. Each diagram is a `.drawio` source and its
+Choose and draw its diagrams by the `spec-diagrams` skill. The concept picture
+is always there: move its source from step 1 and update it to match what was
+decided since. Each diagram is a `.drawio` source and its
 `.drawio.svg` export in `docs/tasks/<slug>/images/`, named `<slug>-<kind>`.
 
 ```markdown

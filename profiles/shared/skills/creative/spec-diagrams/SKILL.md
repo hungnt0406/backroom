@@ -54,7 +54,8 @@ shows how the owner copes without the feature.
    look again until it is clean.
 4. Export the picture the spec shows:
    `drawio -x -f svg -e -b 10 -o <name>.drawio.svg <name>.drawio`
-5. Commit the `.drawio` and the `.drawio.svg` together with the spec.
+5. Keep the `.drawio`, even where the `drawio` skill says to delete the source
+   after an export. Commit it and the `.drawio.svg` together with the spec.
 
 If draw.io is not installed, tell the owner the diagrams could not be drawn and
 how to install it (`brew install --cask drawio` on macOS), and wait. Never go

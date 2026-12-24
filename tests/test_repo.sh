@@ -260,12 +260,14 @@ has templates/spec-template.md 'No change to the architecture.'
 has templates/spec-template.md '-architecture.drawio.svg'
 has templates/spec-template.md '-sequence-<flow>.drawio.svg'
 has templates/spec-template.md 'templates/diagrams/sequence.drawio'
-has templates/spec-template.md 'drawio -x -f svg -e -b 10'
 has profiles/pm/SOUL.md 'drawio skill'
 has profiles/pm/SOUL.md 'docs/superpowers/specs/images/'
 has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
 has templates/spec-template.md '-concept.drawio.svg'
-has templates/spec-template.md 'three or more parts talk'
+has templates/spec-template.md '<Always add the concept picture, Before and After'
+has templates/spec-template.md 'When three or more'
+has profiles/pm/SOUL.md 'Every spec'
+has profiles/pm/SOUL.md 'has a concept picture.'
 lacks templates/spec-template.md 'a mobile or desktop app'
 for f in templates/spec-template.md profiles/pm/SOUL.md claude-plugin/skills/backroom-kit-design/SKILL.md; do
   has "$f" 'spec-diagrams'
@@ -274,12 +276,17 @@ done
 sd=profiles/shared/skills/creative/spec-diagrams
 has "$sd/SKILL.md" 'name: spec-diagrams'
 has "$sd/SKILL.md" '| Three or more parts talk to each other | `-sequence-<flow>` |'
-has "$sd/SKILL.md" 'on without the concept picture.'
+has "$sd/SKILL.md" 'Every spec has a concept picture.'
+has "$sd/SKILL.md" '| What changes for me, and why? | Always, under Summary |'
+has "$sd/SKILL.md" 'and wait. Never go'
+has "$sd/SKILL.md" 'Keep the `.drawio`'
 for t in Concept 'User flow' Architecture State 'Screen sketch' 'Data model' '#dbeafe' 'concept-example.drawio' \
   'One question per diagram' 'nine boxes' 'Plain words' 'look at it' 'drawio -x -f svg -e -b 10' 'what to notice'; do has "$sd/SKILL.md" "$t"; done
 has "$sd/concept-example.drawio" '<mxfile'
 has templates/diagrams/sequence.drawio '<mxfile'
 has templates/diagrams/sequence.drawio 'umlLifeline'
+has templates/diagrams/sequence.drawio 'What happens when a user logs in?'
+lacks templates/diagrams/sequence.drawio 'POST'
 
 # claude-code-support: Claude Code denies everything opencode denies
 has claude/settings.json '"deny"'
