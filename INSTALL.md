@@ -35,9 +35,9 @@ Ask for these, one at a time:
 ./install.sh --project <path> --name <name> [--target hermes|claude|both]
 ```
 
-`--target` defaults to `hermes` for a new project. Use `claude` to run Backroom inside a Claude Code session instead (no Hermes, no Telegram token and no owner id; Claude Code must be installed and logged in, which only the person can do with `claude auth login`), or `both`. Ask the person which they want before you run it. A project keeps its target on later runs.
+`--target` defaults to `hermes` for a new project. Use `claude` for the Claude kit, the `/backroom:*` commands in Claude Code, instead (no Hermes, no Telegram token and no owner id; Claude Code must be installed and logged in, which only the person can do with `claude auth login`), or `both`. Ask the person which they want before you run it. A project keeps its target on later runs.
 
-If the person only wants the Claude Code plugin (`/backroom:pm` and the `/backroom:*` kit) in every repo, with no project, run `./install.sh --global` alone instead. It needs only Claude Code, installed and logged in, and asks for nothing in section 2.
+If the person only wants the Claude Code plugin (the `/backroom:*` kit) in every repo, with no project, run `./install.sh --global` alone instead. It needs only Claude Code, installed and logged in, and asks for nothing in section 2.
 
 To refresh every project already installed, with no new token, run `./install.sh` with no flags.
 

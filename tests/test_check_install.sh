@@ -87,25 +87,26 @@ cp bin/run-claude.sh "$H/profiles/developer-shop/bin/run-claude.sh"
 mkrepo_on_dev "$tmp/cs"
 printf 'cs %s\n' "$tmp/cs" >> "$H/backroom/projects"
 echo 'cs claude' >> "$H/backroom/targets"
-mkdir -p "$H/backroom/claude/plugin/.claude-plugin" "$tmp/home/.local/bin"
-cp claude/settings.json "$H/backroom/claude/settings.json"
-cp claude-plugin/pm.md "$H/backroom/claude/pm.md"
-cp claude-plugin/.claude-plugin/plugin.json "$H/backroom/claude/plugin/.claude-plugin/plugin.json"
-echo "$tmp/sp" > "$H/backroom/claude/superpowers-dir"
-echo "$PWD" > "$H/backroom/claude/backroom-home"
-cp bin/backroom-claude "$tmp/home/.local/bin/backroom-claude"
+kit="$H/backroom/claude/marketplace/backroom/commands"
+mkdir -p "$kit"
+cp claude-plugin/commands/init.md "$kit/init.md"
 out=$(run_check)
 expect ok   "shop: claude runner matches HEAD"
-expect ok   "cs: claude pm.md matches HEAD"
-expect ok   "cs: claude settings match HEAD"
-expect ok   "cs: backroom-claude matches HEAD"
+expect ok   "cs: claude kit matches HEAD"
+expect ok   "cs: the old Claude Code PM is gone"
 expect ok   "cs: dev branch exists"
 if grep -Fq 'cs: pm has a Telegram token' <<<"$out"; then bad "a claude project has no Hermes checks"; else ok "a claude project has no Hermes checks"; fi
-if grep -Fq 'shop: claude pm.md' <<<"$out"; then bad "a hermes project has no Claude Code checks"; else ok "a hermes project has no Claude Code checks"; fi
-echo '# edited' >> "$H/backroom/claude/pm.md"
+if grep -Fq 'shop: claude kit' <<<"$out"; then bad "a hermes project has no Claude Code checks"; else ok "a hermes project has no Claude Code checks"; fi
+echo '# edited' >> "$kit/init.md"
 out=$(run_check)
-expect FAIL "cs: claude pm.md matches HEAD"
-cp claude-plugin/pm.md "$H/backroom/claude/pm.md"
+expect FAIL "cs: claude kit matches HEAD"
+cp claude-plugin/commands/init.md "$kit/init.md"
+for f in "$kit/pm.md" "$H/backroom/claude/pm.md"; do
+  echo '# old' > "$f"
+  out=$(run_check)
+  expect FAIL "cs: the old Claude Code PM is gone"
+  rm "$f"
+done
 out=$(run_check)
 expect ok   "shop: developer runner matches HEAD"
 expect ok   "shop: developer runner is executable"
@@ -191,9 +192,8 @@ echo user > "$H/backroom/claude-global"
 export STUB_PLUGIN_LIST="$(pblock user '✔ enabled')"
 out=$(run_check)
 expect ok   "global: Claude Code plugin is installed (user)"
-expect ok   "global: claude pm.md matches HEAD"
-expect ok   "global: claude settings match HEAD"
-expect ok   "global: backroom-claude matches HEAD"
+expect ok   "global: claude kit matches HEAD"
+expect ok   "global: the old Claude Code PM is gone"
 if grep -Fq 'cp1: Claude Code plugin' <<<"$out"; then bad "a global install has no per-repo plugin check"; else ok "a global install has no per-repo plugin check"; fi
 if [ "$(sort -u "$tmp/plugin-pwd")" = "$tmp/home" ]; then ok "the global plugin is checked in the home folder"; else bad "the global plugin is checked in the home folder"; fi
 export STUB_PLUGIN_LIST="$(pblock local '✔ enabled')"
@@ -212,9 +212,8 @@ rm -f "$H/backroom/projects"
 out=$(run_check)
 case "$out" in *"INSTALL OK"*) ok "a global install with no registry is OK" ;; *) bad "a global install with no registry is OK: $out" ;; esac
 if grep -Fq 'No such file' <<<"$out"; then bad "a missing registry prints no error"; else ok "a missing registry prints no error"; fi
-echo 'claude-plugin edited' >> "$H/backroom/claude/settings.json"
+echo '# edited' >> "$kit/init.md"
 out=$(run_check)
-expect FAIL "global: claude settings match HEAD"
-cp claude/settings.json "$H/backroom/claude/settings.json"
+expect FAIL "global: claude kit matches HEAD"
 
 if [ "$fail" -eq 0 ]; then echo "check_install tests passed"; else exit 1; fi
