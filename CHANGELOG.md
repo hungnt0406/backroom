@@ -7,6 +7,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- `/backroom:flow [<slug>]` takes a designed feature to a clean review without you: it approves the spec, writes the plan, builds, then reviews and fixes until nothing blocks, for at most 5 reviews. It takes ordinary decisions itself and records them in `docs/tasks/<slug>/need-review/`; it stops and asks when a decision goes against your answers or spec, adds a dependency, risks data or weakens security. It never pushes. `/backroom:build` by itself is unchanged.
 - `/backroom:plan` has one reviewer try to break the plan before anything is built. Plain corrections go into the plan, and the owner is asked only about findings that need a decision. The model is the new `review-plan:` line under `## Models` (`inherit` when missing).
 - `/backroom:review <slug> --recheck`: after a fix, one reviewer checks the fixes, other paths to the same failure and new problems, instead of three reviewers on the whole diff. Large or design-changing fixes still get the full review.
 - `/backroom:build` has a deslop step after the builder and before the review: a fresh builder runs the new `backroom-kit-deslop` skill over the branch's code diff, removes AI slop without changing behaviour, reruns the tests and commits `refactor: deslop <slug>`. A failed pass is dropped (`git revert --no-edit` if it committed) and the build goes on to review. The skill is based on pstack's `deslop` (poteto).

@@ -122,4 +122,5 @@ or dropped and why). Commit with `docs: plan review for <slug>`.
 
 Do not ask for approval of the plan. Tell the owner it is ready, list the task
 titles, say what the plan review changed (or that it failed, and why), and say
-the next step is `/backroom:build <slug>`.
+the next step is `/backroom:build <slug>`, or `/backroom:flow <slug>` to build,
+review and fix until nothing blocks.

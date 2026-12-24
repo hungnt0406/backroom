@@ -86,6 +86,13 @@ mentions README.md 'Claude Code'
 mentions INSTALL.md '--target'
 mentions CHANGELOG.md 'claude-code/'
 
+# kit-flow: the docs describe /backroom:flow.
+mentions README.md '/backroom:flow'
+mentions CHANGELOG.md '/backroom:flow [<slug>]'
+mentions docs/usage.md '/backroom:flow [<slug>]'
+mentions docs/usage.md 'at most 5 rounds'
+mentions docs/usage.md 'Waiting for the owner'
+
 # Every draw.io image a spec shows (a line that starts with ![) exists, has its source next to it, and embeds its diagram.
 for f in docs/superpowers/specs/*.md; do
   for l in $(grep -oE '^!\[[^]]*\]\(images/[^) ]+\.drawio\.svg\)' "$f" | sed -E 's/^.*\]\(//; s/\)$//'); do

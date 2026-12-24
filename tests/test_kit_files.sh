@@ -94,6 +94,9 @@ flow_has() { # flow_has <heading prefix> <text>...: the section holds every text
   done
 }
 has '$ARGUMENTS' "$fl"
+for f in commands/design.md commands/plan.md skills/backroom-kit-design/SKILL.md skills/backroom-kit-plan/SKILL.md; do
+  has '`/backroom:flow <slug>`' "$cp/$f"
+done
 flow_has '1. ' 'Slug: as given' 'the feature being designed in this session' "current branch's \`feature/<slug>\`" 'otherwise ask' \
   '`git status --porcelain` prints nothing' 'backroom-kit-models" <worktree> build' 'Waiting for the owner' \
   'does not start with `Approved`: do "Approve"' 'whichever row below matches' 'ends `VERDICT: PASS`' \
