@@ -127,8 +127,8 @@ dependency. `install.sh` already copies every file in `claude-plugin/commands`.
 
 - **FR-001** The flow must pick its start point from the feature's files and
   commits, and say which one it picked.
-- **FR-002** The slug is the argument, else the current branch's
-  `feature/<slug>`, else the design under way in this session; otherwise it asks.
+- **FR-002** The slug is the argument, else the feature being designed in this
+  session, else the current branch's `feature/<slug>`; otherwise it asks.
 - **FR-003** After the open design questions are answered, the flow must not ask
   the owner anything except at a stop.
 - **FR-004** It must run at most 5 reviews in one run, and never end on a fix
@@ -144,9 +144,10 @@ dependency. `install.sh` already copies every file in `claude-plugin/commands`.
   edit the feature's code itself.
 - **FR-009** `/backroom:design` and `/backroom:plan` must name `/backroom:flow`
   as a next step, and the README, usage guide and changelog must describe it.
-- **FR-010** The `review-spec` and `review-break-it` models are
-  `cliproxy/gpt-6.2-sol`, both in this repo's `AGENTS.md` and in the defaults
-  `/backroom:init` writes. The usage guide shows the same defaults. Repos that
+- **FR-010** The `review-spec` and `review-break-it` defaults `/backroom:init`
+  writes are `cliproxy/gpt-6.2-sol`. The usage guide shows the same defaults. This
+  repo's own `AGENTS.md` uses `opus` for `review-plan`, `review-spec` and
+  `review-break-it` for now, because `gpt-6.2-sol` is rate limited. Repos that
   already have a `## Models` section keep theirs.
 
 ## Failure handling

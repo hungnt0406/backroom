@@ -9,7 +9,7 @@ Test command: `bash tests/run.sh` from the repo root. It must print `ALL PASSED`
 ### How it is called
 
 ```
-/backroom:flow            the current branch's feature, or the design under way
+/backroom:flow            the design under way, or the current branch's feature
 /backroom:flow kit-flow   a named feature
 ```
 
@@ -53,8 +53,8 @@ owner nothing except the open design questions in section 1 and at a stop.
 
 ## 1. Pick the start point
 
-Slug: as given, else the current branch's `feature/<slug>`, else the feature
-being designed in this session; otherwise ask. Worktree: the current checkout if
+Slug: as given, else the feature being designed in this session, else the
+current branch's `feature/<slug>`; otherwise ask. Worktree: the current checkout if
 it is on `feature/<slug>`, else `.worktrees/feature/<slug>`. Everything below
 happens there.
 
@@ -242,7 +242,8 @@ Never push, merge, open a pull request or rewrite history.
   without the others. Work test-first, one section at a time. The checks look
   inside the section that owns the rule:
   - frontmatter description, by adding `flow` to the existing command list;
-  - section 1: each start row, the clean-tree check, the build model check,
+  - section 1: the slug order (the design under way before the current branch),
+    each start row, the clean-tree check, the build model check,
     `Waiting for the owner`, a draft spec approved whichever row matches,
     `/backroom:design` (stories 1.4, 2.1, 2.2);
   - section 2: the approved status line, that section 8 is skipped, open
@@ -286,8 +287,8 @@ Model: opus (the owner asked not to use `gpt-6.2-sol`, which was rate limited; i
 run was stopped before a verdict). Verdict: `VERDICT: BLOCKING 1`.
 
 1. Blocking: with no slug given, the current branch wins over the feature just
-   designed, so the flow could approve and build another feature. Waiting for the
-   owner.
+   designed, so the flow could approve and build another feature. Decided by the
+   owner: the feature being designed comes first. FR-002 changed to match.
 2. Minor: a draft spec that already has a plan was built without approval. Fixed.
 3. Minor: a decision that changes finished work, or is answered in a later run,
    might not reach the next builder. Fixed.
