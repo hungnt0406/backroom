@@ -11,7 +11,7 @@ front() { sed -n '1{/^---$/!q;};1d;/^---$/q;p' "$1"; } # front <file>: its YAML 
 fm() { front "$1" | sed -n "s/^$2:[[:space:]]*//p" | head -n 1; } # fm <file> <key>
 
 kit_files=
-for c in init design plan build review e2e ship tend; do
+for c in init design plan flow build review e2e ship tend; do
   f=$cp/commands/$c.md; kit_files="$kit_files $f"
   if [ -f "$f" ] && [ "$(head -n 1 "$f")" = "---" ] && [ -n "$(fm "$f" description)" ]; then
     ok "command $c has a description"; else bad "command $c has a description"; fi
@@ -48,7 +48,7 @@ for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-re
   has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
 done
 for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp/agents/backroom-kit-builder.md; done
-for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.1-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.1-sol'; do
+for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.2-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.2-sol'; do
   has "$t" $cp/commands/init.md
 done
 # Diagrams in specs: whole rules, each in its own section, so a reversed one fails.
@@ -99,6 +99,57 @@ n_review=$(grep -n '^## 4\. Hand off to review' "$b" | cut -d: -f1)
 if [ -n "$n_builder" ] && [ -n "$n_deslop" ] && [ -n "$n_review" ] && [ "$n_builder" -lt "$n_deslop" ] && [ "$n_deslop" -lt "$n_review" ]; then
   ok "build runs deslop after the builder and before review"; else bad "build runs deslop after the builder and before review"; fi
 has 'Work: Deslop' $cp/agents/backroom-kit-builder.md
+fl=$cp/commands/flow.md
+flow_section() { # flow_section <heading prefix>: that section of flow.md on one line, up to the next "## " heading
+  awk -v h="## $1" 'index($0,h)==1{p=1;print;next} p&&/^## /{exit} p' "$fl" 2>/dev/null | tr -s '\n ' ' '
+}
+flow_has() { # flow_has <heading prefix> <text>...: the section holds every text, in this order
+  local h=$1 rest t; shift
+  rest=$(flow_section "$h")
+  for t in "$@"; do
+    case "$rest" in *"$t"*) ok "flow section $h has $t"; rest=${rest#*"$t"} ;; *) bad "flow section $h has $t (in order)" ;; esac
+  done
+}
+has '$ARGUMENTS' "$fl"
+for f in commands/design.md commands/plan.md skills/backroom-kit-design/SKILL.md skills/backroom-kit-plan/SKILL.md; do
+  has '`/backroom:flow <slug>`' "$cp/$f"
+done
+flow_has '1. ' 'Slug: as given' 'the feature being designed in this session' "current branch's \`feature/<slug>\`" 'otherwise ask' \
+  '`git status --porcelain` prints nothing' 'backroom-kit-models" <worktree> build' 'Waiting for the owner' \
+  'does not start with `Approved`: do "Approve"' 'whichever row below matches' 'ends `VERDICT: PASS`' \
+  'take the first row that matches, and tell the owner which one' '| `review.md` | section 5' \
+  '| `plan.md` with a `## Plan review` section | section 4 |' '| `plan.md` without one | the plan review (section 2), then section 4 |' \
+  '| `spec.md` | section 2, from "Plan" |' '| A design under way in this session' \
+  '| None of these | change nothing, say to run `/backroom:design` first, and stop |'
+flow_has '2. ' backroom-kit-design 'ask everything still open' 'wait for the answers' 'NEEDS CLARIFICATION' \
+  'Skip section 8: do not ask for approval' 'first ask any question still open' \
+  '**Status:** Approved by the owner through /backroom:flow, YYYY-MM-DD' 'docs: approve the spec for <slug>' \
+  backroom-kit-plan 'sections 1 to 4' 'use section 3 below instead'
+flow_has '3. ' '**hard stop**' 'contradicts an answer the owner gave or the spec they approved' 'adds a dependency' \
+  'risks losing or corrupting data' 'weakens security' 'When unsure, it is a hard stop' \
+  'docs/tasks/<slug>/need-review/YYYY-MM-DD-<topic>.md' 'take the option you would recommend' 'docs: decide <topic> for <slug>' \
+  'new task at the end of the plan' 'write `Waiting for the owner` under **Decision**' \
+  'Retry: the last builder stopped for a decision: <reason>' 'Save a new start commit after the `docs: decide` commit' \
+  '`Decisions: <paths of the decided records>`' 'The same deviation again after its decision is a hard stop'
+flow_has '4. ' 'commands/build.md' 'steps 1, 2 and 3 only' 'Never its step 4' '`OUTCOME: DEVIATION`: use section 3' \
+  'git log --diff-filter=A --format=%H -- docs/tasks/<slug>/plan.md' "git log --oneline <that commit>..HEAD -- . ':!docs/tasks/<slug>'" \
+  'Retry: an earlier run stopped before the plan was finished.' 'Tasks already committed stay done.' \
+  'No new commit is fine only when the builder names, for every plan task, the commit'
+# The steps of build.md that the flow names.
+for t in '## 1. Check the inputs' '## 2. Start one builder' '## 3. Deslop' '## 4. Hand off to review'; do has "$t" "$b"; done
+flow_has '5. ' 'at most 5 rounds' 'Count from 1 in every run' backroom-kit-review 'is run once more before the report is written' \
+  'Round <r> of 5: <PASS or BLOCKING n>' 'Take the first that applies' '- `VERDICT: PASS`: stop. Commit nothing more' \
+  '- A reviewer crashed twice: stop. Never send a builder to fix a crash' '- A blocking finding is still open after two fix attempts' \
+  '- This was round 5: stop, with no further fix' '- Otherwise fix, then start the next round' \
+  '**Fix.**' 'Work: Fix exactly these reviewer findings, nothing else:' 'word for word' 'failing tests or e2e' 'scenarios with no evidence' \
+  'Never run deslop again' '**Starting from an earlier review.**' 'git diff --name-only <reviewed>..HEAD' 'start with round 1' \
+  'say the next step is `/backroom:ship <slug>`' '- Otherwise: start with a fix, then round 1'
+flow_has '6. ' 'the rounds used' 'why the flow stopped' 'what still blocks' 'the minor findings' deslop 'the plan went unreviewed' \
+  'any commit that no review has checked' '`git status --porcelain` prints' 'docs/tasks/<slug>/need-review/' '`/backroom:ship <slug>` after a PASS'
+flow_has Never 'Never push, merge, open a pull request or rewrite history.'
+for t in 'git push' 'gh pr' 'git merge'; do
+  if [ ! -f "$fl" ] || grep -qF "$t" "$fl"; then bad "flow has no $t"; else ok "flow has no $t"; fi
+done
 # shellcheck disable=SC2086
 if grep -lF 'docs/superpowers/decisions' $kit_files 2>/dev/null | grep -q .; then
   bad "no kit file points at docs/superpowers/decisions"; else ok "no kit file points at docs/superpowers/decisions"; fi
