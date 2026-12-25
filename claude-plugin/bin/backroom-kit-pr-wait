@@ -12,7 +12,10 @@ once=0 timeout=540
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --once) once=1 ;;
-    --timeout) [ "$#" -ge 2 ] || usage; case "$2" in ''|*[!0-9]*) usage ;; esac; timeout=$2; shift ;;
+    --timeout) [ "$#" -ge 2 ] || usage; case "$2" in ''|*[!0-9]*) usage ;; esac
+      timeout=$2; shift
+      while [ "${#timeout}" -gt 1 ] && [ "${timeout#0}" != "$timeout" ]; do timeout=${timeout#0}; done # decimal, not octal
+      [ "${#timeout}" -le 9 ] || timeout=999999999 ;;
     *) usage ;;
   esac
   shift
@@ -31,6 +34,20 @@ jstr() { # jstr <text>: a JSON string literal
   local s=$1
   s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\r'/\\r}; s=${s//$'\t'/\\t}
   printf '"%s"' "$s"
+}
+tsv_dec() { # tsv_dec <field>: undoes jq's @tsv escapes (\t \n \r \\) into $dec; any other backslash stays
+  local s=$1 c; dec=
+  while [[ $s == *\\* ]]; do
+    dec+=${s%%\\*}; s=${s#*\\}; c=${s:0:1}
+    case "$c" in
+      t) dec+=$'\t'; s=${s:1} ;;
+      n) dec+=$'\n'; s=${s:1} ;;
+      r) dec+=$'\r'; s=${s:1} ;;
+      \\) dec+='\'; s=${s:1} ;;
+      *) dec+='\' ;;
+    esac
+  done
+  dec+=$s
 }
 emit() { # emit <verdict> <kind> <exit code> [error]
   printf '{"verdict":"%s","kind":"%s","pr":%s,"head":%s,"failed":[%s],"pending":[%s],"threads":[%s],"ignored":[%s],"error":%s}\n' \
@@ -61,7 +78,7 @@ perm_of() { # perm_of <login>: sets $perm to one of admin maintain write triage 
 
 # shortcut: reads the first 100 commits, threads and comments per thread, upgrade when a PR has more.
 read_state() { # read_state: reads the PR into the globals; returns 1 on a gh failure ($err has the reason)
-  local line r cout crc name bucket link workflow run_id earlier who json author last p
+  local line r cout crc name bucket link workflow run_id earlier who json author last p d_name d_link d_wf
   local n_failed= n_pending= n_threads= n_ignored= prevpass= prevfetched=0 tout
   local s_state s_draft s_base s_merge s_dec s_head s_prev
   line=$(gh pr view "$url" --json state,isDraft,baseRefName,mergeable,reviewDecision,headRefOid,commits \
@@ -88,18 +105,19 @@ read_state() { # read_state: reads the PR into the globals; returns 1 on a gh fa
       bucket=${r%%"$tab"*}; r=${r#*"$tab"}
       link=${r%%"$tab"*}; workflow=${r#*"$tab"}
       case "$bucket" in
-        pending) n_pending="${n_pending:+$n_pending,}$(jstr "$name")" ;;
+        pending) tsv_dec "$name"; n_pending="${n_pending:+$n_pending,}$(jstr "$dec")" ;;
         fail|cancel)
           run_id=
           case "$link" in */runs/[0-9]*) run_id=${link#*/runs/}; run_id=${run_id%%[!0-9]*} ;; esac
           if [ -n "$s_prev" ] && [ "$prevfetched" -eq 0 ]; then
             prevpass=$(gh api "repos/$owner/$repo/commits/$s_prev/check-runs" \
-              --jq '.check_runs[]|select(.conclusion=="success")|.name' 2>"$errf" </dev/null) || { gh_err; return 1; }
+              --jq '.check_runs[]|select(.conclusion=="success")|[.name]|@tsv' 2>"$errf" </dev/null) || { gh_err; return 1; }
             prevfetched=1
           fi
           earlier=false
           if [ -n "$prevpass" ] && printf '%s\n' "$prevpass" | grep -Fxq -- "$name"; then earlier=true; fi
-          n_failed="${n_failed:+$n_failed,}{\"name\":$(jstr "$name"),\"link\":$(jstr "$link"),\"workflow\":$(jstr "$workflow"),\"run_id\":$(jstr "$run_id"),\"earlier_pass\":$earlier}"
+          tsv_dec "$name"; d_name=$dec; tsv_dec "$link"; d_link=$dec; tsv_dec "$workflow"; d_wf=$dec
+          n_failed="${n_failed:+$n_failed,}{\"name\":$(jstr "$d_name"),\"link\":$(jstr "$d_link"),\"workflow\":$(jstr "$d_wf"),\"run_id\":$(jstr "$run_id"),\"earlier_pass\":$earlier}"
           ;;
       esac
     done <<< "$cout"

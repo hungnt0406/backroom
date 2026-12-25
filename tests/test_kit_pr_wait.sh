@@ -96,6 +96,32 @@ expect "no checks is READY after a second read" 0 '.verdict=="READY"'
 [ "$(cat "$FAKE/checks-n")" -eq 2 ] && ok "no checks was read twice" || bad "no checks was read twice: $(cat "$FAKE/checks-n")"
 reset; echo 2 > "$FAKE/view-fails"; run; expect "two gh failures are retried" 0 '.verdict=="READY"'
 reset; echo 3 > "$FAKE/view-fails"; run; expect "three gh failures are BLOCKER query" 3 '.kind=="query" and (.error|test("502"))'
+jq_str() { jq -n --arg s "$1" '$s'; } # jq_str <text>: a jq string literal
+failed_check() { # failed_check <name> <workflow> <passing name on the previous head>: one failed check
+  reset
+  jq -n -c --arg n "$1" --arg w "$2" '[{name:$n,bucket:"fail",link:"https://github.com/o/r/actions/runs/42/job/9",workflow:$w}]' > "$FAKE/checks.json"
+  echo 1 > "$FAKE/checks.rc"
+  jq -n -c --arg n "$3" '{check_runs:[{name:$n,conclusion:"success"}]}' > "$FAKE/runs.json"
+}
+tab=$'\t'; nl=$'\n'
+failed_check "test${tab}unit" "ci\\x${nl}z" "test${tab}unit"; run
+expect "tab in a check name and newline/backslash in a workflow come back as they were" 3 \
+  '.failed[0].name=='"$(jq_str "test${tab}unit")"' and .failed[0].workflow=='"$(jq_str "ci\\x${nl}z")"' and .failed[0].earlier_pass==true'
+failed_check "a${nl}b" ci "a${nl}b"; run
+expect "newline in a check name matches its earlier pass" 3 '.failed[0].name=='"$(jq_str "a${nl}b")"' and .failed[0].earlier_pass==true'
+failed_check 'a\tb' ci "a${tab}b"; run
+expect "backslash-t in a check name is not a tab" 3 '.failed[0].name=="a\\tb" and .failed[0].earlier_pass==false'
+failed_check 'a\tb' ci 'a\tb'; run
+expect "backslash-t in a check name matches its own earlier pass" 3 '.failed[0].name=="a\\tb" and .failed[0].earlier_pass==true'
+failed_check 'a\\' ci 'a\\'; run
+expect "trailing backslashes in a check name survive" 3 '.failed[0].name=="a\\\\" and .failed[0].earlier_pass==true'
+reset; jq -n -c --arg n "p${tab}q${nl}" '[{name:$n,bucket:"pending",link:"",workflow:"ci"}]' > "$FAKE/checks.json"; echo 8 > "$FAKE/checks.rc"
+run --once; expect "tab and trailing newline in a pending check name come back as they were" 4 '.pending[0]=='"$(jq_str "p${tab}q${nl}")"
+reset; echo '[{"name":"test","bucket":"pending","link":"","workflow":"ci"}]' > "$FAKE/checks.json"; echo 8 > "$FAKE/checks.rc"
+run --once --timeout 09; expect "leading-zero timeout 09 is decimal" 4 '.verdict=="WAITING"'
+[ ! -s "$tmp/err" ] && ok "leading-zero timeout prints nothing on stderr" || bad "leading-zero timeout stderr: $(cat "$tmp/err")"
+run --timeout 00; expect "timeout 00 is TIMEOUT" 5 '.verdict=="TIMEOUT"'
+run --once --timeout 99999999999999999999999; expect "an oversized timeout is still a verdict" 4 '.verdict=="WAITING"'
 for args in "" "$tmp/wt" "$tmp/wt notaurl" "$tmp/nope $URL" "$tmp/wt $URL --timeout x" "$tmp/wt $URL --bogus"; do
   # shellcheck disable=SC2086
   bash "$pw" $args >/dev/null 2>&1; r=$?
