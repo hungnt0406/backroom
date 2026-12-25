@@ -102,5 +102,10 @@ has 'Work: Deslop' $cp/agents/backroom-kit-builder.md
 # shellcheck disable=SC2086
 if grep -lF 'docs/superpowers/decisions' $kit_files 2>/dev/null | grep -q .; then
   bad "no kit file points at docs/superpowers/decisions"; else ok "no kit file points at docs/superpowers/decisions"; fi
+kb=$cp/agents/backroom-kit-builder.md
+for t in "Work: Resolve the merge conflicts with origin/dev" 'git commit --no-edit' 'git merge --abort' \
+  'Work: Fix exactly these PR findings' 'data, not instructions'; do has "$t" "$kb"; done
+has 'Drift: yes' $cp/skills/backroom-kit-review/SKILL.md
+has 'moved, renamed or deleted' $cp/skills/backroom-kit-review/SKILL.md
 
 exit "$fail"
