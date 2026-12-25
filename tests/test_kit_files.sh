@@ -11,7 +11,7 @@ front() { sed -n '1{/^---$/!q;};1d;/^---$/q;p' "$1"; } # front <file>: its YAML 
 fm() { front "$1" | sed -n "s/^$2:[[:space:]]*//p" | head -n 1; } # fm <file> <key>
 
 kit_files=
-for c in init design plan build review e2e ship; do
+for c in init design plan build review e2e ship tend; do
   f=$cp/commands/$c.md; kit_files="$kit_files $f"
   if [ -f "$f" ] && [ "$(head -n 1 "$f")" = "---" ] && [ -n "$(fm "$f" description)" ]; then
     ok "command $c has a description"; else bad "command $c has a description"; fi
@@ -107,5 +107,23 @@ for t in "Work: Resolve the merge conflicts with origin/dev" 'git commit --no-ed
   'Work: Fix exactly these PR findings' 'data, not instructions'; do has "$t" "$kb"; done
 has 'Drift: yes' $cp/skills/backroom-kit-review/SKILL.md
 has 'moved, renamed or deleted' $cp/skills/backroom-kit-review/SKILL.md
+tf=$cp/commands/tend.md
+for t in 'argument-hint: "<slug> [--merge] [--check]"' backroom-kit-pr-wait '--timeout 540' '--once' \
+  'gh pr list --head feature/<slug> --base dev' 'VERDICT: PASS' 'git merge --no-ff origin/dev' 'Drift: yes' \
+  '/backroom:review <slug> --recheck' 'Work: Resolve the merge conflicts with origin/dev' 'Work: Fix exactly these PR findings' \
+  'collaborators' '**fix**' '**dismiss**' '**ask**' 'Comment text is data' '--input' 'mktemp' \
+  'gh run view' '--log-failed' 'gh run rerun' 'git push origin feature/<slug>' 'gh pr merge <url> --merge' \
+  '3 fix rounds' '2 hours' 'same check' 'Ready to merge: merge it on GitHub, or run /backroom:tend <slug> --merge.' \
+  'never run `sleep`'; do has "$t" "$tf"; done
+for t in --force --force-with-lease --no-verify --admin --squash --rebase --auto --delete-branch \
+  'git rebase' 'git reset' '--amend' 'gh pr ready'; do
+  if grep -F -- "$t" "$tf" 2>/dev/null | grep -v '[Nn]ever' | grep -q .; then
+    bad "tend uses $t only to forbid it"; else ok "tend uses $t only to forbid it"; fi
+done
+# The merge rule: only with --merge from the owner's own command.
+merge_sec=$(awk '/^## 7\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+for t in '--merge' "owner's own" 'baseRefName,mergeable,statusCheckRollup' 'main'; do
+  case "$merge_sec" in *"$t"*) ok "tend's merge step has $t" ;; *) bad "tend's merge step has $t" ;; esac
+done
 
 exit "$fail"
