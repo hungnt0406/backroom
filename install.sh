@@ -306,7 +306,7 @@ assemble_marketplace() {
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
   bin/run-claude.sh claude/settings.json claude-plugin/.claude-plugin/plugin.json \
-  claude-plugin/bin/backroom-kit-models claude-plugin/bin/backroom-kit-review \
+  claude-plugin/bin/backroom-kit-models claude-plugin/bin/backroom-kit-review claude-plugin/bin/backroom-kit-pr-wait \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
   git -C "$HOME_REPO" cat-file -e "$REF:$f" || { echo "install.sh: $REF has no $f" >&2; exit 1; }

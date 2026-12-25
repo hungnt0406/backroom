@@ -1,5 +1,5 @@
 ---
-description: Take a designed feature to a clean review without the owner, in at most 5 review rounds; --ship then opens the pull request to dev, --merge merges it (Backroom kit)
+description: Take a designed feature to a clean review without the owner, in at most 5 review rounds; --ship then runs /backroom:ship, --merge is passed on to it (Backroom kit)
 argument-hint: "[<slug>] [--ship [--merge]]"
 ---
 # /backroom:flow
@@ -162,15 +162,15 @@ run `git diff --name-only <reviewed>..HEAD`. Take the first that applies:
 ## 6. Ship, with `--ship` only
 
 Without `--ship`, skip this section. With it, run this only after a `VERDICT: PASS`:
-the flag is the owner's request to push the feature branch and open its pull
-request to `dev`. `--merge` is the owner's request to merge that one pull request too.
+the flag is the owner's request to run `/backroom:ship <slug>`. `--merge` is the
+owner's own flag too: pass it on to ship, which passes it on to `/backroom:tend`.
+Without it, nothing is merged.
 
-Read `${CLAUDE_PLUGIN_ROOT}/commands/ship.md` and follow its sections 1 and 2 for
-this slug, then take the CI status as its section 3 says. Only with `--merge`, follow
-its section 4 as `/backroom:ship <slug> --merge` does. Do not ask about the worktree; keep it.
+Read `${CLAUDE_PLUGIN_ROOT}/commands/ship.md` and follow its sections 1 to 3 for this
+slug, tend included. Do not ask about the worktree; keep it.
 
-If a check fails, or the push, the pull request or the merge does, stop and report
-it with the output; do not fix it. Once the owner has,
+If a ship check fails, or ship or tend stops without finishing, stop and report it
+with the output. Do not fix a failed ship check. Once the owner has,
 `/backroom:flow <slug> --ship` tries again (with `--merge` if it was given), and
 reviews first if the branch changed.
 
@@ -186,12 +186,10 @@ At every stop after section 1, tell the owner:
 - what `git status --porcelain` prints, if anything: these edits must be committed
   or discarded before the flow can carry on;
 - each record in `docs/tasks/<slug>/need-review/`: its path and what was decided;
-- with `--ship`: the pull request's link, its CI status and, with `--merge`, the merge
-  commit; or which check or command
-  failed and why;
-- the next step: `/backroom:ship <slug>` after a PASS that was not shipped; after a
-  shipped but not merged one, merging is the owner's call; else what the owner must
-  decide, and that `/backroom:flow <slug>` carries on.
+- with `--ship`: which ship check failed and why, or tend's own report (its section 8);
+- the next step: `/backroom:ship <slug>` after a PASS that was not shipped; what
+  tend's report says after one that was; else what the owner must decide, and that
+  `/backroom:flow <slug>` carries on.
 
 ## Never
 

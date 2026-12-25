@@ -41,7 +41,7 @@ Backroom has two places to run Claude Code, next to opencode. The designs are in
 
 `claude/settings.json` is the deny list for the Hermes developer's Claude Code runs. It denies what `opencode.json` denies (`sudo`, `git push`, `rm -rf /*`, `rm -rf ~*`, and reading or editing `~/.ssh` and `~/.hermes`), and a test fails if the two drift apart. Every run passes it with `--settings`, so it holds in bypass mode and inside subagents.
 
-It does not apply to the kit, which runs with the owner's own Claude Code settings. The kit pushes only in `/backroom:ship` and `/backroom:flow --ship`: the feature branch, by name, with no force. Nothing in Backroom enforces that; [branch protection](setup.md#protect-main-and-dev-on-github) does. Each project's harness choice is its target, kept in `$HERMES_HOME/backroom/targets` (see [setup](setup.md#hermes-claude-code-or-both)).
+It does not apply to the kit, which runs with the owner's own Claude Code settings. The kit pushes only in `/backroom:ship` (which `/backroom:flow --ship` runs) and `/backroom:tend`: the feature branch, by name, with no force. Nothing in Backroom enforces that; [branch protection](setup.md#protect-main-and-dev-on-github) does. Each project's harness choice is its target, kept in `$HERMES_HOME/backroom/targets` (see [setup](setup.md#hermes-claude-code-or-both)).
 
 ## Task lifecycle
 

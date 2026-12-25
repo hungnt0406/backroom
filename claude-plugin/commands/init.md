@@ -31,11 +31,11 @@ Run `<test command>` from the repo root. It must pass.
 
 - Each feature gets one branch, `feature/<slug>`, created from `origin/dev`,
   in the worktree `.worktrees/feature/<slug>`.
-- Only `/backroom:ship` and `/backroom:flow --ship` push, and only the feature
+- Only `/backroom:ship` and `/backroom:tend` push, and only the feature
   branch. Nothing is ever force-pushed, and nothing is committed to `main` or
-  `dev` directly.
-- The owner merges pull requests into `dev`, or asks for it, for example with
-  `--merge` on either command.
+  `dev` directly. `/backroom:flow --ship` runs `/backroom:ship`.
+- The owner merges pull requests into `dev`, or passes `--merge` to
+  `/backroom:ship`, `/backroom:tend` or `/backroom:flow --ship`.
 
 ## Conventions
 

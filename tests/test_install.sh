@@ -1063,8 +1063,8 @@ done
 grep -q '"name": *"backroom-local"' "$m/.claude-plugin/marketplace.json" && ok "marketplace is backroom-local" || bad "marketplace is backroom-local"
 grep -Fq '"source":"./backroom"' "$m/.claude-plugin/marketplace.json" && ok "marketplace points at the plugin folder" || bad "marketplace points at the plugin folder"
 # remove-claude-pm: the kit is the only Claude Code flow. No PM, no launcher, no push guard.
-[ "$(ls "$pl/commands" | tr '\n' ' ')" = "build.md design.md e2e.md flow.md init.md plan.md review.md ship.md " ] \
-  && ok "the plugin has exactly the eight kit commands" || bad "the plugin has exactly the eight kit commands: $(ls "$pl/commands")"
+[ "$(ls "$pl/commands" | tr '\n' ' ')" = "build.md design.md e2e.md flow.md init.md plan.md review.md ship.md tend.md " ] \
+  && ok "the plugin has exactly the nine kit commands" || bad "the plugin has exactly the nine kit commands: $(ls "$pl/commands")"
 [ "$(ls "$pl/agents" | tr '\n' ' ')" = "backroom-kit-builder.md backroom-kit-reviewer.md " ] \
   && ok "the plugin has exactly the two kit subagents" || bad "the plugin has exactly the two kit subagents: $(ls "$pl/agents")"
 for f in hooks bin/backroom-project backroom.conf; do
@@ -1077,14 +1077,14 @@ v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json"
 case "$v" in 1.0.0+*) ok "plugin version names the install commit ($v)" ;; *) bad "plugin version names the install commit ($v)" ;; esac
 [ ! -e "$c/plugin" ] && ok "the old plugin folder is gone" || bad "the old plugin folder is gone"
 [ -f "$pl/skills/brainstorming/.installed-by-backroom" ] && ok "a bundled superpowers skill is marked" || bad "a bundled superpowers skill is marked"
-for f in commands/init.md commands/design.md commands/plan.md commands/flow.md commands/build.md commands/review.md commands/e2e.md commands/ship.md \
+for f in commands/init.md commands/design.md commands/plan.md commands/flow.md commands/build.md commands/review.md commands/e2e.md commands/ship.md commands/tend.md \
   agents/backroom-kit-builder.md agents/backroom-kit-reviewer.md; do
   if [ -s "$pl/$f" ]; then ok "plugin has kit file $f"; else bad "plugin has kit file $f"; fi
 done
 for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation spec-diagrams; do
   if [ -s "$pl/skills/$s/SKILL.md" ] && [ -f "$pl/skills/$s/.installed-by-backroom" ]; then ok "plugin has marked kit skill $s"; else bad "plugin has marked kit skill $s"; fi
 done
-[ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
+[ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && [ -x "$pl/bin/backroom-kit-pr-wait" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
 cmp -s claude-plugin/commands/ship.md "$pl/commands/ship.md" && ok "kit commands are copied as they are" || bad "kit commands are copied as they are"
 # A kit skill or command that clashes with another plugin name stops the install before any change.
 kit_clash() { # kit_clash <ref> <path> <expected message>: a ref adding <path> stops the install

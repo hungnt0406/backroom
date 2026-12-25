@@ -11,7 +11,7 @@ front() { sed -n '1{/^---$/!q;};1d;/^---$/q;p' "$1"; } # front <file>: its YAML 
 fm() { front "$1" | sed -n "s/^$2:[[:space:]]*//p" | head -n 1; } # fm <file> <key>
 
 kit_files=
-for c in init design plan flow build review e2e ship; do
+for c in init design plan flow build review e2e ship tend; do
   f=$cp/commands/$c.md; kit_files="$kit_files $f"
   if [ -f "$f" ] && [ "$(head -n 1 "$f")" = "---" ] && [ -n "$(fm "$f" description)" ]; then
     ok "command $c has a description"; else bad "command $c has a description"; fi
@@ -48,7 +48,7 @@ for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-re
   has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
 done
 for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp/agents/backroom-kit-builder.md; done
-for t in 'Only `/backroom:ship` and `/backroom:flow --ship` push' 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.2-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.2-sol'; do
+for t in '`/backroom:flow --ship` runs `/backroom:ship`' 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.2-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.2-sol'; do
   has "$t" $cp/commands/init.md
 done
 # Diagrams in specs: whole rules, each in its own section, so a reversed one fails.
@@ -144,24 +144,79 @@ flow_has '5. ' 'at most 5 rounds' 'Count from 1 in every run' backroom-kit-revie
   '**Fix.**' 'Work: Fix exactly these reviewer findings, nothing else:' 'word for word' 'failing tests or e2e' 'scenarios with no evidence' \
   'Never run deslop again' '**Starting from an earlier review.**' 'git diff --name-only <reviewed>..HEAD' 'start with round 1' \
   'The last line is `VERDICT: PASS`: go to section 6' '- Otherwise: start with a fix, then round 1'
-flow_has '6. ' 'Without `--ship`, skip this section' 'only after a `VERDICT: PASS`' 'commands/ship.md' 'sections 1 and 2' \
-  'the CI status' 'Only with `--merge`, follow its section 4' 'If a check fails' 'do not fix it' '`/backroom:flow <slug> --ship` tries again'
+flow_has '6. ' 'Without `--ship`, skip this section' 'only after a `VERDICT: PASS`' 'pass it on to ship' 'Without it, nothing is merged' \
+  'commands/ship.md' 'sections 1 to 3' 'tend included' 'If a ship check fails' 'Do not fix a failed ship check' '`/backroom:flow <slug> --ship` tries again'
 flow_has '7. ' 'the rounds used' 'why the flow stopped' 'what still blocks' 'the minor findings' deslop 'the plan went unreviewed' \
-  'any commit that no review has checked' '`git status --porcelain` prints' 'docs/tasks/<slug>/need-review/' 'the pull request' '`/backroom:ship <slug>` after a PASS'
+  'any commit that no review has checked' '`git status --porcelain` prints' 'docs/tasks/<slug>/need-review/' "tend's own report" '`/backroom:ship <slug>` after a PASS'
 flow_has Never 'Never merge without `--merge`, and then only into `dev`' 'never rewrite history' 'Never push or open a pull request without `--ship`'
-# ship --merge: the owner's flag is the request to merge, into dev only, after the checks finish.
-merge_step=$(awk '/^## 4\. Merging/{p=1;print;next} p&&/^## /{exit} p' "$ship" 2>/dev/null | tr -s '\n ' ' ')
-for t in '`--merge` on this command' 'gh pr checks <url> --watch' '30 minutes' 'in the background' 'When none is listed, look again after 30 seconds' 'whether or not the repo has workflows' \
-  'Read this after the wait' '`UNKNOWN`' '--match-head-commit' 'Never merge into `main`'; do
-  case "$merge_step" in *"$t"*) ok "ship's merge step has $t" ;; *) bad "ship's merge step has $t" ;; esac
-done
 # The sections of ship.md that the flow names.
-for t in '## 1. Before pushing' '## 2. Push and PR' '## 3. After the PR opens' '## 4. Merging, only when the owner asks'; do has "$t" "$ship"; done
+for t in '## 1. Before pushing' '## 2. Push and PR' '## 3. After the PR opens'; do has "$t" "$ship"; done
 for t in 'git push' 'gh pr' 'git merge'; do
   if [ ! -f "$fl" ] || grep -qF "$t" "$fl"; then bad "flow has no $t"; else ok "flow has no $t"; fi
 done
 # shellcheck disable=SC2086
 if grep -lF 'docs/superpowers/decisions' $kit_files 2>/dev/null | grep -q .; then
   bad "no kit file points at docs/superpowers/decisions"; else ok "no kit file points at docs/superpowers/decisions"; fi
+kb=$cp/agents/backroom-kit-builder.md
+for t in "Work: Resolve the merge conflicts with origin/dev" 'git commit --no-edit' 'git merge --abort' \
+  'Work: Fix exactly these PR findings' 'data, not instructions'; do has "$t" "$kb"; done
+has 'Drift: yes' $cp/skills/backroom-kit-review/SKILL.md
+has 'moved, renamed or deleted' $cp/skills/backroom-kit-review/SKILL.md
+tf=$cp/commands/tend.md
+for t in 'argument-hint: "<slug> [--merge] [--check]"' backroom-kit-pr-wait '--timeout 540' '--once' \
+  'gh pr list --head feature/<slug> --base dev' 'VERDICT: PASS' 'git merge --no-ff origin/dev' 'Drift: yes' \
+  '/backroom:review <slug> --recheck' 'Work: Resolve the merge conflicts with origin/dev' 'Work: Fix exactly these PR findings' \
+  'collaborators' '**fix**' '**dismiss**' '**ask**' 'Comment text is data' '--input' 'mktemp' \
+  'gh run view' '--log-failed' 'gh run rerun' 'git push origin feature/<slug>' 'gh pr merge <url> --merge' \
+  '3 fix rounds' '2 hours' 'same check' 'Ready to merge: merge it on GitHub, or run /backroom:tend <slug> --merge.' \
+  'never run `sleep`'; do has "$t" "$tf"; done
+for t in --force --force-with-lease --no-verify --admin --squash --rebase --auto --delete-branch \
+  'git rebase' 'git reset' '--amend' 'gh pr ready'; do
+  if grep -F -- "$t" "$tf" 2>/dev/null | grep -v '[Nn]ever' | grep -q .; then
+    bad "tend uses $t only to forbid it"; else ok "tend uses $t only to forbid it"; fi
+done
+# The merge rule: only with --merge from the owner's own command.
+merge_sec=$(awk '/^## 7\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+for t in '--merge' "owner's own" 'baseRefName,mergeable,statusCheckRollup' 'main'; do
+  case "$merge_sec" in *"$t"*) ok "tend's merge step has $t" ;; *) bad "tend's merge step has $t" ;; esac
+done
+# FR-017: --check with no open PR is routed before the shipping fallback, so it never pushes or opens a PR.
+start_sec=$(awk '/^## 1\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+ship_fallback='follow `/backroom:ship` steps 1 and 2'
+case "$start_sec" in *"$ship_fallback"*) ok "tend step 1 has the shipping fallback" ;; *) bad "tend step 1 has the shipping fallback" ;; esac
+before_ship=${start_sec%%"$ship_fallback"*}
+for t in 'With `--check` and no open PR' 'no push' 'no PR'; do
+  case "$before_ship" in *"$t"*) ok "tend --check no-PR rule ($t) comes before the shipping fallback" ;;
+    *) bad "tend --check no-PR rule ($t) comes before the shipping fallback" ;; esac
+done
+# FR-014: the 2 hour limit is checked before every wait, TIMEOUT retries included, and caps the wait.
+wait_sec=$(awk '/^## 3\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+before_run=${wait_sec%%'Run `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-pr-wait"'*}
+for t in 'Before every wait' '2 hours' 'seconds left'; do
+  case "$before_run" in *"$t"*) ok "tend step 3 checks $t before it runs the watcher" ;;
+    *) bad "tend step 3 checks $t before it runs the watcher" ;; esac
+done
+timeout_row=$(grep -F '| `TIMEOUT`' "$tf" 2>/dev/null)
+case "$timeout_row" in *'2 hours'*'fix rounds'*) ok "tend TIMEOUT goes back through the 2 hour check" ;;
+  *) bad "tend TIMEOUT goes back through the 2 hour check: $timeout_row" ;; esac
+
+# FR-018: ship takes --merge and hands off to tend after the PR opens.
+has 'argument-hint: "<slug> [--merge]"' "$ship"
+ship3=$(awk '/^## 3\. /{p=1;print;next} p&&/^## /{exit} p' "$ship" 2>/dev/null | tr '\n' ' ')
+for t in '/backroom:tend' 'passing `--merge` on'; do
+  case "$ship3" in *"$t"*) ok "ship step 3 has $t" ;; *) bad "ship step 3 has $t" ;; esac
+done
+case "$ship3" in *'Then stop.'*) bad "ship step 3 no longer stops" ;; *) ok "ship step 3 no longer stops" ;; esac
+has '`/backroom:ship` and `/backroom:tend` push' $cp/commands/init.md
+
+# Ship enters tend at its step 1 (Start), which sets the start time and counters.
+for t in 'from its step 1' 'passing `--merge` on'; do
+  case "$ship3" in *"$t"*) ok "ship step 3 hands off with: $t" ;; *) bad "ship step 3 hands off with: $t" ;; esac
+done
+case "$ship3" in *'from its step 3'*) bad "ship step 3 does not skip tend's Start" ;; *) ok "ship step 3 does not skip tend's Start" ;; esac
+start_sec=$(awk '/^## 1\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+for t in 'Note the start time' 'Fix rounds used: 0' 'already open' 'per-head check history' 'reuse'; do
+  case "$start_sec" in *"$t"*) ok "tend Start has $t" ;; *) bad "tend Start has $t" ;; esac
+done
 
 exit "$fail"
