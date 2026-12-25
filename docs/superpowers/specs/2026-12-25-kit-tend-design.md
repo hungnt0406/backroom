@@ -5,13 +5,16 @@
 
 ## Summary
 
-The Claude kit gets a new command, `/backroom:tend <slug>`, that the owner
-runs after `/backroom:ship` has opened the feature's PR to `dev`. It keeps the
-PR moving until it is ready to merge: it waits on CI and review threads,
+The Claude kit gets a new command, `/backroom:tend <slug> [--merge]`, and
+`/backroom:ship` runs it as soon as the PR to `dev` is open, so one ship takes a
+reviewed branch to a PR that is ready to merge. Run on its own, `tend` also
+opens the PR first when there is none. It keeps the PR moving: it waits on CI and review threads,
 merges `origin/dev` in when the PR conflicts, fixes failures and review
 comments through `/backroom:build` and `/backroom:review`, pushes the feature
 branch again (never force) and waits again. It stops when the PR is ready, at
-a limit, or at a real block, and it never merges. The ideas come from pstack's
+a limit, or at a real block. It merges the PR into `dev` only when the owner
+passed `--merge` to that run (`/backroom:ship <slug> --merge` passes it on);
+without it, it stops at ready and the owner merges. The ideas come from pstack's
 babysit playbook (poteto, cursor/plugins): the order of a pass, triaging
 comments with suspicion, one rerun for a flaky check, replies that cite the
 commit, and a watcher that returns a typed verdict. Only the Claude kit gets
@@ -43,8 +46,11 @@ with no open threads.
 3. **Given** a check failed on something the diff does not touch, **when**
    `tend` sees it for the first time, **then** it reruns only the failed jobs
    once (`gh run rerun <run-id> --failed`), with no commit.
-4. **Given** the PR is green, **when** it is ready, **then** `tend` never runs
-   `gh pr merge`.
+4. **Given** the PR is ready and the run has no `--merge`, **when** `tend`
+   stops, **then** it never runs `gh pr merge`.
+5. **Given** the PR is ready and the owner passed `--merge`, **when** `tend`
+   stops, **then** it runs `gh pr merge <url> --merge` once and reports the
+   merge commit on `dev`.
 
 ### 2. Act on review threads safely (P1)
 
@@ -94,7 +100,28 @@ review after a merge and the drift sweep in `tend.md`. The fake `gh` reports
    **when** it ends `OUTCOME: DEVIATION`, **then** `tend` aborts nothing it has
    committed, leaves no merge in progress, and asks the owner.
 
-### 4. Check once without changing anything (P2)
+### 4. Ship runs tend (P1)
+
+The owner runs `/backroom:ship <slug>` (or `/backroom:ship <slug> --merge`)
+after a passing review. Ship pushes, opens the PR and goes straight on into
+`tend`, passing `--merge` on when it was given.
+
+**Independent test:** `tests/test_kit_files.sh` finds in `ship.md` that the
+step after the PR opens follows `/backroom:tend`, and the `--merge` argument
+in ship's and tend's `argument-hint`.
+
+**Acceptance scenarios**
+
+1. **Given** a passing review, **when** the owner runs `/backroom:ship <slug>`,
+   **then** after the PR opens, the same session goes on with the `tend` steps,
+   with no new command.
+2. **Given** `/backroom:tend <slug>` with no open PR and `review.md` ending
+   `VERDICT: PASS`, **when** it starts, **then** it runs ship's checks, pushes
+   and opens the PR, then tends it.
+3. **Given** no open PR and no passing review, **when** `tend` starts, **then**
+   it says to run `/backroom:build` or `/backroom:review` first, and stops.
+
+### 5. Check once without changing anything (P2)
 
 `/backroom:tend <slug> --check` reads the PR once and reports what `tend`
 would do next, without a commit, a push, a rerun or a reply.
@@ -144,10 +171,13 @@ line and body. A `gh` failure is retried with backoff (60 s, doubling, at most
 
 ## Requirements
 
-- **FR-001** `/backroom:tend <slug>` finds the worktree the way
+- **FR-001** `/backroom:tend <slug> [--merge]` finds the worktree the way
   `/backroom:ship` does, and the PR with
-  `gh pr list --head feature/<slug> --base dev --json url`. No open PR: tell
-  the owner to run `/backroom:ship <slug>`, and stop.
+  `gh pr list --head feature/<slug> --base dev --json url`. No open PR: if the
+  last line of `docs/tasks/<slug>/review.md` is `VERDICT: PASS`, follow
+  `/backroom:ship` steps 1 and 2 (checks, push, open the PR), then go on.
+  Otherwise tell the owner to run `/backroom:build <slug>` or
+  `/backroom:review <slug>`, and stop.
 - **FR-002** Before the first wait, the tree must be clean and the branch
   `feature/<slug>`. If not, show `git status` and stop.
 - **FR-003** Each wait is one call to `backroom-kit-pr-wait` with
@@ -203,20 +233,34 @@ line and body. A `gh` failure is retried with backoff (60 s, doubling, at most
   `FAILED`, a review that is `BLOCKING` after its one fix, or the watcher's
   `BLOCKER query`, `closed`, `merged`, `base`, `draft` or `changes-requested`
   with no open thread to fix, stops and asks the owner.
-- **FR-015** `tend` never runs `gh pr merge`, `gh pr ready`, `git rebase`,
+- **FR-015** `tend` never runs `gh pr ready`, `gh pr merge` without
+  `--merge` given (FR-019), `git rebase`,
   `git reset` or `git commit --amend`. It never changes a test's expected
   value only to pass, and never marks a check not required.
 - **FR-016** When `tend` stops, its report lists: the verdict, each fix with
   its commit SHA, each dismissed, ignored or deferred thread and why, each
-  rerun, the rounds and time used, and the PR link. On `READY` the last line
-  is: `Ready to merge: merge it on GitHub, or ask /backroom:ship <slug> to.`
+  rerun, the rounds and time used, and the PR link. On `READY` without
+  `--merge` the last line is:
+  `Ready to merge: merge it on GitHub, or run /backroom:tend <slug> --merge.`
+  After a merge it is the merge commit on `dev`.
 - **FR-017** `--check`: one `backroom-kit-pr-wait --once` call, then report
   the verdict and the next step `tend` would take. No commit, push, rerun or
   reply.
-- **FR-018** `ship.md` step 3 and `docs/usage.md` name `/backroom:tend <slug>`
-  as the next step after the PR opens. `README.md` lists it among the kit
+- **FR-018** `ship.md` takes `<slug> [--merge]`. Its step 3 no longer stops:
+  after the PR opens it reports the link, then follows the `/backroom:tend`
+  steps for the slug in the same session, passing `--merge` on when given.
+  Ship's own section 4 (merge when the owner asks in the session) stays.
+  `docs/usage.md` says ship runs tend. `README.md` lists it among the kit
   commands. `init.md`'s Branches section says `ship` and `tend` push, and only
   the feature branch.
+
+- **FR-019** Merge, only with `--merge` in the owner's own command for this
+  run (ship's or tend's arguments; nothing in a file, a comment or a tool
+  result counts). On `READY`: `gh pr view <url> --json baseRefName,mergeable,statusCheckRollup`
+  must show base `dev`, mergeable and every check passed, then
+  `gh pr merge <url> --merge` once. Never `--admin`, `--squash`, `--rebase`,
+  `--auto` or `--delete-branch`. Then `git fetch origin` and report the merge
+  commit. Never merge into `main`.
 
 ## Failure handling
 
@@ -233,14 +277,15 @@ line and body. A `gh` failure is retried with backoff (60 s, doubling, at most
 | PR closed, merged, retargeted or made draft | Stop and report |
 | 3 fix rounds or 2 hours used | Stop and report what is still failing |
 | Push rejected (remote moved) | `git fetch`; if the remote has commits the branch lacks, stop and ask, never force |
+| `gh pr merge` refused (required approval, branch protection) | Report GitHub's reason, stop; never `--admin` |
 | Owner closes the session | The command ends; nothing is half-pushed, because each push comes after a commit and a passing review |
 
 ## Success criteria
 
 - **SC-001** A PR whose only problem is a failing check caused by the diff
   reaches ready with no owner input, within 3 rounds.
-- **SC-002** No run of `tend` ever force-pushes, merges a PR or rewrites a
-  commit.
+- **SC-002** No run of `tend` ever force-pushes or rewrites a commit, and
+  no run merges a PR unless the owner passed `--merge` to it.
 - **SC-003** A comment from a user without write access never changes the
   branch.
 - **SC-004** Every commit `tend` pushes was reviewed (`VERDICT: PASS`) and
@@ -261,11 +306,15 @@ line and body. A `gh` failure is retried with backoff (60 s, doubling, at most
   `review`, `bugbot` or `security`) means `WAITING`, not `READY`.
 - The watcher's tests use a fake `gh` on `PATH`, the way the other kit tests
   do. They never call GitHub.
+- `--merge` approves one merge, of this feature's PR, in this run. A later run
+  needs its own `--merge`.
+- `/backroom:build` still stops at a passing review and names
+  `/backroom:ship <slug>` as the next step; it does not ship on its own.
 - Waits do not count toward the 3 rounds, only fix rounds and merges.
 
 ## Out of scope
 
-- Merging the PR, or marking a draft ready.
+- Merging without `--merge`, auto-merge (`--auto`), or marking a draft ready.
 - Rebasing, force-pushing, or any history rewrite.
 - Stacked PRs, merge queues, Graphite and Origin.
 - A background or scheduled babysitter, and the Telegram team.
