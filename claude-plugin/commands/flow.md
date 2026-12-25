@@ -1,6 +1,6 @@
 ---
-description: Take a designed feature to a clean review without the owner, in at most 5 review rounds; --ship then opens the pull request to dev (Backroom kit)
-argument-hint: "[<slug>] [--ship]"
+description: Take a designed feature to a clean review without the owner, in at most 5 review rounds; --ship then opens the pull request to dev, --merge merges it (Backroom kit)
+argument-hint: "[<slug>] [--ship [--merge]]"
 ---
 # /backroom:flow
 
@@ -13,8 +13,9 @@ owner nothing except the open design questions in section 1 and at a stop.
 
 ## 1. Pick the start point
 
-Take `--ship` off the arguments first; what is left is the slug. The flag turns on
-section 6, whichever row below matches.
+Take `--ship` and `--merge` off the arguments first; what is left is the slug.
+`--ship` turns on section 6, whichever row below matches. `--merge` without `--ship`:
+say it needs `--ship`, and stop before changing anything.
 
 Slug: as given, else the feature being designed in this session, else the
 current branch's `feature/<slug>`; otherwise ask. Worktree: the current checkout if
@@ -162,14 +163,15 @@ run `git diff --name-only <reviewed>..HEAD`. Take the first that applies:
 
 Without `--ship`, skip this section. With it, run this only after a `VERDICT: PASS`:
 the flag is the owner's request to push the feature branch and open its pull
-request to `dev`, and nothing more.
+request to `dev`. `--merge` is the owner's request to merge that one pull request too.
 
 Read `${CLAUDE_PLUGIN_ROOT}/commands/ship.md` and follow its sections 1 and 2 for
-this slug, then take the CI status as its section 3 says. Never its section 4: the
-flag is not a request to merge. Do not ask about the worktree; keep it.
+this slug, then take the CI status as its section 3 says. Only with `--merge`, follow
+its section 4 as `/backroom:ship <slug> --merge` does. Do not ask about the worktree; keep it.
 
-If a check fails, or the push or the pull request does, stop and report it with the
-output; do not fix it. Once the owner has, `/backroom:flow <slug> --ship` tries again,
+If a check fails, or the push, the pull request or the merge does, stop and report it with the
+output; do not fix it. Once the owner has, `/backroom:flow <slug> --ship` tries again
+(with `--merge` if it was given),
 and reviews first if the branch changed.
 
 ## 7. Final report
@@ -184,12 +186,13 @@ At every stop after section 1, tell the owner:
 - what `git status --porcelain` prints, if anything: these edits must be committed
   or discarded before the flow can carry on;
 - each record in `docs/tasks/<slug>/need-review/`: its path and what was decided;
-- with `--ship`: the pull request's link and CI status, or which check or command
+- with `--ship`: the pull request's link, its CI status and, with `--merge`, the merge
+  commit; or which check or command
   failed and why;
 - the next step: `/backroom:ship <slug>` after a PASS that was not shipped; after a
-  shipped one, merging is the owner's call; else what the owner must
+  shipped but not merged one, merging is the owner's call; else what the owner must
   decide, and that `/backroom:flow <slug>` carries on.
 
 ## Never
 
-Never merge, and never rewrite history. Never push or open a pull request without `--ship`.
+Never merge without `--merge`, and then only into `dev`; never rewrite history. Never push or open a pull request without `--ship`.
