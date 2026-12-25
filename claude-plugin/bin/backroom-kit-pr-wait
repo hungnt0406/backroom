@@ -1,0 +1,212 @@
+#!/usr/bin/env bash
+# backroom-kit-pr-wait <worktree> <pr-url> [--once] [--timeout <seconds>]: waits
+# on a PR to dev and prints one JSON verdict line. Exit: READY 0, usage 2,
+# BLOCKER 3, WAITING 4 (--once only), TIMEOUT 5. Reads every
+# $BACKROOM_PR_WAIT_INTERVAL seconds (default 60). Uses gh and gh --jq only.
+set -uo pipefail
+
+usage() { echo "usage: backroom-kit-pr-wait <worktree> <pr-url> [--once] [--timeout <seconds>]" >&2; exit 2; }
+[ "$#" -ge 2 ] || usage
+wt=$1 url=$2; shift 2
+once=0 timeout=540
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --once) once=1 ;;
+    --timeout) [ "$#" -ge 2 ] || usage; case "$2" in ''|*[!0-9]*) usage ;; esac
+      timeout=$2; shift
+      while [ "${#timeout}" -gt 1 ] && [ "${timeout#0}" != "$timeout" ]; do timeout=${timeout#0}; done # decimal, not octal
+      [ "${#timeout}" -le 9 ] || timeout=999999999 ;;
+    *) usage ;;
+  esac
+  shift
+done
+[ -d "$wt" ] || usage
+case "$url" in https://github.com/*/*/pull/[0-9]*) ;; *) usage ;; esac
+rest=${url#https://github.com/}; owner=${rest%%/*}; rest=${rest#*/}; repo=${rest%%/*}
+num=${url##*/pull/}; num=${num%%[!0-9]*}
+iv=${BACKROOM_PR_WAIT_INTERVAL:-60}
+cd "$wt" || usage
+errf=$(mktemp) || exit 1
+trap 'rm -f "$errf"' EXIT
+tab=$'\t'
+
+jstr() { # jstr <text>: a JSON string literal
+  local s=$1
+  s=${s//\\/\\\\}; s=${s//\"/\\\"}; s=${s//$'\n'/\\n}; s=${s//$'\r'/\\r}; s=${s//$'\t'/\\t}
+  printf '"%s"' "$s"
+}
+tsv_dec() { # tsv_dec <field>: undoes jq's @tsv escapes (\t \n \r \\) into $dec; any other backslash stays
+  local s=$1 c; dec=
+  while [[ $s == *\\* ]]; do
+    dec+=${s%%\\*}; s=${s#*\\}; c=${s:0:1}
+    case "$c" in
+      t) dec+=$'\t'; s=${s:1} ;;
+      n) dec+=$'\n'; s=${s:1} ;;
+      r) dec+=$'\r'; s=${s:1} ;;
+      \\) dec+='\'; s=${s:1} ;;
+      *) dec+='\' ;;
+    esac
+  done
+  dec+=$s
+}
+emit() { # emit <verdict> <kind> <exit code> [error]
+  printf '{"verdict":"%s","kind":"%s","pr":%s,"head":%s,"failed":[%s],"pending":[%s],"threads":[%s],"ignored":[%s],"error":%s}\n' \
+    "$1" "$2" "$(jstr "$url")" "$(jstr "$head")" "$failed" "$pending" "$threads" "$ignored" "$(jstr "${4:-}")"
+  exit "$3"
+}
+gh_err() { # the first stderr line of the last gh call goes to $err; always returns 1
+  err=
+  IFS= read -r err < "$errf"
+  [ -n "$err" ] || err="gh failed"
+  return 1
+}
+
+perm_cache=' '
+perm_of() { # perm_of <login>: sets $perm to one of admin maintain write triage read none; 1 on a gh failure
+  local re='^[A-Za-z0-9._-]+(\[bot\])?$' p
+  if ! [[ $1 =~ $re ]]; then perm=none; return 0; fi
+  case "$perm_cache" in
+    *" $1:"*) p=${perm_cache#*" $1:"}; perm=${p%% *}; return 0 ;;
+  esac
+  p=$(gh api "repos/$owner/$repo/collaborators/$1/permission" --jq .permission 2>"$errf" </dev/null) || {
+    if grep -q '404' "$errf"; then p=none; else gh_err; return 1; fi
+  }
+  case "$p" in admin|maintain|write|triage|read|none) ;; *) p=none ;; esac
+  perm_cache="$perm_cache$1:$p "
+  perm=$p
+}
+
+# shortcut: reads the first 100 commits, threads and comments per thread, upgrade when a PR has more.
+read_state() { # read_state: reads the PR into the globals; returns 1 on a gh failure ($err has the reason)
+  local line r cout crc name bucket link workflow run_id earlier who json author last p d_name d_link d_wf
+  local n_failed= n_pending= n_threads= n_ignored= prevpass= prevfetched=0 tout
+  local s_state s_draft s_base s_merge s_dec s_head s_prev
+  line=$(gh pr view "$url" --json state,isDraft,baseRefName,mergeable,reviewDecision,headRefOid,commits \
+    --jq '[.state,(.isDraft|tostring),.baseRefName,.mergeable,(.reviewDecision//""),.headRefOid,(.commits[-2].oid//"")]|@tsv' \
+    2>"$errf" </dev/null) || { gh_err; return 1; }
+  r=$line
+  s_state=${r%%"$tab"*}; r=${r#*"$tab"}
+  s_draft=${r%%"$tab"*}; r=${r#*"$tab"}
+  s_base=${r%%"$tab"*}; r=${r#*"$tab"}
+  s_merge=${r%%"$tab"*}; r=${r#*"$tab"}
+  s_dec=${r%%"$tab"*}; r=${r#*"$tab"}
+  s_head=${r%%"$tab"*}; s_prev=${r#*"$tab"}
+
+  # gh pr checks exits 0, 1 (some failed) or 8 (pending) when it has checks to show.
+  cout=$(gh pr checks "$url" --json name,bucket,link,workflow --jq '.[]|[.name,.bucket,.link,.workflow]|@tsv' \
+    2>"$errf" </dev/null); crc=$?
+  nochecks=0
+  if [ -z "$cout" ] && grep -q 'no checks reported' "$errf"; then
+    nochecks=1
+  elif [ -n "$cout" ] && { [ "$crc" -eq 0 ] || [ "$crc" -eq 1 ] || [ "$crc" -eq 8 ]; }; then
+    while IFS= read -r line; do
+      [ -n "$line" ] || continue
+      name=${line%%"$tab"*}; r=${line#*"$tab"}
+      bucket=${r%%"$tab"*}; r=${r#*"$tab"}
+      link=${r%%"$tab"*}; workflow=${r#*"$tab"}
+      case "$bucket" in
+        pending) tsv_dec "$name"; n_pending="${n_pending:+$n_pending,}$(jstr "$dec")" ;;
+        fail|cancel)
+          run_id=
+          case "$link" in */runs/[0-9]*) run_id=${link#*/runs/}; run_id=${run_id%%[!0-9]*} ;; esac
+          if [ -n "$s_prev" ] && [ "$prevfetched" -eq 0 ]; then
+            prevpass=$(gh api "repos/$owner/$repo/commits/$s_prev/check-runs" \
+              --jq '.check_runs[]|select(.conclusion=="success")|[.name]|@tsv' 2>"$errf" </dev/null) || { gh_err; return 1; }
+            prevfetched=1
+          fi
+          earlier=false
+          if [ -n "$prevpass" ] && printf '%s\n' "$prevpass" | grep -Fxq -- "$name"; then earlier=true; fi
+          tsv_dec "$name"; d_name=$dec; tsv_dec "$link"; d_link=$dec; tsv_dec "$workflow"; d_wf=$dec
+          n_failed="${n_failed:+$n_failed,}{\"name\":$(jstr "$d_name"),\"link\":$(jstr "$d_link"),\"workflow\":$(jstr "$d_wf"),\"run_id\":$(jstr "$run_id"),\"earlier_pass\":$earlier}"
+          ;;
+      esac
+    done <<< "$cout"
+  elif [ "$crc" -eq 0 ]; then
+    nochecks=1
+  else
+    gh_err; return 1
+  fi
+
+  tout=$(gh api graphql -f owner="$owner" -f repo="$repo" -F num="$num" \
+    -f query='query($owner:String!,$repo:String!,$num:Int!){repository(owner:$owner,name:$repo){pullRequest(number:$num){reviewThreads(first:100){nodes{id isResolved comments(first:100){nodes{databaseId author{login} body path line}}}}}}}' \
+    --jq '.data.repository.pullRequest.reviewThreads.nodes[]|select(.isResolved|not)|((.comments.nodes[0].author.login//"")+" "+(.comments.nodes[-1].author.login//"")), ({id, comment_id:.comments.nodes[0].databaseId, author:(.comments.nodes[0].author.login//""), last_author:(.comments.nodes[-1].author.login//""), path:.comments.nodes[0].path, line:.comments.nodes[0].line, body:.comments.nodes[0].body}|tojson)' \
+    2>"$errf" </dev/null) || { gh_err; return 1; }
+  if [ -n "$tout" ]; then
+    # Two lines per thread: "<author> <last author>", then the thread as one line of JSON.
+    # The JSON line is passed through unchanged: comment text is never parsed or run.
+    while IFS= read -r who && IFS= read -r json; do
+      author=${who%% *}; last=${who#* }
+      perm_of "$author" || return 1
+      p=$perm
+      json="${json%\}},\"permission\":\"$p\"}"
+      case "$p" in
+        write|maintain|admin)
+          if [ -z "$me" ]; then
+            me=$(gh api user --jq .login 2>"$errf" </dev/null) || { gh_err; return 1; }
+          fi
+          if [ "$last" != "$me" ]; then n_threads="${n_threads:+$n_threads,}$json"; else n_ignored="${n_ignored:+$n_ignored,}$json"; fi ;;
+        *) n_ignored="${n_ignored:+$n_ignored,}$json" ;;
+      esac
+    done <<< "$tout"
+  fi
+
+  state=$s_state isdraft=$s_draft base=$s_base mergeable=$s_merge decision=$s_dec head=$s_head
+  failed=$n_failed pending=$n_pending threads=$n_threads ignored=$n_ignored
+  return 0
+}
+
+classify() { # emits a verdict and exits, or returns 1 for "keep waiting"
+  case "$state" in MERGED) emit BLOCKER merged 3 ;; CLOSED) emit BLOCKER closed 3 ;; esac
+  [ "$base" = dev ] || emit BLOCKER base 3
+  case "$mergeable" in
+    CONFLICTING) emit BLOCKER conflict 3 ;;
+    MERGEABLE) ;;
+    *) return 1 ;;
+  esac
+  [ -z "$threads" ] || emit BLOCKER threads 3
+  [ -z "$failed" ] || emit BLOCKER ci 3
+  [ "$decision" != CHANGES_REQUESTED ] || emit BLOCKER changes-requested 3
+  [ "$isdraft" != true ] || emit BLOCKER draft 3
+  [ -z "$pending" ] || return 1
+  if [ "$nochecks" -eq 1 ]; then
+    # No CI counts as green only when two reads at least $iv seconds apart, on one head, show no checks.
+    if [ "$nochk_head" = "$head" ] && [ $((SECONDS - nochk_at)) -ge "$iv" ]; then :; else
+      if [ "$nochk_head" != "$head" ]; then nochk_head=$head; nochk_at=$SECONDS; fi
+      return 1
+    fi
+  else
+    nochk_head=
+  fi
+  emit READY "" 0
+}
+
+start=$SECONDS fails=0 nochk_head= nochk_at=0 once_reread=0 me=
+state= isdraft= base= mergeable= decision= nochecks=0
+head= failed= pending= threads= ignored= err=
+while :; do
+  if read_state; then
+    fails=0
+    classify
+  else
+    fails=$((fails + 1))
+    left=$((timeout - (SECONDS - start)))
+    [ "$left" -le 0 ] && emit TIMEOUT "" 5
+    [ "$fails" -ge 3 ] && emit BLOCKER query 3 "$err"
+    b=$iv; i=1; while [ "$i" -lt "$fails" ]; do b=$((b * 2)); i=$((i + 1)); done
+    [ "$b" -gt $((iv * 5)) ] && b=$((iv * 5))
+    [ "$b" -gt "$left" ] && b=$left
+    sleep "$b"
+    # The deadline holds after the back-off too, before the next read.
+    [ $((timeout - (SECONDS - start))) -le 0 ] && emit TIMEOUT "" 5
+    continue
+  fi
+  left=$((timeout - (SECONDS - start)))
+  if [ "$once" -eq 1 ]; then
+    # --once still allows the one re-read the no-checks rule needs.
+    if [ -n "$nochk_head" ] && [ "$nochk_head" = "$head" ] && [ "$once_reread" != 1 ]; then once_reread=1; sleep "$iv"; continue; fi
+    emit WAITING "" 4
+  fi
+  [ "$left" -le 0 ] && emit TIMEOUT "" 5
+  s=$iv; [ "$s" -gt "$left" ] && s=$left
+  sleep "$s"
+done

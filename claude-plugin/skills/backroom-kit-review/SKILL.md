@@ -22,6 +22,8 @@ With `--recheck`, do sections 1 and 7 only.
   `git -C <worktree> diff origin/dev...HEAD`.
 - Save `git -C <worktree> rev-parse HEAD` as the reviewed commit.
 - e2e: the `e2e:` line under `## Tests` in `AGENTS.md`, if any.
+- Drift: if the caller gives `Drift: yes` (after `/backroom:tend` merged
+  `origin/dev` in), put it in every reviewer prompt.
 
 ## 2. Three reviewers, in parallel
 
@@ -54,6 +56,7 @@ Spec: docs/tasks/<slug>/spec.md
 Diff: git diff origin/dev...HEAD
 Test command: <from AGENTS.md>
 e2e: <command, or "not set up">
+Drift: <yes, or leave out>
 
 <the axis instructions below, and the finding rules>
 
@@ -78,6 +81,10 @@ Axis instructions:
   behaviour does not make it right. Keep only findings you
   proved by running something; give the exact command and its output. A
   finding you could not reproduce is dropped.
+
+With `Drift: yes`, every axis also looks for drift: code on `origin/dev` that
+calls, imports or documents something the branch moved, renamed or deleted.
+Each one found and shown is a blocking finding.
 
 Finding rules (all axes). A finding counts only if all are true:
 
