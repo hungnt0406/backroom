@@ -260,12 +260,33 @@ has templates/spec-template.md 'No change to the architecture.'
 has templates/spec-template.md '-architecture.drawio.svg'
 has templates/spec-template.md '-sequence-<flow>.drawio.svg'
 has templates/spec-template.md 'templates/diagrams/sequence.drawio'
-has templates/spec-template.md 'drawio -x -f svg -e -b 10'
 has profiles/pm/SOUL.md 'drawio skill'
 has profiles/pm/SOUL.md 'docs/superpowers/specs/images/'
 has profiles/pm/SOUL.md 'templates/diagrams/sequence.drawio'
+has templates/spec-template.md '-concept.drawio.svg'
+has templates/spec-template.md '<Always add the concept picture, Before and After'
+has templates/spec-template.md 'When three or more'
+has profiles/pm/SOUL.md 'Every spec'
+has profiles/pm/SOUL.md 'has a concept picture.'
+lacks templates/spec-template.md 'a mobile or desktop app'
+for f in templates/spec-template.md profiles/pm/SOUL.md claude-plugin/skills/backroom-kit-design/SKILL.md; do
+  has "$f" 'spec-diagrams'
+  lacks "$f" 'greyscale'
+done
+sd=profiles/shared/skills/creative/spec-diagrams
+has "$sd/SKILL.md" 'name: spec-diagrams'
+has "$sd/SKILL.md" '| Three or more parts talk to each other | `-sequence-<flow>` |'
+has "$sd/SKILL.md" 'Every spec has a concept picture.'
+has "$sd/SKILL.md" '| What changes for me, and why? | Always, under Summary |'
+has "$sd/SKILL.md" 'and wait. Never go'
+has "$sd/SKILL.md" 'Keep the `.drawio`'
+for t in Concept 'User flow' Architecture State 'Screen sketch' 'Data model' '#dbeafe' 'concept-example.drawio' \
+  'One question per diagram' 'nine boxes' 'Plain words' 'look at it' 'drawio -x -f svg -e -b 10' 'what to notice'; do has "$sd/SKILL.md" "$t"; done
+has "$sd/concept-example.drawio" '<mxfile'
 has templates/diagrams/sequence.drawio '<mxfile'
 has templates/diagrams/sequence.drawio 'umlLifeline'
+has templates/diagrams/sequence.drawio 'What happens when a user logs in?'
+lacks templates/diagrams/sequence.drawio 'POST'
 
 # claude-code-support: Claude Code denies everything opencode denies
 has claude/settings.json '"deny"'
@@ -290,30 +311,9 @@ else echo "FAIL claude/settings.json denies all opencode.json denies"; fail=1
 fi
 has docs/superpowers/decisions/2026-11-29-claude-code-flags.md '**Decision**'
 
-# backroom-claude-auto-repo: session settings are the deny list minus git push
-if python3 - <<'EOF' 2>/dev/null
-import json
-a = json.load(open("claude/settings.json"))["permissions"]["deny"]
-b = json.load(open("claude/session-settings.json"))["permissions"]["deny"]
-assert "Bash(git push*)" not in b and sorted(b) == sorted(x for x in a if x != "Bash(git push*)")
-EOF
-then echo "ok   claude/session-settings.json is the deny list without git push"
-else echo "FAIL claude/session-settings.json is the deny list without git push"; fail=1; fi
-
-# backroom-claude-auto-repo: the /backroom:pm header
-h=claude-plugin/commands-header.md
-has $h 'backroom-project'
-has $h '$ARGUMENTS'
-has $h 'allowed-tools: Bash(${CLAUDE_PLUGIN_ROOT}/bin/backroom-project:*)'
-# The one command allowed without a prompt (owner decision): no other allowed-tools entry.
-if [ -f $h ] && [ "$(grep -c 'allowed-tools' $h)" = 1 ] && [ "$(grep -c 'Bash(' $h)" = 1 ]; then
-  echo "ok   $h: no other allowed-tools entry"
-else
-  echo "FAIL $h: another allowed-tools entry"; fail=1
-fi
-# Every skill the PM or a subagent names as "`<name>` skill" is one the plugin carries:
+# Every skill a subagent names as "`<name>` skill" is one the plugin carries:
 # a Backroom skill, a kit skill in claude-plugin/skills, or one of the superpowers skills install.sh bundles.
-for f in claude-plugin/pm.md claude-plugin/agents/*.md; do
+for f in claude-plugin/agents/*.md; do
   for s in $(grep -o '`[a-z][a-z-]*` skill' "$f" | sed 's/^`\(.*\)` skill$/\1/'); do
     case "$s" in
       brainstorming|writing-plans) found=1 ;;
@@ -330,73 +330,10 @@ has profiles/developer/SOUL.md 'claude-code/'
 has profiles/developer/SOUL.md 'bash ~/.hermes/profiles/developer-<project>/bin/run-claude.sh'
 has profiles/developer/SOUL.md 'Never start `claude` yourself'
 
-# claude-code-support: session subagents
-a=claude-plugin/agents
-has $a/backroom-developer.md 'name: backroom-developer'
-has $a/backroom-developer.md 'BACKROOM SESSION TASK'
-has $a/backroom-developer.md 'constraint-driven-development'
-has $a/backroom-developer.md 'test-driven development'
-has $a/backroom-developer.md 'docs/superpowers/decisions/'
-has $a/backroom-developer.md 'docs/superpowers/need-review/'
-has $a/backroom-developer.md 'Never push'
-has $a/backroom-developer.md 'OUTCOME: DONE'
-has $a/backroom-developer.md 'OUTCOME: DEVIATION'
-has $a/backroom-developer.md 'OUTCOME: FAILED'
-has $a/backroom-reviewer.md 'name: backroom-reviewer'
-has $a/backroom-reviewer.md 'BACKROOM SESSION TASK'
-has $a/backroom-reviewer.md 'Round 1: read the diff before'
-has $a/backroom-reviewer.md 'Round 2: run the work'
-has $a/backroom-reviewer.md 'Round 3: audit strictly against the spec'
-has $a/backroom-reviewer.md 'It was introduced by this change'
-has $a/backroom-reviewer.md 'merge-tree --write-tree'
-has $a/backroom-reviewer.md 'OUTCOME: APPROVED'
-has $a/backroom-reviewer.md 'OUTCOME: CHANGES'
-has $a/backroom-reviewer.md 'OUTCOME: DEVIATION'
-has $a/backroom-reviewer.md 'Never edit the work under review'
-has $a/backroom-reviewer.md 'You change no remote.'
-lacks $a/backroom-reviewer.md 'git push'
-lacks $a/backroom-reviewer.md 'gh pr create'
-lacks $a/backroom-developer.md 'kanban_'
-lacks $a/backroom-reviewer.md 'kanban_'
-
-# claude-code-support: the session PM
-p=claude-plugin/pm.md
-has $p '# Backroom PM (Claude Code session)'
-has $p 'You never write code'
-has $p 'at most 10 questions per feature'
-has $p 'git -C "$repo" worktree add "$repo/.worktrees/feature/<slug>" -b feature/<slug> origin/dev'
-has $p 'templates/spec-template.md'
-has $p 'writing-plans'
-has $p 'Mode:'
-has $p 'Developer model:'
-has $p 'Reviewer model:'
-has $p 'backroom-developer'
-has $p 'backroom-reviewer'
-has $p 'BACKROOM SESSION TASK'
-has $p 'base: '
-has $p '`start: ` followed by'
-has $p 'Before every developer run, including a retry after FAILED or CHANGES'
-has $p 'log <start>..HEAD'
-lacks $p 'log <base>..HEAD'
-has $p 'A reviewer rejected the previous attempt'
-has $p 'A previous attempt failed'
-has $p 'docs/superpowers/need-review/'
-has $p 'backroom-pr-<slug>.md'
-has $p 'backroom-claude --open-pr <slug>'
-has $p 'runs `backroom-claude --open-pr <slug>` itself'
-lacks $p 'asks the owner to approve the push'
-lacks $p 'when the owner says yes'
-has $p 'as one plain command, by itself'
-lacks $p 'You do not push and you do'
-has $p 'Never push, except `backroom-claude --open-pr <slug>` after the final review approves.'
-has $p 'gh pr create --base main --head dev'
-has $p 'merge --ff-only origin/dev'
-has $p 'backroom-merge.lock'
-has $p 'Never push'
-lacks $p 'kanban'
-lacks $p 'Telegram'
-lacks $p '[SILENT]'
-lacks $p 'install.sh'
-lacks $p 'gateway'
+# remove-claude-pm: the kit is the only Claude Code flow
+for f in claude-plugin/pm.md claude-plugin/commands-header.md claude-plugin/hooks claude-plugin/bin/backroom-project \
+  claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md bin/backroom-claude claude/session-settings.json; do
+  if [ -e "$f" ]; then echo "FAIL $f is gone"; fail=1; else echo "ok   $f is gone"; fi
+done
 
 exit "$fail"

@@ -73,14 +73,18 @@ mentions README.md 'version-2.0'
 # claude-code-support: the docs describe the targets and the Claude Code session.
 mentions docs/setup.md '--target hermes|claude|both'
 mentions docs/setup.md 'backroom/targets'
-mentions docs/usage.md 'backroom-claude --open-pr'
 mentions docs/usage.md 'claude-code/'
-mentions docs/usage.md '/backroom:pm'
+mentions docs/usage.md '/backroom:ship'
 mentions docs/setup.md 'install.sh --global'
 mentions docs/setup.md 'claude-global'
 mentions INSTALL.md 'install.sh --global'
 mentions README.md 'install.sh --global'
 mentions CHANGELOG.md '/backroom:pm'
+# remove-claude-pm: no guide sends the owner to the removed PM session or guard.
+for f in README.md INSTALL.md docs/usage.md docs/architecture.md docs/setup.md docs/troubleshooting.md; do
+  if grep -Eq '/backroom:pm|backroom-claude (<repo>|--open-pr)|backroom-project|[Pp]ush guard' "$f"; then
+    echo "FAIL $f describes the removed Claude Code PM"; fail=1; else echo "ok   $f does not describe the removed Claude Code PM"; fi
+done
 mentions docs/architecture.md 'run-claude.sh'
 mentions README.md 'Claude Code'
 mentions INSTALL.md '--target'

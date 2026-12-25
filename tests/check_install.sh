@@ -104,21 +104,27 @@ hermes_project() { # hermes_project <name> <repo path>
     check "$n: pm has the $s skill" test -f "$H/profiles/$pm/skills/$s/SKILL.md"
   done
   for r in pm developer reviewer; do
-    check "$n: $r has the drawio skill from $REF" \
-      same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$H/profiles/$r-$n/skills/creative/drawio/SKILL.md"
+    for s in drawio spec-diagrams; do
+      check "$n: $r has the $s skill from $REF" \
+        same_as_ref "profiles/shared/skills/creative/$s/SKILL.md" "$H/profiles/$r-$n/skills/creative/$s/SKILL.md"
+    done
   done
   check "$n: $n board exists" sh -c 'hermes kanban boards list | grep -qE "^[^[:alnum:]]*$1([[:space:]]|\$)"' _ "$n"
   check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev
   check "$n: checkout is on dev" test "$(git -C "$path" rev-parse --abbrev-ref HEAD 2>/dev/null)" = dev
 }
 
+# The files every Claude Code install shares: the kit from $REF, and nothing left of the old PM.
+claude_shared() { # claude_shared <label>
+  local c="$H/backroom/claude"
+  check "$1: claude kit matches $REF" same_as_ref claude-plugin/commands/init.md "$c/marketplace/backroom/commands/init.md"
+  check "$1: the old Claude Code PM is gone" test ! -e "$c/pm.md" -a ! -e "$c/marketplace/backroom/commands/pm.md"
+}
 # One project's Claude Code files. The files are shared; the dev branch is also
 # checked here only when no Hermes part checks it.
 claude_project() { # claude_project <name> <repo path> <target>
   local n=$1 path=$2
-  check "$n: claude pm.md matches $REF" same_as_ref claude-plugin/pm.md "$H/backroom/claude/pm.md"
-  check "$n: claude settings match $REF" same_as_ref claude/settings.json "$H/backroom/claude/settings.json"
-  check "$n: backroom-claude matches $REF" same_as_ref bin/backroom-claude "$HOME/.local/bin/backroom-claude"
+  claude_shared "$n"
   if ! has_hermes "$3"; then check "$n: dev branch exists" git -C "$path" show-ref --verify --quiet refs/heads/dev; fi
   # Without a global install (install.sh's marker), the plugin is in the repo, enabled at local scope.
   [ -f "$GLOBAL" ] || check "$n: Claude Code plugin is installed (repo)" plugin_enabled "$path" local
@@ -143,9 +149,7 @@ done 3< <(cat "$REG" 2>/dev/null)
 
 # The global install: the shared Claude Code files and the plugin at user scope, run from the home folder.
 if [ -f "$GLOBAL" ]; then
-  check "global: claude pm.md matches $REF" same_as_ref claude-plugin/pm.md "$H/backroom/claude/pm.md"
-  check "global: claude settings match $REF" same_as_ref claude/settings.json "$H/backroom/claude/settings.json"
-  check "global: backroom-claude matches $REF" same_as_ref bin/backroom-claude "$HOME/.local/bin/backroom-claude"
+  claude_shared global
   check "global: Claude Code plugin is installed (user)" plugin_enabled "$HOME" user
 fi
 
@@ -162,15 +166,16 @@ check "headless exception is in only one file" test "$(printf '%s\n' "$INSTR" "$
 check "a superpowers plugin is loaded by opencode" sh -c '[ -e "$1/plugins/superpowers.js" ] || grep -qs "superpowers\.js" "$1/opencode.json"' _ "$OC"
 check "opencode has the constraint-driven-development skill from $REF" \
   same_as_ref opencode/skills/constraint-driven-development/SKILL.md "$OC/skills/constraint-driven-development/SKILL.md"
-check "opencode has the drawio skill from $REF" \
-  same_as_ref profiles/shared/skills/creative/drawio/SKILL.md "$OC/skills/drawio/SKILL.md"
+for s in drawio spec-diagrams; do
+  check "opencode has the $s skill from $REF" \
+    same_as_ref "profiles/shared/skills/creative/$s/SKILL.md" "$OC/skills/$s/SKILL.md"
+done
 fi
 
 if [ "${1:-}" = "--rerun" ]; then
   # install.sh with no flags updates every project and keeps each one's token.
   snapshot() {
-    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$REG" "$H/backroom/targets" \
-      "$H/backroom/claude"/{settings.json,pm.md,superpowers-dir,backroom-home} "$HOME/.local/bin/backroom-claude"; do
+    for f in "$INSTR" "$OC/AGENTS.md" "$OC/instructions.md" "$H/config.yaml" "$REG" "$H/backroom/targets"; do
       [ -f "$f" ] && shasum "$f"
     done
     find "$H/backroom/claude/marketplace" -type f -exec shasum {} + 2>/dev/null | sort

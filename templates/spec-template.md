@@ -7,6 +7,12 @@
 
 <Two to four sentences: what is being built and why.>
 
+<Always add the concept picture, Before and After from the owner's side:
+![Concept](images/<this file's name without .md>-concept.drawio.svg)
+then, after a blank line, one sentence saying what to notice.
+Load the spec-diagrams skill: it says which diagrams a spec needs, how they
+look and how to export them.>
+
 ## User stories
 
 <Rank by priority (P1 first). Each story must be testable on its own: if only
@@ -27,24 +33,18 @@ this one were built, it would still be useful.>
 <If the feature adds or changes components, or the connections between them,
 show it as a draw.io diagram:
 ![Architecture](images/<this file's name without .md>-architecture.drawio.svg)
-then say in a few lines what is new and what is unchanged. Otherwise write
+then, after a blank line, one sentence saying what to notice, and a few lines
+on what is new and what is unchanged. Otherwise write
 "No change to the architecture." and add no image.
 
-Add other diagrams where a picture explains the design better than text (a
-flow, a decision, a lifecycle), named
-images/<this file's name without .md>-<topic>.drawio.svg.
+Then add the other diagrams the spec-diagrams skill asks for, each with one
+sentence saying what to notice, named
+images/<this file's name without .md>-<kind>.drawio.svg. When three or more
+parts talk to each other, that is a sequence diagram for each such flow
+(-sequence-<flow>.drawio.svg): start from templates/diagrams/sequence.drawio.
 
-If the project builds a web app, a mobile or desktop app, or an API that
-clients call: add a sequence diagram for each user flow the feature adds or
-changes, named images/<this file's name without .md>-sequence-<flow>.drawio.svg.
-Show the user, each component, the messages in order (solid arrows for calls,
-dashed for replies), and an alt frame for each failure path in Failure
-handling. Start from templates/diagrams/sequence.drawio.
-
-Every diagram: greyscale, the style in docs/images/README.md, a .drawio source
-and its export, made with
-drawio -x -f svg -e -b 10 -o <name>.drawio.svg <name>.drawio
-Both files go in docs/superpowers/specs/images/ and are committed with the spec.>
+Each .drawio source and its .drawio.svg export go in
+docs/superpowers/specs/images/ and are committed with the spec.>
 
 ## Requirements
 

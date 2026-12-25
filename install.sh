@@ -173,7 +173,7 @@ creds() { # creds <name>: the bot token and owner id given now, else the project
   [ -n "$TELEGRAM_OWNER_ID" ] || stop "no owner id" "Find your numeric Telegram user ID, set TELEGRAM_OWNER_ID to it, then run install.sh again"
 }
 # Which parts this run sets up: Hermes (profiles, board, opencode, gateway) and
-# Claude Code (the session launcher). Each is 1 if any project being worked on has it.
+# Claude Code (the kit). Each is 1 if any project being worked on has it.
 NEED_HERMES=0; NEED_CLAUDE=0
 need() { # need <target>
   if has_hermes "$1"; then NEED_HERMES=1; fi
@@ -272,27 +272,22 @@ assemble_plugin() {
   oc_skills | while read -r n src; do put_skill "$src" "$dest/skills/$n"; done
 }
 # assemble_marketplace <dir>: the session plugin as a local marketplace,
-# <dir>/backroom. It is assemble_plugin plus the /backroom:pm command, the push
-# guard, backroom-project and two superpowers skills. The developer's headless
-# plugin stays the smaller assemble_plugin: no command, no hook.
+# <dir>/backroom. It is assemble_plugin plus the kit's commands, skills and
+# scripts and two superpowers skills. The developer's headless plugin stays the
+# smaller assemble_plugin: no command, no script.
 assemble_marketplace() {
-  local m=$1 pl=$1/backroom d s v
+  local m=$1 pl=$1/backroom s v
   rm -rf "$m"; mkdir -p "$m/.claude-plugin"
   assemble_plugin "$pl"
-  for d in hooks bin; do
-    git -C "$HOME_REPO" archive "$REF" "claude-plugin/$d" | tar -x -C "$pl" --strip-components 1
-  done
-  chmod +x "$pl/hooks/push-guard" "$pl/bin/backroom-project"
+  git -C "$HOME_REPO" archive "$REF" claude-plugin/bin | tar -x -C "$pl" --strip-components 1
   # The version changes with each install ref, so `claude plugin update` sees it.
   v=$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' "$pl/.claude-plugin/plugin.json")+$(git -C "$HOME_REPO" rev-parse --short "$REF")
   sed "s/\(\"version\": *\"\)[^\"]*\"/\1$v\"/" "$pl/.claude-plugin/plugin.json" > "$pl/.claude-plugin/plugin.json.new"
   mv "$pl/.claude-plugin/plugin.json.new" "$pl/.claude-plugin/plugin.json"
-  mkdir -p "$pl/commands"
-  { from_ref claude-plugin/commands-header.md; from_ref claude-plugin/pm.md; } > "$pl/commands/pm.md"
   for s in brainstorming writing-plans; do
     cp -R "$SUPERPOWERS/skills/$s" "$pl/skills/$s"; : > "$pl/skills/$s/.installed-by-backroom"
   done
-  # The /backroom kit: its commands beside pm.md, its skills beside the rest.
+  # The /backroom kit: its commands, and its skills beside the rest.
   # Name clashes were refused before any change; the check here is a backstop.
   if git -C "$HOME_REPO" cat-file -e "$REF:claude-plugin/commands" 2>/dev/null; then
     git -C "$HOME_REPO" archive "$REF" claude-plugin/commands | tar -x -C "$pl" --strip-components 1
@@ -302,8 +297,7 @@ assemble_marketplace() {
     put_skill "claude-plugin/skills/$s" "$pl/skills/${s##*/}"
   done
   chmod +x "$pl"/bin/backroom-kit-*
-  printf 'registry=%s\ntargets=%s\nbackroom_home=%s\n' "$REGISTRY" "$TARGETS" "$HOME_REPO" > "$pl/backroom.conf"
-  printf '%s\n' '{"name":"backroom-local","owner":{"name":"Backroom"},"plugins":[{"name":"backroom","source":"./backroom","description":"Backroom PM, developer and reviewer"}]}' \
+  printf '%s\n' '{"name":"backroom-local","owner":{"name":"Backroom"},"plugins":[{"name":"backroom","source":"./backroom","description":"The Backroom kit: design, plan, build, review and ship a feature"}]}' \
     > "$m/.claude-plugin/marketplace.json"
 }
 
@@ -311,9 +305,7 @@ assemble_marketplace() {
 # missing skills folder cannot leave a half-written install.
 for f in profiles/pm/SOUL.md profiles/developer/SOUL.md profiles/reviewer/SOUL.md \
   bin/run-opencode.sh opencode/headless-exception.md superpowers.pin \
-  bin/run-claude.sh claude/settings.json claude/session-settings.json claude-plugin/.claude-plugin/plugin.json \
-  bin/backroom-claude claude-plugin/pm.md claude-plugin/agents/backroom-developer.md claude-plugin/agents/backroom-reviewer.md \
-  claude-plugin/commands-header.md claude-plugin/hooks/hooks.json claude-plugin/hooks/push-guard claude-plugin/bin/backroom-project \
+  bin/run-claude.sh claude/settings.json claude-plugin/.claude-plugin/plugin.json \
   claude-plugin/bin/backroom-kit-models claude-plugin/bin/backroom-kit-review \
   opencode/skills/constraint-driven-development/SKILL.md \
   profiles/shared/skills/creative/drawio/SKILL.md; do
@@ -333,12 +325,10 @@ oc_skills() {
 clash=$(oc_skills | sort | awk '$1 == prev { print $1 ": " prevsrc " and " $2; exit } { prev = $1; prevsrc = $2 }')
 [ -z "$clash" ] || stop "two skills would get the same opencode name, $clash" "Rename one of them, then run install.sh again"
 # The kit's skills share the session plugin with those skills and the two
-# bundled superpowers ones; its commands share it with the generated pm.md.
+# bundled superpowers ones.
 clash=$( { oc_skills | awk '{ print $1 }'; echo brainstorming; echo writing-plans
   for s in $(skill_dirs claude-plugin/skills); do echo "${s##*/}"; done; } | sort | uniq -d | head -n 1)
 [ -z "$clash" ] || stop "two skills would get the same plugin name, $clash" "Rename one of them, then run install.sh again"
-! git -C "$HOME_REPO" cat-file -e "$REF:claude-plugin/commands/pm.md" 2>/dev/null \
-  || stop "a kit command would replace /backroom:pm, claude-plugin/commands/pm.md" "Rename it, then run install.sh again"
 # A fork folder that exists is used as it is. A missing one is cloned at the
 # pinned commit; a failed clone is removed so the next run clones again. Any
 # other existing path (a file, a dangling link) is never cloned over or removed.
@@ -522,22 +512,28 @@ install_claude_project() { # install_claude_project <name> <abs repo>
   did "repo checkout on dev"
   reg_add "$name" "$repo"
 }
-# The files every Claude Code project shares, and the launcher.
+# The plugin every Claude Code project shares.
 install_claude_shared() {
   local c="$H/backroom/claude"
-  step "claude: session files and launcher"
-  mkdir -p "$c" "$HOME/.local/bin"
-  from_ref claude/settings.json > "$c/settings.json"
-  from_ref claude/session-settings.json > "$c/session-settings.json"
-  from_ref claude-plugin/pm.md > "$c/pm.md"
-  printf '%s\n' "$SUPERPOWERS" > "$c/superpowers-dir"
-  printf '%s\n' "$HOME_REPO" > "$c/backroom-home"
-  rm -rf "$c/plugin" # the folder an older install used
+  step "claude: the kit"
+  mkdir -p "$c"
   assemble_marketplace "$c/marketplace"
-  did "$c"
-  from_ref bin/backroom-claude > "$HOME/.local/bin/backroom-claude"
-  chmod +x "$HOME/.local/bin/backroom-claude"
-  did "$HOME/.local/bin/backroom-claude"
+  did "$c/marketplace"
+  remove_old_pm "$c"
+}
+# remove_old_pm <claude home>: clear what an older install left for the Claude
+# Code PM session. The launcher goes only when it is Backroom's own.
+remove_old_pm() {
+  local c=$1 l="$HOME/.local/bin/backroom-claude"
+  rm -rf "$c/plugin"
+  rm -f "$c/pm.md" "$c/session-settings.json" "$c/settings.json" "$c/superpowers-dir" "$c/backroom-home"
+  [ -e "$l" ] || return 0
+  if grep -qs '^# Starts a Backroom Claude Code session' "$l"; then
+    rm -f "$l"
+    did "removed $l"
+  else
+    did "left alone, $l is not Backroom's"
+  fi
 }
 
 # Puts the plugin into Claude Code with `claude plugin` commands only (never by
@@ -718,7 +714,7 @@ fi
 [ "$MODE" = global ] || for n in $(reg_names); do
   t=$(tgt_get "$n")
   if has_hermes "$t"; then printf '  %s  board %s  %s\n' "$n" "$n" "$(reg_path "$n")"; fi
-  if has_claude "$t"; then printf '  %s  claude  %s  start it with: backroom-claude %s\n' "$n" "$(reg_path "$n")" "$(reg_path "$n")"; fi
+  if has_claude "$t"; then printf '  %s  claude  %s  run /backroom:init in Claude Code to start\n' "$n" "$(reg_path "$n")"; fi
 done
 if [ "$NEED_CLAUDE" -eq 1 ] && [ -f "$GLOBAL" ]; then echo "  Claude Code plugin installed for every repo (/backroom:init to start)"; fi
 if [ "$NEED_HERMES" -eq 1 ] && [ "$need_restart" -eq 1 ]; then

@@ -27,9 +27,9 @@ from `dev` to `main`; you merge that too and reply `merged`. Backroom builds
 itself: its first project, `backroom`, is this repo, and only that project's PM
 reinstalls Backroom, which updates every project's team.
 
-Backroom runs on Hermes (with Telegram) or in Claude Code. In Hermes, a developer model that starts with `claude-code/` makes Claude Code the developer instead of opencode. With `install.sh --target claude`, there is no Hermes or Telegram at all: you run `backroom-claude <repo>`, the Claude Code session is the PM, and developer and reviewer subagents do the work. See [setup](docs/setup.md#hermes-claude-code-or-both) and [usage](docs/usage.md#backroom-in-a-claude-code-session).
+Backroom runs on Hermes (with Telegram) or in Claude Code. In Hermes, a developer model that starts with `claude-code/` makes Claude Code the developer instead of opencode. With `install.sh --target claude`, there is no Hermes or Telegram at all: you run the Claude kit yourself. See [setup](docs/setup.md#hermes-claude-code-or-both) and [usage](docs/usage.md#the-claude-kit).
 
-The same Claude Code plugin has a kit of commands you run yourself, step by step: `/backroom:init`, `/backroom:design`, `/backroom:plan`, `/backroom:build`, `/backroom:review`, `/backroom:e2e` (optional) and `/backroom:ship`. `/backroom:flow` runs the steps from the spec to a clean review for you. The models each step uses are set in a `## Models` section of the project's `AGENTS.md`. See [the Claude kit](docs/usage.md#the-claude-kit). To have the kit in every repo on your machine, with no project, run `./install.sh --global` (it needs only Claude Code, logged in); see [setup](docs/setup.md#global-or-repo-install).
+The Claude kit is a Claude Code plugin with commands you run yourself, step by step: `/backroom:init`, `/backroom:design`, `/backroom:plan`, `/backroom:build`, `/backroom:review`, `/backroom:e2e` (optional) and `/backroom:ship`. `/backroom:flow` runs the steps from the spec to a clean review for you. The models each step uses are set in a `## Models` section of the project's `AGENTS.md`. See [the Claude kit](docs/usage.md#the-claude-kit). To have the kit in every repo on your machine, with no project, run `./install.sh --global` (it needs only Claude Code, logged in); see [setup](docs/setup.md#global-or-repo-install).
 
 ## Contents
 
