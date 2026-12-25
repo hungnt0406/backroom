@@ -189,10 +189,16 @@ while :; do
     classify
   else
     fails=$((fails + 1))
+    left=$((timeout - (SECONDS - start)))
+    [ "$left" -le 0 ] && emit TIMEOUT "" 5
     [ "$fails" -ge 3 ] && emit BLOCKER query 3 "$err"
     b=$iv; i=1; while [ "$i" -lt "$fails" ]; do b=$((b * 2)); i=$((i + 1)); done
     [ "$b" -gt $((iv * 5)) ] && b=$((iv * 5))
-    sleep "$b"; continue
+    [ "$b" -gt "$left" ] && b=$left
+    sleep "$b"
+    # The deadline holds after the back-off too, before the next read.
+    [ $((timeout - (SECONDS - start))) -le 0 ] && emit TIMEOUT "" 5
+    continue
   fi
   left=$((timeout - (SECONDS - start)))
   if [ "$once" -eq 1 ]; then

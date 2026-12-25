@@ -33,7 +33,11 @@ not edit code yourself. Keep the session open while it runs.
     push, the PR), then go on.
   - No open PR and no passing review: tell the owner to run
     `/backroom:build <slug>` or `/backroom:review <slug>` first, and stop.
-- Note the start time. Fix rounds used: 0.
+  - A PR that is already open is reused, as when `/backroom:ship` has just
+    opened it and handed off to this step: do not open another.
+- Note the start time. Fix rounds used: 0. Start the per-head check history
+  (check name and head, for step 5) empty. This is the only place these are
+  set, so every way into tend comes through this step.
 - With `--check`, go to step 2. Otherwise go to step 3.
 
 ## 2. --check

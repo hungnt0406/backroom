@@ -52,7 +52,8 @@ Check each of these. If one fails, say which and why, and stop before pushing.
 
 Report the PR link and the CI status at that moment (`gh pr checks <url>`).
 Then go straight on: follow the `/backroom:tend` steps for this slug in this
-session, from its step 3, passing `--merge` on when the owner gave it to
+session, from its step 1 (Start, which finds this PR and sets the start time
+and the round count), passing `--merge` on when the owner gave it to
 ship. Tend fixes CI failures, review threads and conflicts with `dev`, and
 stops when the PR is ready, at its limits, or to ask the owner. When it stops,
 ask whether to keep or remove the worktree; never delete the branch.

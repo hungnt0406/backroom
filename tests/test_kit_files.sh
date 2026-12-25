@@ -205,4 +205,14 @@ done
 case "$ship3" in *'Then stop.'*) bad "ship step 3 no longer stops" ;; *) ok "ship step 3 no longer stops" ;; esac
 has '`/backroom:ship` and `/backroom:tend` push' $cp/commands/init.md
 
+# Ship enters tend at its step 1 (Start), which sets the start time and counters.
+for t in 'from its step 1' 'passing `--merge` on'; do
+  case "$ship3" in *"$t"*) ok "ship step 3 hands off with: $t" ;; *) bad "ship step 3 hands off with: $t" ;; esac
+done
+case "$ship3" in *'from its step 3'*) bad "ship step 3 does not skip tend's Start" ;; *) ok "ship step 3 does not skip tend's Start" ;; esac
+start_sec=$(awk '/^## 1\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+for t in 'Note the start time' 'Fix rounds used: 0' 'already open' 'per-head check history' 'reuse'; do
+  case "$start_sec" in *"$t"*) ok "tend Start has $t" ;; *) bad "tend Start has $t" ;; esac
+done
+
 exit "$fail"

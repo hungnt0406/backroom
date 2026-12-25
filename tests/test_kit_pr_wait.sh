@@ -122,6 +122,9 @@ run --once --timeout 09; expect "leading-zero timeout 09 is decimal" 4 '.verdict
 [ ! -s "$tmp/err" ] && ok "leading-zero timeout prints nothing on stderr" || bad "leading-zero timeout stderr: $(cat "$tmp/err")"
 run --timeout 00; expect "timeout 00 is TIMEOUT" 5 '.verdict=="TIMEOUT"'
 run --once --timeout 99999999999999999999999; expect "an oversized timeout is still a verdict" 4 '.verdict=="WAITING"'
+reset; echo 99 > "$FAKE/view-fails"; t0=$SECONDS; BACKROOM_PR_WAIT_INTERVAL=1 run --timeout 1; took=$((SECONDS - t0))
+expect "gh failures past the deadline are TIMEOUT" 5 '.verdict=="TIMEOUT"'
+[ "$took" -le 2 ] && ok "retries respect the deadline (${took}s)" || bad "retries respect the deadline: took ${took}s"
 for args in "" "$tmp/wt" "$tmp/wt notaurl" "$tmp/nope $URL" "$tmp/wt $URL --timeout x" "$tmp/wt $URL --bogus"; do
   # shellcheck disable=SC2086
   bash "$pw" $args >/dev/null 2>&1; r=$?
