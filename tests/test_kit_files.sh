@@ -125,5 +125,24 @@ merge_sec=$(awk '/^## 7\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null
 for t in '--merge' "owner's own" 'baseRefName,mergeable,statusCheckRollup' 'main'; do
   case "$merge_sec" in *"$t"*) ok "tend's merge step has $t" ;; *) bad "tend's merge step has $t" ;; esac
 done
+# FR-017: --check with no open PR is routed before the shipping fallback, so it never pushes or opens a PR.
+start_sec=$(awk '/^## 1\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+ship_fallback='follow `/backroom:ship` steps 1 and 2'
+case "$start_sec" in *"$ship_fallback"*) ok "tend step 1 has the shipping fallback" ;; *) bad "tend step 1 has the shipping fallback" ;; esac
+before_ship=${start_sec%%"$ship_fallback"*}
+for t in 'With `--check` and no open PR' 'no push' 'no PR'; do
+  case "$before_ship" in *"$t"*) ok "tend --check no-PR rule ($t) comes before the shipping fallback" ;;
+    *) bad "tend --check no-PR rule ($t) comes before the shipping fallback" ;; esac
+done
+# FR-014: the 2 hour limit is checked before every wait, TIMEOUT retries included, and caps the wait.
+wait_sec=$(awk '/^## 3\. /{p=1;print;next} p&&/^## /{exit} p' "$tf" 2>/dev/null | tr '\n' ' ')
+before_run=${wait_sec%%'Run `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-pr-wait"'*}
+for t in 'Before every wait' '2 hours' 'seconds left'; do
+  case "$before_run" in *"$t"*) ok "tend step 3 checks $t before it runs the watcher" ;;
+    *) bad "tend step 3 checks $t before it runs the watcher" ;; esac
+done
+timeout_row=$(grep -F '| `TIMEOUT`' "$tf" 2>/dev/null)
+case "$timeout_row" in *'2 hours'*'fix rounds'*) ok "tend TIMEOUT goes back through the 2 hour check" ;;
+  *) bad "tend TIMEOUT goes back through the 2 hour check: $timeout_row" ;; esac
 
 exit "$fail"

@@ -23,6 +23,11 @@ not edit code yourself. Keep the session open while it runs.
   nothing. If not, show `git status` and stop.
 - Find the PR:
   `gh pr list --head feature/<slug> --base dev --state open --json url -q '.[0].url'`.
+  - With `--check` and no open PR: report that there is no open PR, and
+    whether the last line of `docs/tasks/<slug>/review.md` is `VERDICT: PASS`
+    (a plain run would then ship first, otherwise it would send the owner to
+    `/backroom:build` or `/backroom:review`). Run no ship step: no push, no PR,
+    no commit. Stop.
   - No open PR, and the last line of `docs/tasks/<slug>/review.md` is
     `VERDICT: PASS`: follow `/backroom:ship` steps 1 and 2 (the checks, the
     push, the PR), then go on.
@@ -39,14 +44,20 @@ rerun, no reply. Stop.
 
 ## 3. Wait
 
+Before every wait, each time you come to this step (the first, after a
+`TIMEOUT`, after a rerun, after a push, after a pass that only sent dismissal
+replies): work out the seconds left of the 2 hours since the start. If none are
+left, stop and report what the PR is still waiting on (step 8). Otherwise the
+wait is 540 seconds, or the seconds left if that is fewer.
+
 Run `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-pr-wait" <worktree> <url> --timeout 540`
-with the Bash tool. It prints one JSON line. The watcher does the waiting; you
-never run `sleep`.
+(with the seconds left in place of 540 when fewer) with the Bash tool. It
+prints one JSON line. The watcher does the waiting; you never run `sleep`.
 
 | Verdict | Next |
 |---|---|
 | `READY` | step 7 |
-| `TIMEOUT` | wait again (waits do not count as fix rounds) |
+| `TIMEOUT` | back to the start of this step, for the 2 hours check first (waits do not count as fix rounds) |
 | `BLOCKER` `conflict` | step 4 |
 | `BLOCKER` `threads`, `ci` | step 5 |
 | `BLOCKER` `changes-requested` | no thread to fix, so stop and ask the owner |
