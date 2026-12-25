@@ -7,6 +7,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Added
 
+- `/backroom:flow [<slug>]` takes a designed feature to a clean review without you: it approves the spec, writes the plan, builds, then reviews and fixes until nothing blocks, for at most 5 reviews. It takes ordinary decisions itself and records them in `docs/tasks/<slug>/need-review/`; it stops and asks when a decision goes against your answers or spec, adds a dependency, risks data or weakens security. It never pushes. `/backroom:build` by itself is unchanged.
 - Every spec opens with a concept picture (before and after), and has a user flow, architecture, sequence, state, screen or data diagram when the feature needs one. `/backroom:design` now draws diagrams, and shows the concept picture with the play-back, before its questions. The Telegram PM follows the same guide, the new shared skill `spec-diagrams`: one question per diagram, about nine boxes, plain words, and one accent colour for what is new.
 - `/backroom:plan` has one reviewer try to break the plan before anything is built. Plain corrections go into the plan, and the owner is asked only about findings that need a decision. The model is the new `review-plan:` line under `## Models` (`inherit` when missing).
 - `/backroom:review <slug> --recheck`: after a fix, one reviewer checks the fixes, other paths to the same failure and new problems, instead of three reviewers on the whole diff. Large or design-changing fixes still get the full review.
@@ -33,6 +34,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Changed
 
+- `/backroom:init` writes `cliproxy/gpt-6.2-sol` for `review-spec` and `review-break-it`. A repo that already has a `## Models` section keeps its own.
 - The docs diagrams ("How it works" in the README, "Task lifecycle" in `docs/architecture.md`) are now greyscale, top-to-bottom draw.io diagrams in `docs/images/`, exported as SVG with the diagram embedded. See `docs/images/README.md` to edit them.
 
 ## [2.0] - 2026-11-22

@@ -13,3 +13,6 @@ checkout if it is on `feature/<slug>`, else `.worktrees/feature/<slug>`. If
 `/backroom:design` first.
 
 Load the `backroom-kit-plan` skill with the Skill tool and follow it exactly.
+
+When the plan is ready, the next step is `/backroom:build <slug>`, or
+`/backroom:flow <slug>` to build, review and fix until nothing blocks.
