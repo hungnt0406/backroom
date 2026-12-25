@@ -96,8 +96,9 @@ mentions CHANGELOG.md 'claude-code/'
 
 # kit-flow: the docs describe /backroom:flow.
 mentions README.md '/backroom:flow'
-mentions CHANGELOG.md '/backroom:flow [<slug>]'
-mentions docs/usage.md '/backroom:flow [<slug>]'
+mentions CHANGELOG.md '/backroom:flow [<slug>] [--ship [--merge]]'
+mentions docs/usage.md '/backroom:flow [<slug>] [--ship [--merge]]'
+mentions docs/usage.md '/backroom:ship <slug> [--merge]'
 mentions docs/usage.md 'at most 5 rounds'
 mentions docs/usage.md 'Waiting for the owner'
 

@@ -33,9 +33,9 @@ Run `<test command>` from the repo root. It must pass.
   in the worktree `.worktrees/feature/<slug>`.
 - Only `/backroom:ship` and `/backroom:tend` push, and only the feature
   branch. Nothing is ever force-pushed, and nothing is committed to `main` or
-  `dev` directly.
+  `dev` directly. `/backroom:flow --ship` runs `/backroom:ship`.
 - The owner merges pull requests into `dev`, or passes `--merge` to
-  `/backroom:ship` or `/backroom:tend`.
+  `/backroom:ship`, `/backroom:tend` or `/backroom:flow --ship`.
 
 ## Conventions
 
