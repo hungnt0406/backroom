@@ -1,6 +1,6 @@
 ---
-description: Take a designed feature to a clean review without the owner, in at most 5 review rounds (Backroom kit)
-argument-hint: "[<slug>]"
+description: Take a designed feature to a clean review without the owner, in at most 5 review rounds; --ship then opens the pull request to dev (Backroom kit)
+argument-hint: "[<slug>] [--ship]"
 ---
 # /backroom:flow
 
@@ -12,6 +12,9 @@ Running this command is the owner's approval of the spec. From here on, ask the
 owner nothing except the open design questions in section 1 and at a stop.
 
 ## 1. Pick the start point
+
+Take `--ship` off the arguments first; what is left is the slug. The flag turns on
+section 6, whichever row below matches.
 
 Slug: as given, else the feature being designed in this session, else the
 current branch's `feature/<slug>`; otherwise ask. Worktree: the current checkout if
@@ -128,7 +131,7 @@ One round is one review. Count from 1 in every run of this command.
    more before the report is written.
 2. Say `Round <r> of 5: <PASS or BLOCKING n>`.
 3. Take the first that applies:
-   - `VERDICT: PASS`: stop. Commit nothing more, or `/backroom:ship` will refuse
+   - `VERDICT: PASS`: go to section 6. Commit nothing more, or `/backroom:ship` will refuse
      the branch.
    - A reviewer crashed twice: stop. Never send a builder to fix a crash.
    - A blocking finding is still open after two fix attempts in this run: stop,
@@ -152,11 +155,24 @@ run `git diff --name-only <reviewed>..HEAD`. Take the first that applies:
 - The command fails, there is no `Reviewed:` line, a reviewer ended
   `VERDICT: FAILED`, or a file other than `docs/tasks/<slug>/review.md` is listed:
   start with round 1.
-- The last line is `VERDICT: PASS`: say the next step is `/backroom:ship <slug>`,
-  and stop.
+- The last line is `VERDICT: PASS`: go to section 6.
 - Otherwise: start with a fix, then round 1.
 
-## 6. Final report
+## 6. Ship, with `--ship` only
+
+Without `--ship`, skip this section. With it, run this only after a `VERDICT: PASS`:
+the flag is the owner's request to push the feature branch and open its pull
+request to `dev`, and nothing more.
+
+Read `${CLAUDE_PLUGIN_ROOT}/commands/ship.md` and follow its sections 1 and 2 for
+this slug, then take the CI status as its section 3 says. Never its section 4: the
+flag is not a request to merge. Do not ask about the worktree; keep it.
+
+If a check fails, or the push or the pull request does, stop and report it with the
+output; do not fix it. Once the owner has, `/backroom:flow <slug> --ship` tries again,
+and reviews first if the branch changed.
+
+## 7. Final report
 
 At every stop after section 1, tell the owner:
 
@@ -168,9 +184,12 @@ At every stop after section 1, tell the owner:
 - what `git status --porcelain` prints, if anything: these edits must be committed
   or discarded before the flow can carry on;
 - each record in `docs/tasks/<slug>/need-review/`: its path and what was decided;
-- the next step: `/backroom:ship <slug>` after a PASS, else what the owner must
+- with `--ship`: the pull request's link and CI status, or which check or command
+  failed and why;
+- the next step: `/backroom:ship <slug>` after a PASS that was not shipped; after a
+  shipped one, merging is the owner's call; else what the owner must
   decide, and that `/backroom:flow <slug>` carries on.
 
 ## Never
 
-Never push, merge, open a pull request or rewrite history.
+Never merge, and never rewrite history. Never push or open a pull request without `--ship`.

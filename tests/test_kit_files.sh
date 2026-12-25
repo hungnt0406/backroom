@@ -114,7 +114,7 @@ has '$ARGUMENTS' "$fl"
 for f in commands/design.md commands/plan.md skills/backroom-kit-design/SKILL.md skills/backroom-kit-plan/SKILL.md; do
   has '`/backroom:flow <slug>`' "$cp/$f"
 done
-flow_has '1. ' 'Slug: as given' 'the feature being designed in this session' "current branch's \`feature/<slug>\`" 'otherwise ask' \
+flow_has '1. ' 'Take `--ship` off the arguments first' 'Slug: as given' 'the feature being designed in this session' "current branch's \`feature/<slug>\`" 'otherwise ask' \
   '`git status --porcelain` prints nothing' 'backroom-kit-models" <worktree> build' 'Waiting for the owner' \
   'does not start with `Approved`: do "Approve"' 'whichever row below matches' 'ends `VERDICT: PASS`' \
   'take the first row that matches, and tell the owner which one' '| `review.md` | section 5' \
@@ -138,15 +138,19 @@ flow_has '4. ' 'commands/build.md' 'steps 1, 2 and 3 only' 'Never its step 4' '`
 # The steps of build.md that the flow names.
 for t in '## 1. Check the inputs' '## 2. Start one builder' '## 3. Deslop' '## 4. Hand off to review'; do has "$t" "$b"; done
 flow_has '5. ' 'at most 5 rounds' 'Count from 1 in every run' backroom-kit-review 'is run once more before the report is written' \
-  'Round <r> of 5: <PASS or BLOCKING n>' 'Take the first that applies' '- `VERDICT: PASS`: stop. Commit nothing more' \
+  'Round <r> of 5: <PASS or BLOCKING n>' 'Take the first that applies' '- `VERDICT: PASS`: go to section 6. Commit nothing more' \
   '- A reviewer crashed twice: stop. Never send a builder to fix a crash' '- A blocking finding is still open after two fix attempts' \
   '- This was round 5: stop, with no further fix' '- Otherwise fix, then start the next round' \
   '**Fix.**' 'Work: Fix exactly these reviewer findings, nothing else:' 'word for word' 'failing tests or e2e' 'scenarios with no evidence' \
   'Never run deslop again' '**Starting from an earlier review.**' 'git diff --name-only <reviewed>..HEAD' 'start with round 1' \
-  'say the next step is `/backroom:ship <slug>`' '- Otherwise: start with a fix, then round 1'
-flow_has '6. ' 'the rounds used' 'why the flow stopped' 'what still blocks' 'the minor findings' deslop 'the plan went unreviewed' \
-  'any commit that no review has checked' '`git status --porcelain` prints' 'docs/tasks/<slug>/need-review/' '`/backroom:ship <slug>` after a PASS'
-flow_has Never 'Never push, merge, open a pull request or rewrite history.'
+  'The last line is `VERDICT: PASS`: go to section 6' '- Otherwise: start with a fix, then round 1'
+flow_has '6. ' 'Without `--ship`, skip this section' 'only after a `VERDICT: PASS`' 'commands/ship.md' 'sections 1 and 2' \
+  'the CI status' 'Never its section 4' 'If a check fails' 'do not fix it' '`/backroom:flow <slug> --ship` tries again'
+flow_has '7. ' 'the rounds used' 'why the flow stopped' 'what still blocks' 'the minor findings' deslop 'the plan went unreviewed' \
+  'any commit that no review has checked' '`git status --porcelain` prints' 'docs/tasks/<slug>/need-review/' 'the pull request' '`/backroom:ship <slug>` after a PASS'
+flow_has Never 'Never merge, and never rewrite history.' 'Never push or open a pull request without `--ship`'
+# The sections of ship.md that the flow names.
+for t in '## 1. Before pushing' '## 2. Push and PR' '## 4. Merging, only when the owner asks'; do has "$t" "$ship"; done
 for t in 'git push' 'gh pr' 'git merge'; do
   if [ ! -f "$fl" ] || grep -qF "$t" "$fl"; then bad "flow has no $t"; else ok "flow has no $t"; fi
 done

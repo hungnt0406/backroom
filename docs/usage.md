@@ -105,14 +105,14 @@ The Claude Code plugin has `/backroom:*` commands you run yourself, one step at 
 
 ### Run the steps in one go
 
-`/backroom:flow [<slug>]` does steps 3 to 5 for you. Run it once you have answered the design questions, or at any later point. With no slug it takes the feature being designed in the session, else the current branch's. Running it approves the spec: it asks any design question still open, then nothing more unless it has to stop.
+`/backroom:flow [<slug>] [--ship]` does steps 3 to 5 for you, and step 7 up to the open pull request with `--ship`. Run it once you have answered the design questions, or at any later point. With no slug it takes the feature being designed in the session, else the current branch's. Running it approves the spec: it asks any design question still open, then nothing more unless it has to stop.
 
 - **Where it starts:** at the first thing missing (the spec, the plan, the plan review or the build), or at a fix or a new review when there is already a `review.md`. It tells you which. It needs a clean working tree.
 - **Review and fix:** at most 5 rounds, one review each. After a blocking review, a fresh builder fixes exactly the blocking findings, and the next round checks the fixes. Minor findings are reported, not fixed.
 - **When it stops:** the review passes; round 5 still blocks; the same finding is open after two fixes; a builder fails twice; a reviewer crashes twice; or a decision needs you.
 - **Decisions:** it takes the option it would have recommended and records it in `docs/tasks/<slug>/need-review/`; the final report lists every record. It asks you when a decision goes against your answers or the spec, adds a dependency, risks losing data or weakens security. That record says `Waiting for the owner` until you answer.
 
-After a stop, run it again to carry on, with 5 new rounds. It never pushes, merges or opens a pull request: after a pass, run `/backroom:ship <slug>`.
+After a stop, run it again to carry on, with 5 new rounds. It never merges. Without `--ship` it never pushes either: after a pass, run `/backroom:ship <slug>`. With `--ship`, a pass goes on to the ship checks, pushes the feature branch and opens the pull request to `dev`. If a ship check fails (for example a conflict with `dev`), it stops and tells you before pushing.
 
 ### Models
 
