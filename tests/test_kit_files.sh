@@ -48,7 +48,7 @@ for t in 'VERDICT: PASS' 'VERDICT: BLOCKING' backroom-kit-models backroom-kit-re
   has "$t" $cp/commands/review.md $cp/skills/backroom-kit-review/SKILL.md
 done
 for t in need-review 'OUTCOME: DEVIATION'; do has "$t" $cp/commands/build.md $cp/agents/backroom-kit-builder.md; done
-for t in 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.2-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.2-sol'; do
+for t in 'Only `/backroom:ship` and `/backroom:flow --ship` push' 'build: opus' 'review-plan: cliproxy/gpt-6.2-sol' 'review-spec: cliproxy/gpt-6.2-sol' 'review-standards: opus' 'review-break-it: cliproxy/gpt-6.2-sol'; do
   has "$t" $cp/commands/init.md
 done
 # Diagrams in specs: whole rules, each in its own section, so a reversed one fails.
@@ -151,11 +151,12 @@ flow_has '7. ' 'the rounds used' 'why the flow stopped' 'what still blocks' 'the
 flow_has Never 'Never merge without `--merge`, and then only into `dev`' 'never rewrite history' 'Never push or open a pull request without `--ship`'
 # ship --merge: the owner's flag is the request to merge, into dev only, after the checks finish.
 merge_step=$(awk '/^## 4\. Merging/{p=1;print;next} p&&/^## /{exit} p' "$ship" 2>/dev/null | tr -s '\n ' ' ')
-for t in '`--merge` on this command' 'gh pr checks <url> --watch' '30 minutes' 'look once more after 30 seconds' '--match-head-commit' 'Never merge into `main`'; do
+for t in '`--merge` on this command' 'gh pr checks <url> --watch' '30 minutes' 'in the background' 'When none is listed, look again after 30 seconds' 'whether or not the repo has workflows' \
+  'Read this after the wait' '`UNKNOWN`' '--match-head-commit' 'Never merge into `main`'; do
   case "$merge_step" in *"$t"*) ok "ship's merge step has $t" ;; *) bad "ship's merge step has $t" ;; esac
 done
 # The sections of ship.md that the flow names.
-for t in '## 1. Before pushing' '## 2. Push and PR' '## 4. Merging, only when the owner asks'; do has "$t" "$ship"; done
+for t in '## 1. Before pushing' '## 2. Push and PR' '## 3. After the PR opens' '## 4. Merging, only when the owner asks'; do has "$t" "$ship"; done
 for t in 'git push' 'gh pr' 'git merge'; do
   if [ ! -f "$fl" ] || grep -qF "$t" "$fl"; then bad "flow has no $t"; else ok "flow has no $t"; fi
 done

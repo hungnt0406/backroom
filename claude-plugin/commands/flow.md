@@ -169,10 +169,10 @@ Read `${CLAUDE_PLUGIN_ROOT}/commands/ship.md` and follow its sections 1 and 2 fo
 this slug, then take the CI status as its section 3 says. Only with `--merge`, follow
 its section 4 as `/backroom:ship <slug> --merge` does. Do not ask about the worktree; keep it.
 
-If a check fails, or the push, the pull request or the merge does, stop and report it with the
-output; do not fix it. Once the owner has, `/backroom:flow <slug> --ship` tries again
-(with `--merge` if it was given),
-and reviews first if the branch changed.
+If a check fails, or the push, the pull request or the merge does, stop and report
+it with the output; do not fix it. Once the owner has,
+`/backroom:flow <slug> --ship` tries again (with `--merge` if it was given), and
+reviews first if the branch changed.
 
 ## 7. Final report
 
@@ -195,4 +195,5 @@ At every stop after section 1, tell the owner:
 
 ## Never
 
-Never merge without `--merge`, and then only into `dev`; never rewrite history. Never push or open a pull request without `--ship`.
+Never merge without `--merge`, and then only into `dev`; never rewrite history.
+Never push or open a pull request without `--ship`.
