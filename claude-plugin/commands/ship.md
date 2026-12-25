@@ -1,13 +1,15 @@
 ---
-description: Push a reviewed feature branch and open its PR to dev; merge only when the owner asks (Backroom kit)
-argument-hint: "<slug>"
+description: Push a reviewed feature branch, open its PR to dev, then tend it until it is ready; merge with --merge (Backroom kit)
+argument-hint: "<slug> [--merge]"
 ---
 # /backroom:ship
 
-The feature slug: $ARGUMENTS
+The feature slug and flags: $ARGUMENTS
 
-Push the feature branch and open the PR to `dev`. Stop once the PR is open.
-Merge it only when the owner tells you to.
+Take `--merge` off the arguments; the rest is the slug.
+
+Push the feature branch and open the PR to `dev`, then tend the PR until it is
+ready. Merge it only when the owner tells you to.
 
 Worktree: the current checkout if it is on `feature/<slug>`, else
 `.worktrees/feature/<slug>`. Run every command there.
@@ -48,10 +50,12 @@ Check each of these. If one fails, say which and why, and stop before pushing.
 
 ## 3. After the PR opens
 
-Report the PR link and the CI status at that moment
-(`gh pr checks <url>`). Ask whether to keep or remove the worktree; never
-delete the branch. Then stop. CI failures and review comments go back through
-`/backroom:build` with those findings, then `/backroom:ship` again.
+Report the PR link and the CI status at that moment (`gh pr checks <url>`).
+Then go straight on: follow the `/backroom:tend` steps for this slug in this
+session, from its step 3, passing `--merge` on when the owner gave it to
+ship. Tend fixes CI failures, review threads and conflicts with `dev`, and
+stops when the PR is ready, at its limits, or to ask the owner. When it stops,
+ask whether to keep or remove the worktree; never delete the branch.
 
 ## 4. Merging, only when the owner asks
 

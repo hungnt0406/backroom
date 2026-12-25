@@ -1084,7 +1084,7 @@ done
 for s in backroom-kit-design backroom-kit-plan backroom-kit-review backroom-kit-deslop e2e-creation spec-diagrams; do
   if [ -s "$pl/skills/$s/SKILL.md" ] && [ -f "$pl/skills/$s/.installed-by-backroom" ]; then ok "plugin has marked kit skill $s"; else bad "plugin has marked kit skill $s"; fi
 done
-[ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
+[ -x "$pl/bin/backroom-kit-models" ] && [ -x "$pl/bin/backroom-kit-review" ] && [ -x "$pl/bin/backroom-kit-pr-wait" ] && ok "kit scripts are executable" || bad "kit scripts are executable"
 cmp -s claude-plugin/commands/ship.md "$pl/commands/ship.md" && ok "kit commands are copied as they are" || bad "kit commands are copied as they are"
 # A kit skill or command that clashes with another plugin name stops the install before any change.
 kit_clash() { # kit_clash <ref> <path> <expected message>: a ref adding <path> stops the install

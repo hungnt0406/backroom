@@ -145,4 +145,13 @@ timeout_row=$(grep -F '| `TIMEOUT`' "$tf" 2>/dev/null)
 case "$timeout_row" in *'2 hours'*'fix rounds'*) ok "tend TIMEOUT goes back through the 2 hour check" ;;
   *) bad "tend TIMEOUT goes back through the 2 hour check: $timeout_row" ;; esac
 
+# FR-018: ship takes --merge and hands off to tend after the PR opens.
+has 'argument-hint: "<slug> [--merge]"' "$ship"
+ship3=$(awk '/^## 3\. /{p=1;print;next} p&&/^## /{exit} p' "$ship" 2>/dev/null | tr '\n' ' ')
+for t in '/backroom:tend' 'passing `--merge` on'; do
+  case "$ship3" in *"$t"*) ok "ship step 3 has $t" ;; *) bad "ship step 3 has $t" ;; esac
+done
+case "$ship3" in *'Then stop.'*) bad "ship step 3 no longer stops" ;; *) ok "ship step 3 no longer stops" ;; esac
+has '`/backroom:ship` and `/backroom:tend` push' $cp/commands/init.md
+
 exit "$fail"
