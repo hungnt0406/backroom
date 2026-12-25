@@ -1,8 +1,11 @@
 # Review: kit-flow
 
-Reviewed: 29daf6771ba0ec9bd65a14652764b43817f5309e
-Full review: 29daf6771ba0ec9bd65a14652764b43817f5309e
-Diff: origin/dev...29daf6771ba0ec9bd65a14652764b43817f5309e
+Reviewed: 038daf0dfc97d531eec00276e246f0568b758c65
+Full review: 038daf0dfc97d531eec00276e246f0568b758c65
+Diff: origin/dev...038daf0dfc97d531eec00276e246f0568b758c65
+
+This is the second full review. The first passed at `29daf67`; the branch then took
+in `origin/dev` (merge `038daf0`).
 
 No live `/backroom:flow` session was run. The evidence is the command's text,
 traced through the skills it calls, and the text checks, as the spec's
@@ -10,8 +13,9 @@ Assumptions accept.
 
 ## Spec
 
-Model: opus. No findings, blocking or minor. Every scenario, requirement and
-failure row was traced to the text.
+Model: opus. Blocking: none. The flow still fits the design skill `dev` changed.
+Minor: a draft spec can go unapproved when an old review passed (Break-it 1), and
+the glossary's hard stop is too narrow (Standards 2).
 
 Reviewer verdict: VERDICT: PASS
 
@@ -39,21 +43,19 @@ Model: opus. Blocking: none. Minor:
    an old passing review stays a draft while the flow reviews and fixes.
    Reproduce: commit a draft spec, a plan, a passing `review.md`, then a code file.
    Resolve: skip it only when nothing but `review.md` changed since `Reviewed:`.
+   Found in the first review; still open.
+2. `claude-plugin/commands/flow.md`, section 4, "Work from an earlier run": the
+   `git log` check also lists commits merged in from `dev`, so the first builder
+   can be told an earlier run stopped when nothing was built. Reproduce: commit a
+   spec and plan, merge a `dev` commit, run the check. The builder still starts at
+   task 1. Resolve: add `--not origin/dev`.
 
 Reviewer verdict: VERDICT: PASS
 
 ## Tests
 
-`bash tests/run.sh`, run twice on the reviewed commit:
-
-- First run: `FAILED`, one check: `FAIL claude-plugin/commands/review.md
-  claude-plugin/skills/backroom-kit-review/SKILL.md has backroom-kit-review`.
-- Second run: 1364 checks ok, `ALL PASSED`, exit 0.
-
-The failure is a flaky check that this branch did not add: the `has` helper in
-`tests/test_kit_files.sh` pipes `cat` into `grep -q` under `pipefail`. The
-Standards reviewer saw the same check fail in 4 of 15 runs of a copy of
-`origin/dev`. It is not counted as blocking.
+`bash tests/run.sh` on the reviewed commit: 1132 checks ok, `ALL PASSED`, exit 0.
+`dev` fixed the flaky `has` helper that failed once in the first review.
 
 e2e: not set up (run /backroom:e2e)
 
