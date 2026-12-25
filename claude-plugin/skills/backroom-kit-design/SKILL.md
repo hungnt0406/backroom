@@ -129,6 +129,8 @@ the feature branch with
 
 Tell the owner the spec path, the concept picture's path and a short summary,
 and ask them to approve it.
+Say that they can run `/backroom:flow <slug>` instead: it approves the spec,
+then plans, builds, reviews and fixes.
 If they ask for changes, make them, commit, and ask again. When approved, set
 `**Status:**` to `Approved by the owner, YYYY-MM-DD`, commit, and say the next
 step is `/backroom:plan <slug>`.
