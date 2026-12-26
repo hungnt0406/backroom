@@ -19,7 +19,8 @@ echo "LOG: $log" >&2
 # Skip the skills opencode would otherwise pick up from ~/.claude and ~/.agents
 # (the owner's Claude Code skills, deleted ones in .trash included). The
 # headless run keeps its own and the superpowers skills.
-OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run --dir "$workdir" -m "$model" --auto "$(cat "$prompt_file")" >"$log" 2>&1
+# stdin is closed: opencode waits for the end of an open pipe before it starts.
+OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run --dir "$workdir" -m "$model" --auto "$(cat "$prompt_file")" </dev/null >"$log" 2>&1
 rc=$?
 
 # A crashed run is a failure even if it printed DONE before dying.
