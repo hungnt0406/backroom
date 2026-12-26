@@ -19,9 +19,10 @@ log="$log_dir/kit-review-$(date +%Y%m%d-%H%M%S)-$$.log"
 echo "LOG: $log" >&2
 
 # Skip the owner's Claude Code skills, as bin/run-opencode.sh does.
+# stdin is closed: opencode waits for the end of an open pipe before it starts.
 # cd, not --dir: opencode 2.x dropped that flag.
 prompt=$(cat "$prompt_file")
-(cd "$worktree" && OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run -m "$model" "$prompt") >"$log" 2>&1
+(cd "$worktree" && OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run -m "$model" "$prompt") </dev/null >"$log" 2>&1
 rc=$?
 
 esc=$(printf '\033')
