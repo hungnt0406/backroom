@@ -59,6 +59,26 @@ log_line=$(FAKE_OUT="VERDICT: PASS" bash "$kr" "$tmp/work" test/model "$tmp/prom
 log_path=${log_line#LOG: }
 [ -f "$log_path" ] && grep -Fq "VERDICT: PASS" "$log_path" && ok "LOG: names the full log" || bad "LOG: names the full log: '$log_line'"
 
+# An opencode that waits for the end of its stdin, as the real one does on a pipe.
+cat > "$tmp/stdin-opencode" <<'EOS'
+#!/usr/bin/env bash
+cat >/dev/null
+echo "VERDICT: PASS"
+EOS
+chmod +x "$tmp/stdin-opencode"
+# stdin is a pipe held open on fd 9. Closing it ends a run that hung.
+mkfifo "$tmp/open-stdin"
+exec 9<>"$tmp/open-stdin"
+OPENCODE_BIN="$tmp/stdin-opencode" bash "$kr" "$tmp/work" test/model "$tmp/prompt.txt" \
+  <"$tmp/open-stdin" >"$tmp/stdin.out" 2>/dev/null 9>&- &
+pid=$!
+tries=0
+while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+if kill -0 "$pid" 2>/dev/null; then hung=1; else hung=0; fi
+exec 9>&-
+wait "$pid"
+[ "$hung" -eq 0 ] && [ "$(cat "$tmp/stdin.out")" = "VERDICT: PASS" ] && ok "an open stdin does not hang the review" || bad "an open stdin does not hang the review: hung=$hung, got '$(cat "$tmp/stdin.out")'"
+
 bash "$kr" "$tmp/work" test/model "$tmp/missing.txt" >/dev/null 2>&1
 [ "$?" -eq 2 ] && ok "missing prompt file exits 2" || bad "missing prompt file exits 2"
 

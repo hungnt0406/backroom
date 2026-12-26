@@ -32,6 +32,7 @@ All notable changes to Backroom are listed here. The format follows
 ### Fixed
 
 - `backroom-kit-review` works with opencode 2.x, which has no `run --dir`: it changes to the worktree instead.
+- `backroom-kit-review` and `run-opencode.sh` close opencode's stdin. When stdin was a pipe that stayed open, as in a Claude Code background command, opencode waited on it and the run hung with an empty log.
 
 ### Changed
 
