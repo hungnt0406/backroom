@@ -38,13 +38,20 @@ For each axis `spec`, `standards`, `break-it`:
      `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-review" <worktree> <model> <prompt-file>`
      with the Bash tool. It prints the report and ends with one line
      `VERDICT: PASS`, `VERDICT: BLOCKING <n>` or `VERDICT: FAILED <reason>`.
-     Allow it a long timeout (up to 30 minutes).
+     It can take 30 minutes, so run it in the background. It stops itself
+     after 10 minutes with no output or 30 minutes in all.
    - Otherwise (`opus`, `sonnet`, `haiku`, `inherit`): start a
      `backroom-kit-reviewer` subagent on that model (`inherit` passes no
      model) with the prompt file's contents as its prompt.
 
 Start all three in the same message so they run at the same time. Wait for
 all three.
+
+A reviewer that ends `VERDICT: FAILED no output ...` or
+`VERDICT: FAILED still running ...` was stopped by the script: that says nothing
+about the code. Run that axis once more, as a `backroom-kit-reviewer` subagent
+on `opus` with the same prompt, and use its report and verdict instead. In
+`review.md` its section starts `Model: opus, after <model> was stopped: <reason>.`
 
 ## 3. The reviewer prompt
 

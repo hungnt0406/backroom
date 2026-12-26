@@ -78,6 +78,7 @@ for t in 'Axis: Recheck' 'git merge-base --is-ancestor' 'Full review:' '300' 'ot
   'decision record' "':!docs/tasks/<slug>/review.md'"; do
   case "$recheck" in *"$t"*) ok "recheck has $t" ;; *) bad "recheck has $t" ;; esac
 done
+for t in 'VERDICT: FAILED no output' 'VERDICT: FAILED still running' 'Run that axis once more' 'after <model> was stopped'; do has "$t" "$rs"; done
 has '--recheck' $cp/commands/review.md
 has '/backroom:review <slug> --recheck' $cp/commands/build.md
 for t in 'Axis: Plan' 'Axis: Recheck'; do has "$t" $cp/agents/backroom-kit-reviewer.md; done

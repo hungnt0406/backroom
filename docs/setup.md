@@ -142,6 +142,9 @@ In Claude Code, the kit's instructions tell agents never to push `main` or `dev`
 | `SUPERPOWERS_DIR` | `install.sh` | Where the superpowers fork is, or is cloned to. Default `~/superpowers-fork`. |
 | `OPENCODE_INSTRUCTIONS` | `install.sh`, `tests/check_install.sh` | Overrides the file that gets the headless section. |
 | `OPENCODE_HOME` | `install.sh`, `tests/check_install.sh` | opencode's config folder. Default `~/.config/opencode`. |
+| `BACKROOM_REVIEW_IDLE` | `backroom-kit-review` | Seconds with no new output before a review is stopped. Default `600`. |
+| `BACKROOM_REVIEW_MAX` | `backroom-kit-review` | Seconds a review may take in all. Default `1800`. |
+| `BACKROOM_RUN_IDLE` | `run-opencode.sh` | Seconds with no new output before a developer run is stopped. Default `1800`. |
 | `BACKROOM_PROJECT` | the PM | The project's name. Set by the installer in the PM's `.env`. |
 | `BACKROOM_REPO` | the PM | Path of the project's repo. Set by the installer in the PM's `.env`. |
 | `BACKROOM_HOME` | the PM | Path of the Backroom repo, where the spec template and `install.sh` live. Set the same way. |

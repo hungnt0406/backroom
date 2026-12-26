@@ -31,6 +31,7 @@ All notable changes to Backroom are listed here. The format follows
 
 ### Fixed
 
+- A silent opencode run no longer waits for ever, for example after a usage limit. `backroom-kit-review` stops it after 10 minutes with no output or 30 minutes in all, and says why in its verdict; `/backroom:review` then runs that reviewer once more on `opus`. `run-opencode.sh` stops it after 30 minutes with no output.
 - `backroom-kit-review` works with opencode 2.x, which has no `run --dir`: it changes to the worktree instead.
 - `backroom-kit-review` and `run-opencode.sh` close opencode's stdin. When stdin was a pipe that stayed open, as in a Claude Code background command, opencode waited on it and the run hung with an empty log.
 
