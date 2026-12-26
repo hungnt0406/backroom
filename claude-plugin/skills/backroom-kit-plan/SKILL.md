@@ -62,7 +62,8 @@ is one round: never review the plan a second time.
 2. Write the prompt below to a new file from `mktemp`, outside the repo.
 3. Start the reviewer. A model with a `/`: run
    `"${CLAUDE_PLUGIN_ROOT}/bin/backroom-kit-review" <worktree> <model> <prompt-file>`
-   with a timeout of up to 30 minutes. Otherwise: a `backroom-kit-reviewer`
+   in the background; it stops itself after 10 minutes with no output or 30
+   minutes in all. Otherwise: a `backroom-kit-reviewer`
    subagent on that model (`inherit` passes no model) with the file's contents
    as its prompt.
 

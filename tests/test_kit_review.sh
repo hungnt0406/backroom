@@ -79,6 +79,52 @@ exec 9>&-
 wait "$pid"
 [ "$hung" -eq 0 ] && [ "$(cat "$tmp/stdin.out")" = "VERDICT: PASS" ] && ok "an open stdin does not hang the review" || bad "an open stdin does not hang the review: hung=$hung, got '$(cat "$tmp/stdin.out")'"
 
+# An opencode that starts a child, then goes silent, prints for ever, or finishes late.
+cat > "$tmp/slow-opencode" <<'EOS'
+#!/usr/bin/env bash
+[ "$SLOW" = stubborn ] && trap '' TERM
+sleep 300 &
+echo "$! $$" > "$SLOW_PIDS"
+echo "started"
+[ -n "${SLOW_LOG:-}" ] && echo "$SLOW_LOG" >> "$OPENCODE_LOG"
+case "$SLOW" in
+  chatty) while :; do echo working; sleep 1; done ;;
+  late) for i in 1 2 3 4 5; do echo "step $i"; sleep 1; done; kill "$!"; echo "VERDICT: PASS" ;;
+  *) while :; do sleep 1; done ;;
+esac
+EOS
+chmod +x "$tmp/slow-opencode"
+export SLOW_PIDS="$tmp/slow.pids"
+gone() { # the fake opencode and its child are both dead
+  local p
+  for p in $(cat "$SLOW_PIDS"); do if kill -0 "$p" 2>/dev/null; then return 1; fi; done
+}
+slow() { # slow <name> <kind> <idle limit> <total limit> <expected last line> [line for opencode's own log]
+  local last
+  last=$(SLOW=$2 SLOW_LOG="${6:-}" OPENCODE_BIN="$tmp/slow-opencode" BACKROOM_REVIEW_IDLE=$3 BACKROOM_REVIEW_MAX=$4 \
+    bash "$kr" "$tmp/work" test/model "$tmp/prompt.txt" 2>/dev/null | tail -n 1)
+  if [ "$last" = "$5" ] && gone; then ok "$1"; else bad "$1: expected '$5' and no process left, got '$last'"; fi
+}
+limit='level=ERROR providerID=test modelID=model small=false error="usage_limit_reached"'
+export OPENCODE_LOG="$tmp/opencode.log"
+slow "a silent review is stopped, with no opencode log" silent 3 60 "VERDICT: FAILED no output for 3 s"
+echo "$limit" > "$OPENCODE_LOG"
+slow "a usage limit from an earlier run is not named" silent 3 60 "VERDICT: FAILED no output for 3 s"
+slow "a usage limit in this run is named" silent 3 60 "VERDICT: FAILED no output for 3 s, after a usage limit" "$limit"
+slow "another model's usage limit is not named" silent 3 60 "VERDICT: FAILED no output for 3 s" "${limit/modelID=model/modelID=other}"
+slow "an opencode that ignores TERM is stopped" stubborn 2 60 "VERDICT: FAILED no output for 2 s"
+slow "a review that never ends is stopped" chatty 60 4 "VERDICT: FAILED still running after 4 s"
+slow "a slow review that keeps printing finishes" late 4 60 "VERDICT: PASS"
+
+rm -f "$SLOW_PIDS"
+SLOW=silent OPENCODE_BIN="$tmp/slow-opencode" bash "$kr" "$tmp/work" test/model "$tmp/prompt.txt" >/dev/null 2>&1 &
+pid=$!
+tries=0
+while [ ! -s "$SLOW_PIDS" ] && [ "$tries" -lt 50 ]; do sleep 0.1; tries=$((tries + 1)); done
+kill "$pid"
+wait "$pid" 2>/dev/null
+[ -s "$SLOW_PIDS" ] && gone && ok "stopping the script stops opencode" || bad "stopping the script stops opencode"
+
 bash "$kr" "$tmp/work" test/model "$tmp/missing.txt" >/dev/null 2>&1
 [ "$?" -eq 2 ] && ok "missing prompt file exits 2" || bad "missing prompt file exits 2"
 

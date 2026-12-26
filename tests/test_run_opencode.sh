@@ -92,4 +92,38 @@ else
   echo "FAIL an open stdin does not hang the run: hung=$hung, got '$(cat "$tmp/stdin.out")'"; fail=1
 fi
 
+# An opencode that starts a child, then goes silent, prints for ever, or finishes late.
+cat > "$tmp/slow-opencode" <<'EOS'
+#!/usr/bin/env bash
+[ "$SLOW" = stubborn ] && trap '' TERM
+sleep 300 &
+echo "$! $$" > "$SLOW_PIDS"
+echo "started"
+[ -n "${SLOW_LOG:-}" ] && echo "$SLOW_LOG" >> "$OPENCODE_LOG"
+case "$SLOW" in
+  chatty) while :; do echo working; sleep 1; done ;;
+  late) for i in 1 2 3 4 5; do echo "step $i"; sleep 1; done; kill "$!"; echo "OUTCOME: DONE" ;;
+  *) while :; do sleep 1; done ;;
+esac
+EOS
+chmod +x "$tmp/slow-opencode"
+export SLOW_PIDS="$tmp/slow.pids"
+gone() { # the fake opencode and its child are both dead
+  local p
+  for p in $(cat "$SLOW_PIDS"); do if kill -0 "$p" 2>/dev/null; then return 1; fi; done
+}
+slow() { # slow <name> <kind> <idle limit> <expected stdout>
+  local got
+  got=$(SLOW=$2 OPENCODE_BIN="$tmp/slow-opencode" BACKROOM_RUN_IDLE=$3 \
+    bash bin/run-opencode.sh "$tmp/work" test/model "$tmp/prompt.txt" 2>/dev/null)
+  if [ "$got" = "$4" ] && gone; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1: expected '$4' and no process left, got '$got'"; fail=1
+  fi
+}
+slow "a silent run is stopped" silent 3 "OUTCOME: FAILED no output for 3 s"
+slow "an opencode that ignores TERM is stopped" stubborn 2 "OUTCOME: FAILED no output for 2 s"
+slow "a slow run that keeps printing finishes" late 4 "OUTCOME: DONE"
+
 exit "$fail"

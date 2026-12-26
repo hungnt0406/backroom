@@ -22,13 +22,55 @@ echo "LOG: $log" >&2
 # stdin is closed: opencode waits for the end of an open pipe before it starts.
 # cd, not --dir: opencode 2.x dropped that flag.
 prompt=$(cat "$prompt_file")
-(cd "$worktree" && OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 "$bin" run -m "$model" "$prompt") </dev/null >"$log" 2>&1
+idle_max=${BACKROOM_REVIEW_IDLE:-600}  # seconds with no new output
+total_max=${BACKROOM_REVIEW_MAX:-1800} # seconds in all
+oclog=${OPENCODE_LOG:-${XDG_DATA_HOME:-$HOME/.local/share}/opencode/log/opencode.log}
+oclog_size=0
+[ -f "$oclog" ] && oclog_size=$(wc -c <"$oclog")
+(cd "$worktree" && OPENCODE_DISABLE_CLAUDE_CODE_SKILLS=1 exec "$bin" run -m "$model" "$prompt") </dev/null >"$log" 2>&1 &
+pid=$!
+
+# Stops opencode and everything it started. The tree is listed first, because a
+# child of a stopped process can no longer be found through it.
+tree() { local c; echo "$1"; for c in $(pgrep -P "$1"); do tree "$c"; done; }
+stop() {
+  local pids n=0
+  pids=$(tree "$pid")
+  kill $pids 2>/dev/null
+  while kill -0 $pids 2>/dev/null && [ "$n" -lt 5 ]; do sleep 1; n=$((n + 1)); done
+  kill -9 $pids 2>/dev/null
+}
+trap 'stop; exit 143' HUP INT TERM
+
+# opencode can go silent and never end, for example after a usage limit. Count
+# the loops, not the clock: a laptop that slept is not a silent review.
+stopped='' size=0 idle=0 total=0
+while sleep 1; kill -0 "$pid" 2>/dev/null; do
+  total=$((total + 1)) idle=$((idle + 1))
+  now=$(wc -c <"$log")
+  if [ "$now" -ne "$size" ]; then size=$now idle=0; fi
+  if [ "$idle" -ge "$idle_max" ]; then stopped="no output for $idle_max s"
+  elif [ "$total" -ge "$total_max" ]; then stopped="still running after $total_max s"
+  else continue; fi
+  stop
+  break
+done
+wait "$pid" 2>/dev/null
 rc=$?
+# opencode writes a usage limit only to its own log, which all its runs share.
+if [ -n "$stopped" ] && tail -c "+$((oclog_size + 1))" "$oclog" 2>/dev/null \
+  | grep -F "modelID=${model#*/} " | grep usage_limit >/dev/null; then
+  stopped="$stopped, after a usage limit"
+fi
 
 esc=$(printf '\033')
 clean=$(sed "s/${esc}\[[0-9;]*[a-zA-Z]//g" "$log")
 printf '%s\n' "$clean" | grep -v '^[[:space:]]*VERDICT:'
 
+if [ -n "$stopped" ]; then
+  echo "VERDICT: FAILED $stopped"
+  exit 0
+fi
 # A crashed run is a failure even if it printed PASS before dying.
 if [ "$rc" -ne 0 ]; then
   echo "VERDICT: FAILED opencode exited with status $rc"

@@ -26,6 +26,12 @@ The block reason starts with `failed twice:`.
 
 **Fix:** The reason says what failed and names the log path, which starts with `LOG:` in the runner's output. Read the log at that path, fix the cause, then tell the PM what to do; it creates a replacement task rather than retrying the blocked one.
 
+### A run or review ends with `no output for ... s`
+
+**Cause:** opencode went silent and was stopped: a developer run after 30 minutes, a kit review after 10. Often the model hit a usage limit; opencode writes that only to its own log, `~/.local/share/opencode/log/opencode.log`.
+
+**Fix:** Look for `usage_limit` in that log. Wait until the limit resets, or use another model. If your runs have longer quiet steps, raise `BACKROOM_RUN_IDLE` or `BACKROOM_REVIEW_IDLE` (see [setup](setup.md#environment-variables)).
+
 ### A task was "rejected three times"
 
 The block reason starts with `rejected three times:`.

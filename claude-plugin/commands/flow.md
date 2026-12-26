@@ -129,7 +129,8 @@ One round is one review. Count from 1 in every run of this command.
    `review.md`, run the full review. Otherwise run its recheck (section 7), which
    turns into a full review by its own rules.
    A reviewer that ends `VERDICT: FAILED`, or with no verdict line, is run once
-   more before the report is written.
+   more before the report is written. The skill's own second run on `opus`
+   counts as that run.
 2. Say `Round <r> of 5: <PASS or BLOCKING n>`.
 3. Take the first that applies:
    - `VERDICT: PASS`: go to section 6. Commit nothing more, or `/backroom:ship` will refuse
