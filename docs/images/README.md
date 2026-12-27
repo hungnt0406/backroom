@@ -7,6 +7,7 @@ show the SVG. The SVG also holds the diagram, so it opens in draw.io too.
 |---|---|---|
 | How it works | `how-it-works.drawio` | `README.md` |
 | Task lifecycle | `task-lifecycle.drawio` | `docs/architecture.md` |
+| Two harnesses | `two-harnesses.drawio` | `docs/architecture.md` |
 
 ## Editing a diagram
 

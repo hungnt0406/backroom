@@ -684,7 +684,7 @@ if [ "$NEED_HERMES" -eq 1 ]; then
 
   step "9/9 gateway"
   # Set up only when none is installed or running; a running one is never restarted.
-  # The pattern is from docs/superpowers/decisions/2026-11-15-fresh-install-probes.md.
+  # The pattern covers the status lines in Hermes's hermes_cli/gateway.py and gateway_launchd.py.
   gw=$(hermes -p default gateway status 2>&1) || true
   if printf '%s\n' "$gw" | grep -Eq 'Gateway is running|Gateway is supervised|Gateway service is (registered|not loaded)|[Gg]ateway service is (running|stopped)|Launchd plist:'; then
     did "already set up"

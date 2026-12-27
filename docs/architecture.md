@@ -2,8 +2,7 @@
 
 This page explains how Backroom works inside: projects, the three roles, the life of a
 task on the kanban board, how branches and worktrees are used, and the rules
-that keep parallel work from corrupting the repo. The full design is in
-[the design spec](superpowers/specs/2026-11-14-backroom-design.md).
+that keep parallel work from corrupting the repo.
 
 ## Projects
 
@@ -32,9 +31,9 @@ The models shown are the defaults; each project's are its own. Each role's instr
 
 ## Two harnesses
 
-![Claude Code support architecture](superpowers/specs/images/2026-12-24-remove-claude-pm-design-architecture.drawio.svg)
+![Claude Code support architecture](images/two-harnesses.drawio.svg)
 
-Backroom has two places to run Claude Code, next to opencode. The designs are in [the Claude Code support spec](superpowers/specs/2026-11-29-claude-code-support-design.md) and [the Claude kit spec](superpowers/specs/2026-12-20-claude-kit-design.md).
+Backroom has two places to run Claude Code, next to opencode.
 
 - **A Hermes developer harness.** The developer picks its runner by the model name. `claude-code/<model>` runs `bin/run-claude.sh`, which starts `claude -p` in the task's worktree with `--model <model>`, bypass permission mode, the headless rules, the superpowers plugin and Backroom's skills, and without the owner's own Claude Code settings or session history. Anything else runs `bin/run-opencode.sh`. Both runners print the same `LOG:` and `OUTCOME:` lines and the developer handles them the same way. Set `CLAUDE_BIN` to use another program for `claude`.
 - **The Claude kit.** The owner runs the `/backroom:*` commands in their own Claude Code session (see [usage](usage.md#the-claude-kit)). `/backroom:build` starts the `backroom-kit-builder` subagent, and `/backroom:review` starts three reviewers, each a `backroom-kit-reviewer` subagent or an opencode run. No Hermes, Telegram or board is involved.
@@ -98,12 +97,13 @@ Backroom's first project is Backroom: agents edit the files that control them. `
 
 | Folder | Holds |
 |---|---|
-| `docs/superpowers/specs/` | approved specs, in the project repo |
+| `docs/tasks/<slug>/` | the Claude kit's spec, plan, review and `need-review/` records |
+| `docs/superpowers/specs/` | the Telegram team's approved specs |
 | `docs/superpowers/plans/` | plans, with the mode and models at the top |
 | `docs/superpowers/decisions/` | choices the agents made without asking |
 | `docs/superpowers/need-review/` | anything the owner should look at |
 
-These folders are in each project's own repo. The format of decision records is in [AGENTS.md](../AGENTS.md). Every file is listed in [the records index](superpowers/README.md).
+These folders are in each project's own repo. The format of decision records is in [AGENTS.md](../AGENTS.md). Backroom's own repo keeps only `docs/tasks/`.
 
 ---
 
