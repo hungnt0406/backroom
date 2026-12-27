@@ -53,7 +53,7 @@ The Claude kit is a Claude Code plugin with commands you run yourself, step by s
 ## Features
 
 - 💬 **Design by chat.** The PM asks at most 10 questions per feature, one at a time, each with options and a recommendation.
-- 📝 **Specs and plans in git.** Every feature leaves an approved spec and a plan under `docs/superpowers/`.
+- 📝 **Specs and plans in git.** Every feature leaves an approved spec and a plan in the project repo: `docs/tasks/<slug>/` from the Claude kit, `docs/superpowers/` from the Telegram team.
 - 🤫 **Silent execution.** After the model question you hear about blocked tasks and one final summary, not progress.
 - 🔀 **Single or split mode.** One developer run for small plans, one task per plan step for larger ones.
 - 🌿 **One branch per feature.** Every task of a feature commits on `feature/<slug>`; you merge two pull requests on GitHub, one to `dev` and one to `main`.
@@ -92,7 +92,7 @@ backroom/
 ├── install.sh         installs, updates or migrates the projects' Hermes profiles
 ├── opencode.json      opencode deny rules for unattended runs
 ├── bin/               scripts, including the opencode runner and the migration
-├── docs/              guides; docs/superpowers/ holds specs, plans, records
+├── docs/              guides; docs/tasks/ holds specs, plans, reviews
 ├── opencode/          headless-run exception added to opencode's instructions
 ├── profiles/          SOUL.md instructions for the pm, developer and reviewer roles
 ├── templates/         the spec template the PM copies
@@ -107,7 +107,6 @@ backroom/
 | [Usage](docs/usage.md) | The owner's guide, from a feature request to the pull requests to `dev` and `main` |
 | [Architecture](docs/architecture.md) | Projects, roles, task lifecycle, branches, merge lock, single and split mode |
 | [Troubleshooting](docs/troubleshooting.md) | Symptom, cause and fix for the common problems |
-| [Records index](docs/superpowers/README.md) | Every spec, plan, decision and need-review record |
 | [Changelog](CHANGELOG.md) | What changed in each version |
 
 ## Development

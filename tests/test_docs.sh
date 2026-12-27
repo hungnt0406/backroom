@@ -6,7 +6,7 @@ fail=0
 tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
-DOCS="README.md INSTALL.md CHANGELOG.md docs/setup.md docs/usage.md docs/architecture.md docs/troubleshooting.md docs/superpowers/README.md docs/images/README.md"
+DOCS="README.md INSTALL.md CHANGELOG.md docs/setup.md docs/usage.md docs/architecture.md docs/troubleshooting.md docs/images/README.md"
 
 # missing_links <file>: prints each relative link in <file> whose target is missing.
 missing_links() {
@@ -51,6 +51,7 @@ check_diagram() {
 }
 check_diagram README.md how-it-works docs/images/how-it-works.drawio.svg
 check_diagram docs/architecture.md task-lifecycle images/task-lifecycle.drawio.svg
+check_diagram docs/architecture.md two-harnesses images/two-harnesses.drawio.svg
 mentions docs/images/README.md 'drawio -x -f svg -e -b 10'
 
 # multi-project: the docs describe it.
@@ -103,9 +104,9 @@ mentions docs/usage.md 'at most 5 rounds'
 mentions docs/usage.md 'Waiting for the owner'
 
 # Every draw.io image a spec shows (a line that starts with ![) exists, has its source next to it, and embeds its diagram.
-for f in docs/superpowers/specs/*.md; do
+for f in docs/tasks/*/spec.md; do
   for l in $(grep -oE '^!\[[^]]*\]\(images/[^) ]+\.drawio\.svg\)' "$f" | sed -E 's/^.*\]\(//; s/\)$//'); do
-    svg="docs/superpowers/specs/$l"; src="${svg%.svg}"
+    svg="$(dirname "$f")/$l"; src="${svg%.svg}"
     if [ -s "$src" ] && grep -q '<mxfile' "$src"; then echo "ok   $src is a draw.io file"; else echo "FAIL $src is a draw.io file"; fail=1; fi
     if [ -s "$svg" ] && grep -qE 'content="[^"]*mxfile' "$svg"; then echo "ok   $svg embeds its diagram"; else echo "FAIL $svg embeds its diagram"; fail=1; fi
   done

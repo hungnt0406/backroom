@@ -4,9 +4,8 @@ Backroom is a three-role coding team run by Hermes Agent. A PM talks to the
 owner on Telegram, a developer runs opencode on each task, and a reviewer
 checks the work on the feature branch and opens the pull request to `dev`. It
 installs onto any GitHub repo: each project gets its own bot, `pm-<name>`,
-`developer-<name>` and `reviewer-<name>` profiles and board `<name>`. The design is in
-`docs/superpowers/specs/2026-11-14-backroom-design.md` and
-`docs/superpowers/specs/2026-11-22-multi-project-design.md`.
+`developer-<name>` and `reviewer-<name>` profiles and board `<name>`. The design is
+described in `docs/architecture.md`.
 
 ## Tests
 
@@ -31,8 +30,7 @@ it, and it refuses to run inside one.
 - Agents never push `dev` or `main` and never merge into them. Agents
   never commit to `main` or `dev`; the local `dev` and `main` only fast-forward
   to GitHub's. The developer and PM never push. The reviewer's only push is the
-  feature branch, in a final review. See
-  `docs/superpowers/specs/2026-11-16-feature-branch-flow-design.md`.
+  feature branch, in a final review.
 
 ## Conventions
 
@@ -45,13 +43,10 @@ it, and it refuses to run inside one.
 
 ## Records
 
-Specs go in `docs/superpowers/specs/`, plans in `docs/superpowers/plans/`.
+Records live in `docs/tasks/<slug>/`: `spec.md`, `plan.md`, `review.md`, and
+`need-review/` for anything the owner must decide. Terms go in `GLOSSARY.md`.
 
-Decisions are one file each, named `YYYY-MM-DD-<slug>.md`:
-
-- `docs/superpowers/decisions/` for choices made without asking (naming,
-  structure, small trade-offs).
-- `docs/superpowers/need-review/` for anything the owner should look at.
+Each decision is one file in `need-review/`, named `YYYY-MM-DD-<topic>.md`.
 
 Every decision file has these entries, in this order:
 
@@ -61,8 +56,6 @@ Every decision file has these entries, in this order:
 - **Reasoning** — why this option.
 - **Impact** — benefits, risks, cost.
 - **Next steps** — what happens next and who does it.
-
-Files in `need-review/` add three more:
 
 - **Why this needs review** — uncertainty, cost, hard to reverse, security or
   data risk, or "approved verbally, logged for re-review".

@@ -211,8 +211,6 @@ fi
 # pm-promote
 has AGENTS.md 'Running `install.sh` is the only time an agent writes under `~/.hermes`'
 has docs/troubleshooting.md 'backroom-restart.log'
-has docs/superpowers/need-review/2026-11-15-pm-may-push.md 'approved verbally, logged for re-review'
-has docs/superpowers/need-review/2026-11-15-pm-may-push.md '**Alternatives — pros & cons**'
 
 
 # feature-branch-flow
@@ -228,10 +226,6 @@ has docs/usage.md 'reply `merged`'
 lacks docs/usage.md 'push origin main dev'
 has docs/setup.md 'gh auth status'
 has docs/troubleshooting.md 'final review: '
-has docs/superpowers/specs/2026-11-14-backroom-design.md '2026-11-16-feature-branch-flow-design.md'
-has docs/superpowers/specs/2026-11-15-pm-promote-design.md '2026-11-16-feature-branch-flow-design.md'
-has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md 'approved verbally, logged for re-review'
-has docs/superpowers/need-review/2026-11-16-feature-branches-and-prs.md '**Alternatives — pros & cons**'
 has CHANGELOG.md 'feature/<slug>'
 
 # profile-skills: the vendored draw.io skill
@@ -309,7 +303,6 @@ PYEOF
 then echo "ok   claude/settings.json denies all opencode.json denies"
 else echo "FAIL claude/settings.json denies all opencode.json denies"; fail=1
 fi
-has docs/superpowers/decisions/2026-11-29-claude-code-flags.md '**Decision**'
 
 # Every skill a subagent names as "`<name>` skill" is one the plugin carries:
 # a Backroom skill, a kit skill in claude-plugin/skills, or one of the superpowers skills install.sh bundles.
